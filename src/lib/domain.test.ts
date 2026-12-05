@@ -2,14 +2,19 @@ import { describe, expect, it } from "vitest";
 import { FREE_JOURNEY_LIMIT, POINTS_PER_SLOT } from "@/lib/constants";
 import { categoryIds } from "@/lib/seed";
 import {
+  addBag,
   buySlot,
   commitJourney,
   createInitialState,
+  deleteBag,
   deleteJourney,
   grantPoints,
   ownedJourneyCount,
   quoteCreate,
+  removeJourneyItem,
+  restoreJourneyItem,
   travelDays,
+  updateBag,
   updateJourneyMeta,
 } from "@/lib/domain";
 import type { AppState, NewJourneyInput, User } from "@/lib/types";
@@ -182,5 +187,75 @@ describe("建立旅程", () => {
     if (!created.ok) return;
     state = created.state;
     expect(userOf(state).points).toBe(50);
+  });
+});
+
+describe("包包編輯／刪除與物品復原（Undo）", () => {
+  it("可修改包包名稱、類型與顏色，並保留至少一個包包且刪包自動轉移物品", () => {
+    const created = commitJourney(createInitialState(), userA, baseInput());
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    let state = created.state;
+    const journeyId = created.id;
+
+    // 只有一個包時禁止刪除
+    const onlyBag = state.bags.find((b) => b.journeyId === journeyId)!;
+    const cantDelete = deleteBag(state, userA, onlyBag.id);
+    expect(cantDelete.ok).toBe(false);
+
+    // 新增第二個包並修改屬性
+    const added = addBag(state, userA, journeyId, {
+      name: "20吋登機箱",
+      type: "carryon_case",
+      color: "#1F7A54",
+    });
+    expect(added.ok).toBe(true);
+    if (!added.ok) return;
+    state = added.state;
+    const bags = state.bags.filter((b) => b.journeyId === journeyId);
+    expect(bags.length).toBe(2);
+
+    const updated = updateBag(state, userA, bags[1].id, {
+      name: "墨綠登機箱",
+      type: "duffel",
+      color: "#1B4B66",
+    });
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    state = updated.state;
+    const editedBag = state.bags.find((b) => b.id === bags[1].id)!;
+    expect(editedBag.name).toBe("墨綠登機箱");
+    expect(editedBag.type).toBe("duffel");
+    expect(editedBag.color).toBe("#1B4B66");
+
+    // 刪除第一個包時，原屬於該包的物品會自動轉移到第二個包
+    const deleted = deleteBag(state, userA, bags[0].id);
+    expect(deleted.ok).toBe(true);
+    if (!deleted.ok) return;
+    state = deleted.state;
+    const remainingBags = state.bags.filter((b) => b.journeyId === journeyId);
+    expect(remainingBags.length).toBe(1);
+    const items = state.journeyItems.filter((item) => item.journeyId === journeyId);
+    expect(items.every((item) => item.bagId === remainingBags[0].id)).toBe(true);
+  });
+
+  it("刪除物品後可用 restoreJourneyItem 還原（5 秒 Undo）", () => {
+    const created = commitJourney(createInitialState(), userA, baseInput());
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    let state = created.state;
+    const target = state.journeyItems.find((item) => item.journeyId === created.id)!;
+
+    const removed = removeJourneyItem(state, userA, target.id);
+    expect(removed.ok).toBe(true);
+    if (!removed.ok) return;
+    state = removed.state;
+    expect(state.journeyItems.some((item) => item.id === target.id)).toBe(false);
+
+    const restored = restoreJourneyItem(state, userA, target);
+    expect(restored.ok).toBe(true);
+    if (!restored.ok) return;
+    state = restored.state;
+    expect(state.journeyItems.some((item) => item.id === target.id)).toBe(true);
   });
 });

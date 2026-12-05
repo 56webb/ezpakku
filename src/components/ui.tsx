@@ -1,85 +1,137 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { BAG_ICONS, BAG_TYPES } from "@/lib/constants";
+import { BAG_COLOR_PALETTE, BAG_TYPES } from "@/lib/constants";
 import { useStore } from "@/lib/store";
 import type { BagType } from "@/lib/types";
+import { BagSvg } from "@/components/bag-icons";
+import { BrandLogo } from "@/components/brand-logo";
+import { IconBrand, IconCatalog, IconClose, IconList, IconPlus } from "@/components/icons";
 
 export function Phone({
   header,
   footer,
   fill = false,
+  wide = false,
   children,
 }: {
   header?: React.ReactNode;
   footer?: React.ReactNode;
   fill?: boolean;
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div className="phone-shell">
+    <div className={`phone-shell ${wide ? "shell-wide" : ""}`}>
       {header}
-      <div className={fill ? "min-h-0 flex-1 overflow-hidden" : "min-h-0 flex-1 overflow-y-auto"}>{children}</div>
+      <div className={fill ? "min-h-0 flex-1 overflow-hidden" : "min-h-0 flex-1 overflow-y-auto"}>
+        {children}
+      </div>
       {footer}
     </div>
   );
 }
 
+/** 4 格完整底部導覽（補上「清單 /」，全線性 SVG 圖示） */
 export function BottomNav() {
   const pathname = usePathname();
   const items = [
-    { href: "/items", label: "所有物品", testId: "nav-items" },
-    { href: "/new", label: "新建清單", testId: "nav-new" },
-    { href: "/site", label: "官網", testId: "nav-site" },
+    { href: "/", label: "清單", testId: "nav-home", icon: IconList },
+    { href: "/new", label: "新建", testId: "nav-new", icon: IconPlus },
+    { href: "/items", label: "物品庫", testId: "nav-items", icon: IconCatalog },
+    { href: "/site", label: "品牌", testId: "nav-site", icon: IconBrand },
   ];
   return (
-    <nav className="grid grid-cols-3 border-t border-[var(--line)] bg-white" aria-label="主要">
-      {items.map((item) => {
-        const active = pathname === item.href;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            data-testid={item.testId}
-            aria-current={active ? "page" : undefined}
-            className={`flex min-h-14 items-center justify-center border-r border-[var(--line)] text-sm font-bold last:border-r-0 ${active ? "bg-[var(--accent)] text-white" : "bg-white text-[var(--ink)]"}`}
-          >
-            {item.label}
-          </Link>
-        );
-      })}
+    <nav
+      className="border-t border-[var(--line)] bg-white/95 backdrop-blur-md"
+      aria-label="主要"
+    >
+      <div className="mx-auto grid max-w-[540px] grid-cols-4">
+        {items.map((item) => {
+          const active = pathname === item.href;
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              data-testid={item.testId}
+              aria-current={active ? "page" : undefined}
+              className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[11px] transition ${
+                active
+                  ? "font-extrabold text-[var(--accent)]"
+                  : "font-semibold text-[var(--ink-soft)] hover:text-[var(--ink)]"
+              }`}
+            >
+              <span
+                className={`flex h-7 w-11 items-center justify-center rounded-full transition ${
+                  active ? "bg-[var(--accent-soft)]" : "bg-transparent"
+                }`}
+              >
+                <Icon size={19} />
+              </span>
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </div>
     </nav>
   );
 }
 
-export function BagGlyph({ type, size = 40 }: { type: BagType; size?: number }) {
-  const src = BAG_ICONS[type];
-  if (src) {
-    return (
-      <Image
-        src={src}
-        alt=""
-        width={size}
-        height={size}
-        className="bag-icon"
-        style={{ width: size, height: size }}
-        unoptimized
-      />
-    );
-  }
-  return (
-    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" className="bag-icon">
-      <rect x="6" y="6" width="28" height="28" rx="6" fill="#fffdf6" stroke="#111" strokeWidth="2" />
-      <path d="M20 14v12M14 20h12" fill="none" stroke="#111" strokeWidth="2" />
-    </svg>
-  );
+export function BagGlyph({
+  type,
+  color,
+  size = 34,
+}: {
+  type: BagType;
+  color?: string | null;
+  size?: number;
+}) {
+  return <BagSvg type={type} color={color} size={size} className="shrink-0" />;
 }
 
 export function bagLabel(type: BagType): string {
   return BAG_TYPES.find((entry) => entry.id === type)?.label ?? "包包";
+}
+
+export function BagColorPicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (hex: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="包包配色">
+      {BAG_COLOR_PALETTE.map((swatch) => {
+        const active = value.toLowerCase() === swatch.hex.toLowerCase();
+        return (
+          <button
+            key={swatch.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={swatch.name}
+            title={swatch.name}
+            onClick={() => onChange(swatch.hex)}
+            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold transition ${
+              active
+                ? "border-[var(--ink)] bg-[var(--paper-subtle)] text-[var(--ink)]"
+                : "border-[var(--line)] bg-white text-[var(--ink-soft)] hover:border-[#c3ced4]"
+            }`}
+          >
+            <span
+              className="h-3.5 w-3.5 rounded-full border border-black/15"
+              style={{ background: swatch.hex }}
+            />
+            <span>{swatch.name}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 export function BagPicker({
@@ -91,18 +143,20 @@ export function BagPicker({
 }) {
   return (
     <div role="dialog" aria-label="選擇包包" className="wire-pop">
-      <p className="text-sm font-bold">放進哪個包包？必須選一個</p>
+      <p className="text-xs font-bold text-[var(--ink-soft)]">放進哪個包包？（必選一個）</p>
       <div className="bag-scroller">
         {bags.map((bag) => (
           <button
             key={bag.id}
             type="button"
             data-testid={`bag-pick-${bag.id}`}
-            className="flex w-16 shrink-0 flex-col items-center gap-1"
+            className="flex w-[74px] shrink-0 flex-col items-center gap-1 rounded-xl border border-[var(--line)] bg-white p-2 transition hover:border-[var(--accent)]"
             onClick={() => onPick(bag.id)}
           >
-            <BagGlyph type={bag.type} />
-            <span className="w-full truncate text-center text-xs">{bag.name}</span>
+            <BagGlyph type={bag.type} color={bag.color} size={30} />
+            <span className="w-full truncate text-center text-[11px] font-bold text-[var(--ink)]">
+              {bag.name}
+            </span>
           </button>
         ))}
       </div>
@@ -110,10 +164,91 @@ export function BagPicker({
   );
 }
 
+/** 優雅 Bottom Sheet（取代原生 confirm / 凌亂 inline 區塊） */
+export function BottomSheet({
+  open,
+  title,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+  return (
+    <div
+      className="sheet-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="sheet-panel">
+        <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--line-soft)] pb-2.5">
+          <h2 className="text-base font-extrabold text-[var(--ink)]">{title}</h2>
+          <button
+            type="button"
+            className="icon-btn !h-8 !w-8 !rounded-lg"
+            aria-label="關閉"
+            onClick={onClose}
+          >
+            <IconClose size={16} />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** 底部浮動提示條（支援 5 秒 Undo 復原） */
+export function ToastBar({
+  message,
+  actionLabel,
+  onAction,
+}: {
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  if (!message) return null;
+  return (
+    <div role="status" className="undo-toast">
+      <span className="truncate">{message}</span>
+      {actionLabel && onAction ? (
+        <button
+          type="button"
+          onClick={onAction}
+          className="shrink-0 rounded-lg bg-white/15 px-3 py-1 text-xs font-extrabold text-[#6ee7b7] transition hover:bg-white/25"
+        >
+          {actionLabel}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export function ErrorText({ children }: { children: string }) {
   if (!children) return null;
   return (
-    <p data-testid="error" role="alert" className="rounded-2xl border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm font-bold text-[var(--warn)]">
+    <p
+      data-testid="error"
+      role="alert"
+      className="rounded-xl border border-[rgba(201,59,43,0.3)] bg-[var(--warn-soft)] px-3.5 py-2.5 text-sm font-bold text-[var(--warn)]"
+    >
       {children}
     </p>
   );
@@ -129,17 +264,15 @@ export function RequireUser({ children }: { children: React.ReactNode }) {
     router.replace(`/login?next=${encodeURIComponent(pathname)}`);
   }, [ready, user, pathname, router]);
 
-  if (!ready) {
+  if (!ready || !user) {
     return (
       <Phone>
-        <p className="p-4 text-sm">正在讀取這台裝置上的清單</p>
-      </Phone>
-    );
-  }
-  if (!user) {
-    return (
-      <Phone>
-        <p className="p-4 text-sm">前往登入</p>
+        <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+          <BrandLogo size={48} />
+          <p className="text-sm font-semibold text-[var(--ink-soft)]">
+            {!ready ? "正在讀取你的打包清單…" : "前往登入…"}
+          </p>
+        </div>
       </Phone>
     );
   }

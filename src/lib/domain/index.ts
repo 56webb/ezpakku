@@ -16,11 +16,14 @@ export {
 export { commitJourney, copyJourney, deleteJourney, updateJourneyMeta } from "@/lib/domain/journeys";
 export {
   addBag,
+  updateBag,
+  deleteBag,
   setBagSealed,
   addJourneyItem,
   moveJourneyItem,
   togglePacked,
   removeJourneyItem,
+  restoreJourneyItem,
   updateItemNote,
 } from "@/lib/domain/bags-items";
 export { setSharePermission, openShare } from "@/lib/domain/share";

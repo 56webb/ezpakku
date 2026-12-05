@@ -1,4 +1,4 @@
-import type { AppState, Bag, Result } from "@/lib/types";
+import type { AppState, Bag, JourneyItem, Result } from "@/lib/types";
 import { bagsFor, canEditJourney, itemsFor } from "@/lib/domain/queries";
 
 export function addBag(
@@ -20,6 +20,66 @@ export function addBag(
         ...state.bags,
         { id, journeyId, name: bag.name.trim(), type: bag.type, color: bag.color, sortOrder, sealed: false },
       ],
+    },
+  };
+}
+
+export function updateBag(
+  state: AppState,
+  userId: string,
+  bagId: string,
+  patch: Partial<Pick<Bag, "name" | "type" | "color">>,
+): Result<{ state: AppState }> {
+  const bag = state.bags.find((entry) => entry.id === bagId);
+  if (!bag) return { ok: false, reason: "找不到包包" };
+  if (!canEditJourney(state, userId, bag.journeyId)) return { ok: false, reason: "你沒有編輯權限" };
+  const nextName = patch.name !== undefined ? patch.name.trim() : bag.name;
+  if (!nextName) return { ok: false, reason: "包包要有名稱" };
+  return {
+    ok: true,
+    state: {
+      ...state,
+      bags: state.bags.map((entry) =>
+        entry.id === bagId
+          ? {
+              ...entry,
+              name: nextName,
+              type: patch.type ?? entry.type,
+              color: patch.color ?? entry.color,
+            }
+          : entry,
+      ),
+    },
+  };
+}
+
+export function deleteBag(
+  state: AppState,
+  userId: string,
+  bagId: string,
+  transferToBagId?: string,
+): Result<{ state: AppState }> {
+  const bag = state.bags.find((entry) => entry.id === bagId);
+  if (!bag) return { ok: false, reason: "找不到包包" };
+  if (!canEditJourney(state, userId, bag.journeyId)) return { ok: false, reason: "你沒有編輯權限" };
+  const siblings = bagsFor(state, bag.journeyId).filter((entry) => entry.id !== bagId);
+  if (siblings.length === 0) return { ok: false, reason: "至少需保留一個包包" };
+  const targetBag =
+    (transferToBagId ? siblings.find((entry) => entry.id === transferToBagId) : undefined) ?? siblings[0];
+  return {
+    ok: true,
+    state: {
+      ...state,
+      bags: state.bags
+        .filter((entry) => entry.id !== bagId)
+        .map((entry) =>
+          entry.journeyId === bag.journeyId
+            ? { ...entry, sortOrder: siblings.findIndex((s) => s.id === entry.id) }
+            : entry,
+        ),
+      journeyItems: state.journeyItems.map((item) =>
+        item.bagId === bagId ? { ...item, bagId: targetBag.id } : item,
+      ),
     },
   };
 }
@@ -144,6 +204,30 @@ export function removeJourneyItem(
     state: {
       ...state,
       journeyItems: state.journeyItems.filter((entry) => entry.id !== journeyItemId),
+    },
+  };
+}
+
+export function restoreJourneyItem(
+  state: AppState,
+  userId: string,
+  item: JourneyItem,
+): Result<{ state: AppState }> {
+  if (!canEditJourney(state, userId, item.journeyId)) return { ok: false, reason: "你沒有編輯權限" };
+  const bagExists = state.bags.some((bag) => bag.id === item.bagId && bag.journeyId === item.journeyId);
+  const fallbackBag = bagsFor(state, item.journeyId)[0];
+  if (!bagExists && !fallbackBag) return { ok: false, reason: "找不到包包" };
+  if (state.journeyItems.some((entry) => entry.id === item.id)) {
+    return { ok: true, state };
+  }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      journeyItems: [
+        ...state.journeyItems,
+        { ...item, bagId: bagExists ? item.bagId : fallbackBag.id },
+      ],
     },
   };
 }

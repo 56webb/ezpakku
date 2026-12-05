@@ -1,14 +1,142 @@
-import { isSupabaseConfigured } from "@/lib/supabase/env";
-import type { CatalogAffiliate, CatalogItemRow, CatalogState } from "@/lib/catalog/types";
+import { ensureUuid } from "@/components/admin/utils";
 import { createDefaultCatalog } from "@/lib/catalog/local";
+import type {
+  CatalogAffiliate,
+  CatalogBagPreset,
+  CatalogItemRow,
+  CatalogItemRule,
+  CatalogSafetyTag,
+  CatalogState,
+} from "@/lib/catalog/types";
+import { LEGACY_BAG_TYPE_FALLBACK } from "@/lib/constants";
+import type { ClimateChoice, LuggagePlan, TravelType } from "@/lib/rules/generator";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import type { BagType } from "@/lib/types";
 
-/** 有雲端時讀上架物品／業配；失敗則回 null（呼叫端用本機）。 */
+export type CloudCatalogMeta = {
+  version: number;
+  publishedAt: string | null;
+  notes: string;
+};
+
+export type AdminCloudFetchResult = {
+  catalog: CatalogState;
+  meta: CloudCatalogMeta;
+  hasCloudItems: boolean;
+};
+
+export type PublishCatalogResult =
+  | {
+      ok: true;
+      catalog: CatalogState;
+      meta: CloudCatalogMeta;
+      usedLegacyBagFallback: boolean;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+function mapItemRow(item: Record<string, unknown>, index: number): CatalogItemRow {
+  const defaultBag = (item.default_bag === "personal" ? "personal" : "main") as "personal" | "main";
+  const bagPrefs = Array.isArray(item.bag_prefs) ? (item.bag_prefs as CatalogItemRow["bagPrefs"]) : [];
+  return {
+    id: item.id as string,
+    categoryId: item.category_id as string,
+    name: item.name as string,
+    description: (item.description as string) ?? "",
+    templateKey: (item.template_key as string | null) ?? null,
+    defaultBag,
+    bagPrefs,
+    tags: Array.isArray(item.tags) ? (item.tags as string[]) : [],
+    note: (item.note as string) ?? "",
+    affiliateId: (item.affiliate_id as string | null) ?? null,
+    affiliateUrl: (item.affiliate_url as string | null) ?? null,
+    isActive: Boolean(item.is_active),
+    sortOrder: Number(item.sort_order ?? index),
+  };
+}
+
+function mapAffiliateRow(row: Record<string, unknown>): CatalogAffiliate {
+  return {
+    id: row.id as string,
+    key: row.key as string,
+    label: row.label as string,
+    url: row.url as string,
+    platform: (row.platform as string) ?? "",
+    isActive: Boolean(row.is_active),
+  };
+}
+
+function mapRuleRow(row: Record<string, unknown>): CatalogItemRule {
+  return {
+    itemId: row.item_id as string,
+    international: typeof row.international === "boolean" ? row.international : null,
+    climates: Array.isArray(row.climates) ? (row.climates as ClimateChoice[]) : [],
+    travelTypes: Array.isArray(row.travel_types) ? (row.travel_types as TravelType[]) : [],
+    luggage: Array.isArray(row.luggage) ? (row.luggage as LuggagePlan[]) : [],
+    needsAdapter: typeof row.needs_adapter === "boolean" ? row.needs_adapter : null,
+    highVoltage: typeof row.high_voltage === "boolean" ? row.high_voltage : null,
+    minDays: typeof row.min_days === "number" ? row.min_days : null,
+  };
+}
+
+function mapSafetyTagRow(row: Record<string, unknown>): CatalogSafetyTag {
+  return {
+    id: row.id as string,
+    label: row.label as string,
+    title: row.title as string,
+    detail: row.detail as string,
+    forbidChecked: Boolean(row.forbid_checked),
+    internationalOnly: Boolean(row.international_only),
+  };
+}
+
+function mapPresetRows(
+  presets: Record<string, unknown>[],
+  bags: Record<string, unknown>[],
+): CatalogBagPreset[] {
+  const bagsByPreset = new Map<string, CatalogBagPreset["bags"]>();
+  for (const bag of bags) {
+    const presetId = bag.preset_id as string;
+    const list = bagsByPreset.get(presetId) ?? [];
+    list.push({
+      id: bag.id as string,
+      name: bag.name as string,
+      type: bag.type as BagType,
+      color: (bag.color as string) || "#1F7A54",
+      kind: (bag.kind as CatalogBagPreset["bags"][number]["kind"]) || "other",
+      sortOrder: Number(bag.sort_order ?? list.length),
+    });
+    bagsByPreset.set(presetId, list);
+  }
+  return presets.map((preset, index) => ({
+    id: preset.id as string,
+    key: preset.key as string,
+    name: preset.name as string,
+    summary: (preset.summary as string) ?? "",
+    luggagePlan: (preset.luggage_plan as LuggagePlan | null) ?? null,
+    isActive: Boolean(preset.is_active),
+    sortOrder: Number(preset.sort_order ?? index),
+    bags: (bagsByPreset.get(preset.id as string) ?? []).sort((a, b) => a.sortOrder - b.sortOrder),
+  }));
+}
+
+/** 一般旅人端讀取已上架的雲端 Catalog；失敗則回 null（呼叫端沿用本機）。 */
 export async function fetchCloudCatalog(): Promise<Partial<CatalogState> | null> {
   if (!isSupabaseConfigured()) return null;
   try {
     const { createClient } = await import("@/lib/supabase/client");
     const supabase = createClient();
-    const [{ data: items }, { data: affiliates }] = await Promise.all([
+    const [
+      { data: items },
+      { data: affiliates },
+      { data: rules },
+      { data: safetyTags },
+      { data: presets },
+      { data: presetBags },
+      { data: meta },
+    ] = await Promise.all([
       supabase
         .from("items")
         .select(
@@ -17,45 +145,371 @@ export async function fetchCloudCatalog(): Promise<Partial<CatalogState> | null>
         .eq("is_active", true)
         .order("sort_order"),
       supabase.from("affiliates").select("id, key, label, url, platform, is_active").eq("is_active", true),
+      supabase.from("item_rules").select("*"),
+      supabase.from("safety_tags").select("id, label, title, detail, forbid_checked, international_only"),
+      supabase.from("bag_presets").select("*").eq("is_active", true).order("sort_order"),
+      supabase.from("bag_preset_bags").select("*").order("sort_order"),
+      supabase.from("catalog_meta").select("version").eq("id", 1).maybeSingle(),
     ]);
     if (!items?.length) return null;
 
-    const mappedItems: CatalogItemRow[] = items.map((item, index) => {
-      const defaultBag = ((item.default_bag as string) === "personal" ? "personal" : "main") as "personal" | "main";
-      const bagPrefs = Array.isArray(item.bag_prefs) ? (item.bag_prefs as CatalogItemRow["bagPrefs"]) : [];
-      return {
-        id: item.id as string,
-        categoryId: item.category_id as string,
-        name: item.name as string,
-        description: (item.description as string) ?? "",
-        templateKey: (item.template_key as string | null) ?? null,
-        defaultBag,
-        bagPrefs,
-        tags: (item.tags as string[]) ?? [],
-        note: (item.note as string) ?? "",
-        affiliateId: (item.affiliate_id as string | null) ?? null,
-        affiliateUrl: (item.affiliate_url as string | null) ?? null,
-        isActive: Boolean(item.is_active),
-        sortOrder: Number(item.sort_order ?? index),
-      };
-    });
-
-    const mappedAffiliates: CatalogAffiliate[] = (affiliates ?? []).map((row) => ({
-      id: row.id as string,
-      key: row.key as string,
-      label: row.label as string,
-      url: row.url as string,
-      platform: (row.platform as string) ?? "",
-      isActive: Boolean(row.is_active),
-    }));
-
     const base = createDefaultCatalog();
+    const mappedItems = items.map((row, idx) => mapItemRow(row as Record<string, unknown>, idx));
+    const mappedAffiliates = (affiliates ?? []).map((row) => mapAffiliateRow(row as Record<string, unknown>));
+    const mappedRules = (rules ?? []).map((row) => mapRuleRow(row as Record<string, unknown>));
+    const mappedTags = (safetyTags ?? []).map((row) => mapSafetyTagRow(row as Record<string, unknown>));
+    const mappedPresets = mapPresetRows(
+      (presets ?? []) as Record<string, unknown>[],
+      (presetBags ?? []) as Record<string, unknown>[],
+    );
+
     return {
       items: mappedItems,
       affiliates: mappedAffiliates.length ? mappedAffiliates : base.affiliates,
-      version: base.version,
+      rules: mappedRules.length ? mappedRules : base.rules,
+      safetyTags: mappedTags.length ? mappedTags : base.safetyTags,
+      presets: mappedPresets.length ? mappedPresets : base.presets,
+      version: Number(meta?.version ?? base.version),
     };
   } catch {
     return null;
+  }
+}
+
+/** `/rymin` 後台完整讀取雲端 Catalog（含下架與停用項目及版本資訊）。 */
+export async function fetchAdminCloudCatalog(): Promise<AdminCloudFetchResult | null> {
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const { createClient } = await import("@/lib/supabase/client");
+    const supabase = createClient();
+    const [
+      { data: items, error: itemsError },
+      { data: affiliates },
+      { data: rules },
+      { data: safetyTags },
+      { data: presets },
+      { data: presetBags },
+      { data: meta },
+    ] = await Promise.all([
+      supabase
+        .from("items")
+        .select(
+          "id, category_id, name, description, template_key, default_bag, bag_prefs, tags, note, affiliate_id, affiliate_url, is_active, sort_order",
+        )
+        .order("sort_order"),
+      supabase.from("affiliates").select("id, key, label, url, platform, is_active").order("key"),
+      supabase.from("item_rules").select("*"),
+      supabase.from("safety_tags").select("id, label, title, detail, forbid_checked, international_only"),
+      supabase.from("bag_presets").select("*").order("sort_order"),
+      supabase.from("bag_preset_bags").select("*").order("sort_order"),
+      supabase.from("catalog_meta").select("version, published_at, notes").eq("id", 1).maybeSingle(),
+    ]);
+    if (itemsError) return null;
+
+    const base = createDefaultCatalog();
+    const hasCloudItems = Boolean(items?.length);
+    const mappedItems = hasCloudItems
+      ? items!.map((row, idx) => mapItemRow(row as Record<string, unknown>, idx))
+      : base.items;
+    const mappedAffiliates = affiliates?.length
+      ? affiliates.map((row) => mapAffiliateRow(row as Record<string, unknown>))
+      : base.affiliates;
+    const mappedRules = rules?.length
+      ? rules.map((row) => mapRuleRow(row as Record<string, unknown>))
+      : base.rules;
+    const mappedTags = safetyTags?.length
+      ? safetyTags.map((row) => mapSafetyTagRow(row as Record<string, unknown>))
+      : base.safetyTags;
+    const mappedPresets = presets?.length
+      ? mapPresetRows(presets as Record<string, unknown>[], (presetBags ?? []) as Record<string, unknown>[])
+      : base.presets;
+
+    const version = Number(meta?.version ?? base.version);
+    return {
+      hasCloudItems,
+      meta: {
+        version,
+        publishedAt: (meta?.published_at as string | null) ?? null,
+        notes: (meta?.notes as string) ?? "",
+      },
+      catalog: {
+        items: mappedItems,
+        affiliates: mappedAffiliates,
+        rules: mappedRules,
+        safetyTags: mappedTags,
+        presets: mappedPresets,
+        version,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 將 `/rymin` 目前草稿發布至 Supabase 雲端 Catalog。
+ * 嚴格使用已登入 admin 的瀏覽器 client（依 RLS `private.is_admin()` 驗證），絕不碰 service role。
+ */
+export async function publishCloudCatalog(
+  draft: CatalogState,
+  notes = "",
+): Promise<PublishCatalogResult> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: "目前環境未設定 Supabase，僅能使用本機草稿。" };
+  }
+
+  try {
+    const { createClient } = await import("@/lib/supabase/client");
+    const supabase = createClient();
+
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) {
+      return { ok: false, error: "請先登入管理者帳號再發布至雲端。" };
+    }
+
+    // 1. 先正規化並同步 affiliates（以 key 去重，回傳實際 DB UUID）
+    const affiliateIdMap = new Map<string, string>();
+    const normalizedAffiliates: CatalogAffiliate[] = [];
+    if (draft.affiliates.length > 0) {
+      const affiliateRows = draft.affiliates.map((entry) => ({
+        id: ensureUuid(entry.id, "affiliate"),
+        key: entry.key.trim(),
+        label: entry.label.trim(),
+        url: entry.url.trim(),
+        platform: entry.platform.trim(),
+        is_active: entry.isActive,
+        updated_at: new Date().toISOString(),
+      }));
+      const { data: savedAffiliates, error: affErr } = await supabase
+        .from("affiliates")
+        .upsert(affiliateRows, { onConflict: "key" })
+        .select("id, key, label, url, platform, is_active");
+      if (affErr) return { ok: false, error: `業配資料寫入失敗：${affErr.message}` };
+
+      const byKey = new Map<string, CatalogAffiliate>();
+      for (const row of savedAffiliates ?? []) {
+        const mapped = mapAffiliateRow(row as Record<string, unknown>);
+        byKey.set(mapped.key, mapped);
+        normalizedAffiliates.push(mapped);
+      }
+      for (const original of draft.affiliates) {
+        const saved = byKey.get(original.key.trim());
+        if (saved) affiliateIdMap.set(original.id, saved.id);
+      }
+    }
+
+    // 2. 正規化並同步 items（確保 template_key 空白轉 null、affiliate_id 對應雲端 UUID）
+    const itemIdMap = new Map<string, string>();
+    const normalizedItems: CatalogItemRow[] = draft.items.map((item, index) => {
+      const resolvedId = ensureUuid(item.id, "item");
+      itemIdMap.set(item.id, resolvedId);
+      const resolvedAffiliateId = item.affiliateId
+        ? affiliateIdMap.get(item.affiliateId) ?? null
+        : null;
+      return {
+        ...item,
+        id: resolvedId,
+        affiliateId: resolvedAffiliateId,
+        templateKey: item.templateKey?.trim() || null,
+        sortOrder: index,
+      };
+    });
+
+    if (normalizedItems.length > 0) {
+      const itemRows = normalizedItems.map((item) => ({
+        id: item.id,
+        category_id: item.categoryId,
+        name: item.name.trim(),
+        description: item.description.trim(),
+        template_key: item.templateKey,
+        default_bag: item.defaultBag,
+        bag_prefs: item.bagPrefs,
+        tags: item.tags,
+        note: item.note.trim(),
+        affiliate_id: item.affiliateId,
+        affiliate_url: item.affiliateUrl,
+        is_active: item.isActive,
+        sort_order: item.sortOrder,
+      }));
+      const { error: itemsErr } = await supabase
+        .from("items")
+        .upsert(itemRows, { onConflict: "id" });
+      if (itemsErr) return { ok: false, error: `物品資料寫入失敗：${itemsErr.message}` };
+    }
+
+    // 對於雲端存在但已不在目前草稿的舊物品，改為軟下架以保護既有旅程外鍵
+    const { data: existingCloudItems } = await supabase.from("items").select("id");
+    const activeIds = new Set(normalizedItems.map((item) => item.id));
+    const removedIds = (existingCloudItems ?? [])
+      .map((row) => row.id as string)
+      .filter((id) => !activeIds.has(id));
+    if (removedIds.length > 0) {
+      await supabase.from("items").update({ is_active: false }).in("id", removedIds);
+    }
+
+    // 3. 同步 item_rules
+    const normalizedRules: CatalogItemRule[] = draft.rules
+      .map((rule) => {
+        const mappedItemId = itemIdMap.get(rule.itemId) ?? ensureUuid(rule.itemId, "item");
+        return { ...rule, itemId: mappedItemId };
+      })
+      .filter((rule) => activeIds.has(rule.itemId));
+
+    if (normalizedRules.length > 0) {
+      const ruleRows = normalizedRules.map((rule) => ({
+        item_id: rule.itemId,
+        international: rule.international,
+        climates: rule.climates,
+        travel_types: rule.travelTypes,
+        luggage: rule.luggage,
+        needs_adapter: rule.needsAdapter,
+        high_voltage: rule.highVoltage,
+        min_days: rule.minDays,
+      }));
+      const { error: rulesErr } = await supabase
+        .from("item_rules")
+        .upsert(ruleRows, { onConflict: "item_id" });
+      if (rulesErr) return { ok: false, error: `物品規則寫入失敗：${rulesErr.message}` };
+    }
+
+    const { data: existingRules } = await supabase.from("item_rules").select("item_id");
+    const keptRuleIds = new Set(normalizedRules.map((r) => r.itemId));
+    const staleRuleIds = (existingRules ?? [])
+      .map((row) => row.item_id as string)
+      .filter((id) => !keptRuleIds.has(id));
+    if (staleRuleIds.length > 0) {
+      await supabase.from("item_rules").delete().in("item_id", staleRuleIds);
+    }
+
+    // 4. 同步 safety_tags
+    if (draft.safetyTags.length > 0) {
+      const tagRows = draft.safetyTags.map((tag) => ({
+        id: tag.id,
+        label: tag.label,
+        title: tag.title,
+        detail: tag.detail,
+        forbid_checked: tag.forbidChecked,
+        international_only: tag.internationalOnly,
+        updated_at: new Date().toISOString(),
+      }));
+      const { error: tagsErr } = await supabase
+        .from("safety_tags")
+        .upsert(tagRows, { onConflict: "id" });
+      if (tagsErr) return { ok: false, error: `安全標籤寫入失敗：${tagsErr.message}` };
+    }
+
+    // 5. 同步 bag_presets 與 bag_preset_bags（遇新包型 enum 尚未套用時自動容錯降級）
+    let usedLegacyBagFallback = false;
+    const normalizedPresets: CatalogBagPreset[] = [];
+    if (draft.presets.length > 0) {
+      const presetRows = draft.presets.map((preset, index) => ({
+        id: ensureUuid(preset.id, "preset"),
+        key: preset.key.trim(),
+        name: preset.name.trim(),
+        summary: preset.summary.trim(),
+        luggage_plan: preset.luggagePlan,
+        is_active: preset.isActive,
+        sort_order: index,
+        updated_at: new Date().toISOString(),
+      }));
+      const { data: savedPresets, error: presetErr } = await supabase
+        .from("bag_presets")
+        .upsert(presetRows, { onConflict: "key" })
+        .select("id, key, name, summary, luggage_plan, is_active, sort_order");
+      if (presetErr) return { ok: false, error: `預設箱子寫入失敗：${presetErr.message}` };
+
+      const presetByKey = new Map<string, string>();
+      for (const row of savedPresets ?? []) {
+        presetByKey.set(row.key as string, row.id as string);
+      }
+
+      for (let pIndex = 0; pIndex < draft.presets.length; pIndex += 1) {
+        const preset = draft.presets[pIndex];
+        const savedPresetId = presetByKey.get(preset.key.trim()) ?? ensureUuid(preset.id, "preset");
+
+        await supabase.from("bag_preset_bags").delete().eq("preset_id", savedPresetId);
+
+        const bagRows = preset.bags.map((bag, bIndex) => ({
+          id: ensureUuid(bag.id, `preset-bag-${preset.key}`),
+          preset_id: savedPresetId,
+          name: bag.name.trim() || "包包",
+          type: bag.type,
+          color: bag.color,
+          kind: bag.kind,
+          sort_order: bIndex,
+        }));
+
+        if (bagRows.length > 0) {
+          let { error: bagsErr } = await supabase.from("bag_preset_bags").insert(bagRows);
+          if (bagsErr && bagsErr.message.includes("invalid input value for enum bag_type")) {
+            usedLegacyBagFallback = true;
+            const fallbackRows = bagRows.map((row) => ({
+              ...row,
+              type: LEGACY_BAG_TYPE_FALLBACK[row.type as BagType] ?? "suitcase",
+            }));
+            const retry = await supabase.from("bag_preset_bags").insert(fallbackRows);
+            bagsErr = retry.error;
+          }
+          if (bagsErr) return { ok: false, error: `箱子內包包寫入失敗：${bagsErr.message}` };
+        }
+
+        normalizedPresets.push({
+          ...preset,
+          id: savedPresetId,
+          sortOrder: pIndex,
+          bags: preset.bags.map((bag, bIndex) => ({
+            ...bag,
+            id: ensureUuid(bag.id, `preset-bag-${preset.key}`),
+            sortOrder: bIndex,
+          })),
+        });
+      }
+    }
+
+    // 6. 遞增 catalog_meta 版本號
+    const { data: currentMeta } = await supabase
+      .from("catalog_meta")
+      .select("version")
+      .eq("id", 1)
+      .maybeSingle();
+    const nextVersion = Math.max(Number(currentMeta?.version ?? 1), draft.version) + 1;
+    const publishedAt = new Date().toISOString();
+    const releaseNotes = notes.trim() || `由 /rymin 發布 v${nextVersion}`;
+
+    const { error: metaErr } = await supabase.from("catalog_meta").upsert(
+      {
+        id: 1,
+        version: nextVersion,
+        published_at: publishedAt,
+        notes: releaseNotes,
+      },
+      { onConflict: "id" },
+    );
+    if (metaErr) return { ok: false, error: `版本資訊更新失敗：${metaErr.message}` };
+
+    const nextCatalog: CatalogState = {
+      items: normalizedItems,
+      affiliates: normalizedAffiliates.length ? normalizedAffiliates : draft.affiliates,
+      rules: normalizedRules,
+      presets: normalizedPresets.length ? normalizedPresets : draft.presets,
+      safetyTags: draft.safetyTags,
+      version: nextVersion,
+    };
+
+    return {
+      ok: true,
+      catalog: nextCatalog,
+      meta: {
+        version: nextVersion,
+        publishedAt,
+        notes: releaseNotes,
+      },
+      usedLegacyBagFallback,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "發布至雲端時發生未知錯誤",
+    };
   }
 }

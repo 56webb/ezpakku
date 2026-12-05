@@ -1,14 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { useCatalog, useCatalogActions } from "@/hooks/use-catalog";
-import { Phone } from "@/components/ui";
+import { useEffect, useState } from "react";
 import { AffiliatesPanel } from "@/components/admin/affiliates-panel";
 import { ItemsPanel } from "@/components/admin/items-panel";
 import { PresetsPanel } from "@/components/admin/presets-panel";
 import { PreviewPanel } from "@/components/admin/preview-panel";
 import { RulesPanel } from "@/components/admin/rules-panel";
+import { BrandLockup } from "@/components/brand-logo";
+import { IconCheck, IconChevronLeft, IconShare } from "@/components/icons";
+import { BottomSheet, Phone } from "@/components/ui";
+import { useCatalog, useCatalogActions } from "@/hooks/use-catalog";
+import {
+  fetchAdminCloudCatalog,
+  publishCloudCatalog,
+  type CloudCatalogMeta,
+} from "@/lib/catalog/cloud";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 type Tab = "items" | "affiliates" | "presets" | "rules" | "preview";
 
@@ -20,58 +28,202 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "preview", label: "預覽" },
 ];
 
+function formatTimestamp(iso: string | null): string {
+  if (!iso) return "尚未發布";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString("zh-TW", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
 export function AdminScreen() {
   const catalog = useCatalog();
   const actions = useCatalogActions();
   const [tab, setTab] = useState<Tab>("items");
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [cloudMeta, setCloudMeta] = useState<CloudCatalogMeta | null>(null);
+  const [cloudChecked, setCloudChecked] = useState(false);
+  const [pulling, setPulling] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [releaseNotes, setReleaseNotes] = useState("");
+  const [resetOpen, setResetOpen] = useState(false);
+  const cloudReady = isSupabaseConfigured();
+
+  useEffect(() => {
+    if (!cloudReady) {
+      setCloudChecked(true);
+      return;
+    }
+    let active = true;
+    fetchAdminCloudCatalog().then((res) => {
+      if (!active) return;
+      if (res) {
+        setCloudMeta(res.meta);
+      }
+      setCloudChecked(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [cloudReady]);
+
+  async function handlePullFromCloud() {
+    setError("");
+    setMessage("");
+    setPulling(true);
+    const res = await fetchAdminCloudCatalog();
+    setPulling(false);
+    if (!res) {
+      setError("無法從 Supabase 讀取雲端 Catalog，請確認管理者登入狀態。");
+      return;
+    }
+    setCloudMeta(res.meta);
+    actions.replace(res.catalog);
+    setMessage(
+      res.hasCloudItems
+        ? `已從雲端同步 v${res.meta.version}（${res.catalog.items.length} 項物品、${res.catalog.presets.length} 組箱子）`
+        : "雲端目前尚未有物品資料，已保留預設範本供發布。",
+    );
+  }
+
+  async function handlePublish() {
+    if (!catalog) return;
+    setError("");
+    setMessage("");
+    setPublishing(true);
+    const result = await publishCloudCatalog(catalog, releaseNotes);
+    setPublishing(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setCloudMeta(result.meta);
+    actions.replace(result.catalog);
+    setPublishOpen(false);
+    setReleaseNotes("");
+    setMessage(
+      result.usedLegacyBagFallback
+        ? `已發布至雲端 v${result.meta.version}！（部分新包型已安全降級存檔，待資料庫套用 bag_type migration 後即原生生效）`
+        : `已發布至雲端 v${result.meta.version}！所有旅人開啟清單時將自動套用最新版。`,
+    );
+  }
 
   if (!catalog) {
     return (
-      <Phone header={<header className="border-b border-[var(--line)] px-4 py-3"><p className="brand-mark">RYMIN</p></header>}>
-        <main className="p-4 text-sm">載入 catalog…</main>
+      <Phone
+        wide
+        header={
+          <header className="border-b border-[var(--line)] bg-[var(--surface)] px-5 py-3.5">
+            <BrandLockup subtitle="RYMIN" />
+          </header>
+        }
+      >
+        <main className="p-6 text-sm text-[var(--ink-soft)]">載入 Catalog 後台…</main>
       </Phone>
     );
   }
 
+  const hasDraftAhead = cloudMeta != null && catalog.version > cloudMeta.version;
+
   return (
     <Phone
+      wide
       header={
-        <header className="border-b border-[var(--line)] px-4 py-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="brand-mark">RYMIN</p>
-              <h1 className="text-xl font-black">Catalog 後台</h1>
-              <p className="text-xs text-[var(--ink-soft)]">版本 v{catalog.version} · 本機草稿</p>
-            </div>
-            <div className="flex flex-col items-end gap-1">
-              <Link href="/" className="text-sm underline">
-                回 App
+        <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--surface)]/95 px-5 py-3.5 backdrop-blur-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <Link
+                href="/"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--line)] bg-white text-[var(--ink)] transition hover:border-[var(--accent)]"
+                aria-label="返回 App"
+              >
+                <IconChevronLeft size={18} />
               </Link>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-lg font-extrabold tracking-tight text-[var(--ink)]">Catalog 營運後台</h1>
+                  <span className="rounded-full bg-[var(--surface-tint)] px-2 py-0.5 font-mono text-[11px] font-bold text-[var(--accent-strong)]">
+                    RYMIN
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-[var(--ink-soft)] tabular-nums">
+                  本機草稿 v{catalog.version}
+                  {cloudReady ? (
+                    cloudMeta ? (
+                      <>
+                        {" "}
+                        · 雲端 v{cloudMeta.version}（{formatTimestamp(cloudMeta.publishedAt)}）
+                      </>
+                    ) : cloudChecked ? (
+                      " · 雲端尚未初始化"
+                    ) : (
+                      " · 檢查雲端版本中…"
+                    )
+                  ) : (
+                    " · 本機離線模式"
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {cloudReady ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={pulling || publishing}
+                    className="wire-btn min-h-9 px-3 py-1.5 text-xs"
+                    onClick={handlePullFromCloud}
+                  >
+                    {pulling ? "同步中…" : "從雲端載入"}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="admin-publish-btn"
+                    disabled={publishing || pulling}
+                    className="wire-btn wire-btn-primary min-h-9 gap-1.5 px-3.5 py-1.5 text-xs"
+                    onClick={() => {
+                      setError("");
+                      setPublishOpen(true);
+                    }}
+                  >
+                    <IconShare size={14} />
+                    {hasDraftAhead ? `發布變更 (v${catalog.version})` : "發布至雲端"}
+                  </button>
+                </>
+              ) : null}
               <button
                 type="button"
-                className="text-xs underline"
-                onClick={() => {
-                  actions.reset();
-                  setMessage("已還原預設 catalog");
-                }}
+                className="wire-btn min-h-9 px-3 py-1.5 text-xs text-[var(--ink-soft)]"
+                onClick={() => setResetOpen(true)}
               >
                 還原預設
               </button>
             </div>
           </div>
-          <nav className="mt-3 flex gap-1 overflow-x-auto" aria-label="後台分頁">
+
+          <nav className="mt-3 flex gap-1.5 overflow-x-auto pb-0.5" aria-label="後台分頁">
             {TABS.map((entry) => (
               <button
                 key={entry.id}
                 type="button"
                 data-testid={`admin-tab-${entry.id}`}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold ${
-                  tab === entry.id ? "bg-[var(--accent)] text-white" : "bg-white border border-[var(--line)]"
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  tab === entry.id
+                    ? "bg-[var(--ink)] text-white"
+                    : "border border-[var(--line)] bg-white text-[var(--ink-soft)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
                 }`}
                 onClick={() => {
                   setTab(entry.id);
                   setMessage("");
+                  setError("");
                 }}
               >
                 {entry.label}
@@ -81,14 +233,92 @@ export function AdminScreen() {
         </header>
       }
     >
-      <main className="flex flex-col gap-3 p-4">
-        {message ? <p className="text-sm font-bold text-[var(--accent-strong)]">{message}</p> : null}
+      <main className="flex flex-col gap-4 p-5">
+        {message ? (
+          <div className="flex items-start gap-2 rounded-2xl border border-[var(--accent)]/30 bg-[var(--surface-tint)] px-4 py-3 text-sm font-semibold text-[var(--accent-strong)]">
+            <IconCheck size={16} className="mt-0.5 shrink-0" />
+            <span>{message}</span>
+          </div>
+        ) : null}
+        {error ? (
+          <div className="rounded-2xl border border-[var(--warn)]/40 bg-[var(--warn-soft)] px-4 py-3 text-sm font-semibold text-[var(--warn)]">
+            {error}
+          </div>
+        ) : null}
+
         {tab === "items" ? <ItemsPanel onNotice={setMessage} /> : null}
         {tab === "affiliates" ? <AffiliatesPanel onNotice={setMessage} /> : null}
         {tab === "presets" ? <PresetsPanel onNotice={setMessage} /> : null}
         {tab === "rules" ? <RulesPanel onNotice={setMessage} /> : null}
         {tab === "preview" ? <PreviewPanel /> : null}
       </main>
+
+      <BottomSheet
+        open={publishOpen}
+        title="發布 Catalog 至雲端"
+        onClose={() => !publishing && setPublishOpen(false)}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-[var(--ink-soft)]">
+            將把目前的 <strong className="text-[var(--ink)]">{catalog.items.length} 項物品</strong>、
+            <strong className="text-[var(--ink)]">{catalog.affiliates.length} 筆導購</strong>、
+            <strong className="text-[var(--ink)]">{catalog.presets.length} 組預設箱子</strong>與{" "}
+            <strong className="text-[var(--ink)]">{catalog.rules.length} 條規則</strong>{" "}
+            寫入 Supabase 正式資料庫，並更新雲端版本號。
+          </p>
+          <label className="wire-field">
+            本次發布備註（選填）
+            <input
+              value={releaseNotes}
+              onChange={(event) => setReleaseNotes(event.target.value)}
+              placeholder="例如：更新冬季日本穿搭與導購連結"
+            />
+          </label>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={publishing}
+              className="wire-btn flex-1"
+              onClick={() => setPublishOpen(false)}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              data-testid="confirm-publish-btn"
+              disabled={publishing}
+              className="wire-btn wire-btn-primary flex-1"
+              onClick={handlePublish}
+            >
+              {publishing ? "發布寫入中…" : "確認發布"}
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
+
+      <BottomSheet open={resetOpen} title="還原預設本機草稿" onClose={() => setResetOpen(false)}>
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-[var(--ink-soft)]">
+            這只會重設你目前瀏覽器的本機草稿為系統內建預設值，不會直接改動 Supabase 雲端資料，除非你再次按下「發布至雲端」。
+          </p>
+          <div className="flex gap-2">
+            <button type="button" className="wire-btn flex-1" onClick={() => setResetOpen(false)}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="wire-btn wire-btn-primary flex-1"
+              onClick={() => {
+                actions.reset();
+                setResetOpen(false);
+                setMessage("已還原預設本機草稿");
+              }}
+            >
+              確認還原
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
     </Phone>
   );
 }

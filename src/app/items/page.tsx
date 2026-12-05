@@ -5,8 +5,8 @@ import { RequireUser } from "@/components/ui";
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "所有物品 · EZpakku",
-  description: "系統打包物品與示意導購連結",
+  title: "所有物品庫",
+  description: "瀏覽旅行必備物品與航空安檢規定",
 };
 
 export default function Page() {

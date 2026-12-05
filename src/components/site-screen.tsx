@@ -1,19 +1,128 @@
-"use client";
-
+import Link from "next/link";
+import { BrandLockup, BrandLogo } from "@/components/brand-logo";
+import {
+  IconAlert,
+  IconBolt,
+  IconCheck,
+  IconSliders,
+  IconUsers,
+  WeatherIcon,
+} from "@/components/icons";
 import { BottomNav, Phone } from "@/components/ui";
 
+/** 真正免登入 SSR 品牌官網頁（取代原空白佔位頁） */
 export function SiteScreen() {
   return (
     <Phone
+      wide
       header={
-        <header className="border-b-2 border-black px-4 py-3">
-          <h1 className="text-xl font-black">官網</h1>
+        <header className="pack-header">
+          <BrandLockup size={32} subtitle="TRAVEL PACKING SYSTEM" />
+          <Link href="/new" className="wire-btn wire-btn-primary !min-h-[36px] !px-3.5 !text-xs">
+            開始打包
+          </Link>
         </header>
       }
       footer={<BottomNav />}
     >
-      <main className="flex flex-col gap-3 p-4">
-        <p className="text-sm leading-6">底部導航有「官網」，但規格沒有網址，也沒有要放的內容。這個畫面先把位置留著。</p>
+      <main className="mx-auto flex max-w-[820px] flex-col gap-5 p-5 pb-10">
+        {/* Hero */}
+        <section className="wire-card blueprint-grid flex flex-col items-start gap-4 p-6 md:flex-row md:items-center md:justify-between">
+          <div className="max-w-[480px] space-y-2.5">
+            <p className="brand-mark">EZPAKKU · EZ PACK, EZ GO</p>
+            <h1 className="text-2xl font-black leading-[1.2] tracking-tight text-[var(--ink)] md:text-3xl">
+              出發前，把每件行李
+              <br />
+              放進對的包包
+            </h1>
+            <p className="text-sm leading-6 text-[var(--ink-soft)]">
+              依目的地氣溫、天數與 2026 交通部民航局最新安檢規定，智慧分流托運與隨身行李，告別臨行前翻箱倒櫃的焦慮。
+            </p>
+            <div className="flex flex-wrap gap-2 pt-2">
+              <Link href="/new" className="wire-btn wire-btn-primary">
+                免費建立打包清單
+              </Link>
+              <Link href="/" className="wire-btn">
+                前往我的清單
+              </Link>
+            </div>
+          </div>
+          <div className="hidden h-36 w-36 shrink-0 items-center justify-center rounded-[32px] border border-[var(--line)] bg-white shadow-sm md:flex">
+            <BrandLogo size={96} />
+          </div>
+        </section>
+
+        {/* 兩種打包節奏 */}
+        <section className="space-y-2.5">
+          <p className="brand-mark">TWO MODES</p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <article className="wire-card flex flex-col gap-2">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+                <IconBolt size={18} />
+              </span>
+              <h2 className="text-base font-black text-[var(--ink)]">通用範本 · 約 1 分鐘</h2>
+              <p className="text-xs leading-6 text-[var(--ink-soft)]">
+                選定目的地國家、出發日與天數，系統依據當地平均氣候、電壓插頭與旅行類型自動配好包包與建議清單。
+              </p>
+            </article>
+            <article className="wire-card flex flex-col gap-2">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--gold-soft)] text-[var(--accent-gold)]">
+                <IconSliders size={18} />
+              </span>
+              <h2 className="text-base font-black text-[var(--ink)]">細節控 · 精準配置</h2>
+              <p className="text-xs leading-6 text-[var(--ink-soft)]">
+                從 16 款現代旅行包款自由配置托運、隨身與袋中袋，自訂配色與分類順序，每件小物都清楚歸位。
+              </p>
+            </article>
+          </div>
+        </section>
+
+        {/* 核心能力 */}
+        <section className="wire-card space-y-4">
+          <p className="brand-mark">BUILT FOR REAL TRIPS</p>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--warn-soft)] text-[var(--warn)]">
+                <IconAlert size={16} />
+              </span>
+              <h3 className="text-sm font-black text-[var(--ink)]">2026 民航安檢防呆</h3>
+              <p className="text-xs leading-5 text-[var(--ink-soft)]">
+                行動電源（限 2 顆）、備用鋰電池與打火機若誤放托運箱，即時亮起警示並附交通部民航局官方依據。
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--paper-subtle)]">
+                <WeatherIcon kind="partly-cloudy" size={18} />
+              </span>
+              <h3 className="text-sm font-black text-[var(--ink)]">16 天前自動換真實預報</h3>
+              <p className="text-xs leading-5 text-[var(--ink-soft)]">
+                遠期規劃參考去年同期氣候，出發前約 16 天自動切換 Open-Meteo 當地逐日天氣預報與降雨提醒。
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#eef4fa] text-[#234b6e]">
+                <IconUsers size={16} />
+              </span>
+              <h3 className="text-sm font-black text-[var(--ink)]">雲端即時共編與編輯鎖</h3>
+              <p className="text-xs leading-5 text-[var(--ink-soft)]">
+                單一分享連結隨時切換唯讀或共編，搭配 Realtime 獨佔編輯鎖機制，與旅伴一起整理不怕互相蓋檔。
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* 簡單規則說明 */}
+        <section className="wire-card flex flex-col gap-2 text-xs leading-6 text-[var(--ink-soft)]">
+          <p className="text-sm font-black text-[var(--ink)]">透明簡單的旅程欄位規則</p>
+          <p className="flex items-center gap-2">
+            <IconCheck size={14} className="shrink-0 text-[var(--accent)]" />
+            <span>每位旅人免費擁有 2 個旅程欄位，刪除舊行程即釋出空間重複使用。</span>
+          </p>
+          <p className="flex items-center gap-2">
+            <IconCheck size={14} className="shrink-0 text-[var(--accent)]" />
+            <span>旅伴分享給你的可編輯清單不佔用自己的欄位，隨時一起打包。</span>
+          </p>
+        </section>
       </main>
     </Phone>
   );

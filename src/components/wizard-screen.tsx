@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import {
+  clearDraft,
   getDraftServerSnapshot,
   getDraftSnapshot,
   subscribeDraft,
@@ -12,11 +13,11 @@ import { POINTS_PER_SLOT } from "@/lib/constants";
 import { systemCategories } from "@/lib/seed";
 import { useStore } from "@/lib/store";
 import type { Category } from "@/lib/types";
-import { BottomNav, ErrorText, Phone } from "@/components/ui";
-import { addWornBag, removeBag, saveBag } from "@/components/wizard/bag-actions";
-import { emptyDraft, stepTitle, type Draft } from "@/components/wizard/draft";
+import { IconChevronLeft, IconLock } from "@/components/icons";
+import { BottomNav, BottomSheet, ErrorText, Phone } from "@/components/ui";
+import { addWornBag, saveBag } from "@/components/wizard/bag-actions";
+import { emptyDraft, previousStep, stepTitle, type Draft, type Step } from "@/components/wizard/draft";
 import {
-  abandonWizard,
   applyGenerated,
   applyPreset,
   finish,
@@ -26,12 +27,7 @@ import {
   saveMap,
 } from "@/components/wizard/flow-actions";
 import { addCategory, hideCategory, moveCategory } from "@/components/wizard/category-actions";
-import {
-  addCustom,
-  assignBag,
-  goItems,
-  toggleItem,
-} from "@/components/wizard/item-actions";
+import { addCustom, assignBag, goItems, toggleItem } from "@/components/wizard/item-actions";
 import { StepBagForm } from "@/components/wizard/step-bag-form";
 import { StepBags } from "@/components/wizard/step-bags";
 import { StepBasics } from "@/components/wizard/step-basics";
@@ -41,10 +37,22 @@ import { StepMode } from "@/components/wizard/step-mode";
 import { StepName } from "@/components/wizard/step-name";
 import { StepPreset } from "@/components/wizard/step-preset";
 
+function stepProgress(step: Step, mode: Draft["mode"]): { current: number; total: number } {
+  const sequence: Step[] =
+    mode === "template"
+      ? ["mode", "map", "basics", "preset", "bags", "items", "name"]
+      : ["mode", "map", "basics", "bags", "items", "name"];
+  const normalized = step === "bag-form" ? "bags" : step;
+  const idx = sequence.indexOf(normalized);
+  return { current: idx >= 0 ? idx + 1 : 1, total: sequence.length };
+}
+
 export function WizardScreen() {
   const store = useStore();
   const router = useRouter();
   const [blockError, setBlockError] = useState("");
+  const [abandonOpen, setAbandonOpen] = useState(false);
+  const [removingBagId, setRemovingBagId] = useState<string | null>(null);
   const storedDraft = useSyncExternalStore(subscribeDraft, getDraftSnapshot, getDraftServerSnapshot);
   const draft = useMemo(() => ({ ...emptyDraft(), ...(storedDraft ?? {}) }) as Draft, [storedDraft]);
 
@@ -60,25 +68,44 @@ export function WizardScreen() {
   if (!store.user || !store.quote) return null;
   if (!store.quote.allowed) {
     return (
-      <Phone footer={<BottomNav />}>
-        <main className="flex flex-col gap-3 p-4">
-          <h1 className="text-xl font-black">旅程欄位已滿</h1>
-          <p className="text-sm leading-6">
-            欄位滿了就不能再建。{POINTS_PER_SLOT} 點可以永久再加一格，刪掉清單也不會把這一格收回。
-          </p>
-          <button
-            type="button"
-            className="wire-btn wire-btn-primary"
-            onClick={() => {
-              const result = store.buySlot();
-              setBlockError(result.ok ? "" : result.reason);
-            }}
-          >
-            用 {POINTS_PER_SLOT} 點永久加一格
-          </button>
-          <button type="button" data-testid="grant-points" className="wire-btn" onClick={store.grantDemoPoints}>
-            線框暫代購買：加 {POINTS_PER_SLOT} 點
-          </button>
+      <Phone
+        header={
+          <header className="pack-header">
+            <h1 className="text-base font-black text-[var(--ink)]">旅程欄位已滿</h1>
+          </header>
+        }
+        footer={<BottomNav />}
+      >
+        <main className="flex flex-col gap-3 p-5">
+          <div className="wire-card flex flex-col items-center gap-3 py-6 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
+              <IconLock size={22} />
+            </span>
+            <h2 className="text-lg font-black text-[var(--ink)]">目前已達旅程欄位上限</h2>
+            <p className="text-sm leading-6 text-[var(--ink-soft)]">
+              使用 {POINTS_PER_SLOT} 點可永久增加 1 個旅程欄位，之後刪掉清單也不會把欄位收回。
+            </p>
+            <button
+              type="button"
+              className="wire-btn wire-btn-primary w-full"
+              onClick={() => {
+                const result = store.buySlot();
+                setBlockError(result.ok ? "" : result.reason);
+              }}
+            >
+              用 {POINTS_PER_SLOT} 點永久加一格（目前 {store.user.points} 點）
+            </button>
+            {!store.user.demoPointsClaimed ? (
+              <button
+                type="button"
+                data-testid="grant-points"
+                className="wire-btn wire-btn-soft w-full !text-xs"
+                onClick={store.grantDemoPoints}
+              >
+                領取體驗點數 +{POINTS_PER_SLOT} 點（限一次）
+              </button>
+            ) : null}
+          </div>
           <ErrorText>{blockError}</ErrorText>
         </main>
       </Phone>
@@ -99,18 +126,52 @@ export function WizardScreen() {
   };
   const bags = { draft, patch };
   const items = { draft, patch, categories, userId: store.user?.id };
-
-  const quoteText = `這次會佔用一個旅程欄位，完成後還剩 ${Math.max(0, store.quote.openSlots - 1)} 格。點數只用來永久加欄位，建立本身不扣點。`;
+  const prog = stepProgress(draft.step, draft.mode);
+  const pct = Math.round((prog.current / prog.total) * 100);
+  const canStepBack = Boolean(previousStep(draft));
 
   return (
     <Phone
       fill={draft.step === "map"}
       header={
-        <header className="flex items-center justify-between gap-3 border-b-2 border-black px-4 py-3">
-          <h1 className="text-lg font-black">{stepTitle(draft.step)}</h1>
-          <button type="button" className="text-sm underline" onClick={() => abandonWizard(flow)}>
-            放棄
-          </button>
+        <header className="border-b border-[var(--line)] bg-white/95 px-4 pb-3 pt-2.5 backdrop-blur-md">
+          <div className="flex items-center justify-between gap-2">
+            {canStepBack ? (
+              <button
+                type="button"
+                className="icon-btn !h-8 !w-8 !rounded-full"
+                aria-label="上一步"
+                onClick={() => goBack(flow)}
+              >
+                <IconChevronLeft size={18} />
+              </button>
+            ) : (
+              <span className="w-8" />
+            )}
+            <div className="text-center">
+              <h1 className="text-[15px] font-black text-[var(--ink)]">{stepTitle(draft.step)}</h1>
+              {draft.modeLocked && draft.mode ? (
+                <p className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                  {draft.mode === "detail" ? "細節控模式" : "通用範本模式"}
+                </p>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className="rounded-lg px-2 py-1 text-xs font-bold text-[var(--ink-soft)] hover:bg-[var(--paper-subtle)] hover:text-[var(--ink)]"
+              onClick={() => setAbandonOpen(true)}
+            >
+              放棄
+            </button>
+          </div>
+          <div className="mt-2.5 flex items-center gap-2.5">
+            <div className="progress-track flex-1" aria-hidden="true">
+              <div className="progress-fill" style={{ width: `${pct}%` }} />
+            </div>
+            <span className="tabular text-[11px] font-bold text-[var(--ink-soft)]">
+              步驟 {prog.current} / {prog.total}
+            </span>
+          </div>
         </header>
       }
     >
@@ -118,25 +179,17 @@ export function WizardScreen() {
         className={draft.step === "map" ? "map-screen" : "flex flex-col gap-3 p-4"}
         style={draft.step === "map" ? { position: "relative", height: "100%" } : undefined}
       >
-        {draft.step !== "map" && (
-          <>
-            <p className="text-xs leading-5">{quoteText}</p>
-            {draft.modeLocked && draft.mode && (
-              <p className="text-xs font-bold">模式：{draft.mode === "detail" ? "細節控" : "通用範本"}，不能改</p>
-            )}
-            <ErrorText>{draft.error}</ErrorText>
-          </>
-        )}
+        {draft.step !== "map" && <ErrorText>{draft.error}</ErrorText>}
         {draft.step === "mode" && (
-          <StepMode draft={draft} patch={patch} lockMode={() => lockMode(flow)} />
-        )}
-        {draft.step === "map" && (
-          <StepMap
+          <StepMode
             draft={draft}
             patch={patch}
-            saveMap={() => saveMap(flow)}
-            goBack={() => goBack(flow)}
+            openSlotsAfter={Math.max(0, store.quote.openSlots - 1)}
+            lockMode={() => lockMode(flow)}
           />
+        )}
+        {draft.step === "map" && (
+          <StepMap draft={draft} patch={patch} saveMap={() => saveMap(flow)} goBack={() => goBack(flow)} />
         )}
         {draft.step === "basics" && (
           <StepBasics
@@ -161,7 +214,7 @@ export function WizardScreen() {
             patch={patch}
             addWornBag={() => addWornBag(bags)}
             saveBag={() => saveBag(bags)}
-            removeBag={(localId) => removeBag(bags, localId)}
+            requestRemoveBag={(localId) => setRemovingBagId(localId)}
             goItems={() => goItems(items)}
             goBack={() => goBack(flow)}
           />
@@ -184,14 +237,63 @@ export function WizardScreen() {
           />
         )}
         {draft.step === "name" && (
-          <StepName
-            draft={draft}
-            patch={patch}
-            finish={() => finish(flow)}
-            goBack={() => goBack(flow)}
-          />
+          <StepName draft={draft} patch={patch} finish={() => finish(flow)} goBack={() => goBack(flow)} />
         )}
       </main>
+
+      {/* 放棄確認抽屜（取代 window.confirm） */}
+      <BottomSheet open={abandonOpen} title="放棄這份草稿？" onClose={() => setAbandonOpen(false)}>
+        <p className="text-sm leading-6 text-[var(--ink-soft)]">
+          尚未完成建立的旅程草稿將會清除，不會佔用旅程欄位。
+        </p>
+        <div className="mt-4 flex gap-2">
+          <button type="button" className="wire-btn flex-1" onClick={() => setAbandonOpen(false)}>
+            繼續編輯
+          </button>
+          <button
+            type="button"
+            className="wire-btn wire-btn-danger flex-1"
+            onClick={() => {
+              clearDraft();
+              setAbandonOpen(false);
+              router.push("/");
+            }}
+          >
+            確定放棄
+          </button>
+        </div>
+      </BottomSheet>
+
+      {/* 移除包包確認抽屜（取代 window.confirm） */}
+      <BottomSheet
+        open={Boolean(removingBagId)}
+        title="移除這個包包？"
+        onClose={() => setRemovingBagId(null)}
+      >
+        <p className="text-sm leading-6 text-[var(--ink-soft)]">
+          移除後，原本分配進這個包包的已選物品會一併取消勾選。
+        </p>
+        <div className="mt-4 flex gap-2">
+          <button type="button" className="wire-btn flex-1" onClick={() => setRemovingBagId(null)}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="wire-btn wire-btn-danger flex-1"
+            onClick={() => {
+              if (!removingBagId) return;
+              patch({
+                bags: draft.bags.filter((bag) => bag.localId !== removingBagId),
+                selections: draft.selections.filter((selection) => selection.bagLocalId !== removingBagId),
+                editingBagId: draft.editingBagId === removingBagId ? null : draft.editingBagId,
+              });
+              setRemovingBagId(null);
+            }}
+          >
+            確定移除
+          </button>
+        </div>
+      </BottomSheet>
     </Phone>
   );
 }

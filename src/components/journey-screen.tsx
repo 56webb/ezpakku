@@ -2,16 +2,49 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useEditLock } from "@/hooks/use-edit-lock";
 import { BAG_COLORS, BAG_TYPES } from "@/lib/constants";
-import { isIsoDate, todayISO } from "@/lib/dates";
-import { bagsFor, canEditJourney, itemsFor, journeyItemName, ownedJourneyCount, quoteCreate } from "@/lib/domain";
-import { packingWarnings, SAFETY_TAGS } from "@/lib/rules/generator";
+import { formatRange, isIsoDate, todayISO } from "@/lib/dates";
+import {
+  bagsFor,
+  canEditJourney,
+  itemsFor,
+  journeyItemName,
+  ownedJourneyCount,
+  quoteCreate,
+} from "@/lib/domain";
+import { packingWarnings, SAFETY_TAGS, type SafetyTag } from "@/lib/rules/generator";
 import { systemCategories, systemItems } from "@/lib/seed";
 import { useStore } from "@/lib/store";
 import type { Bag, BagType, JourneyItem } from "@/lib/types";
-import { BagGlyph, BagPicker, ErrorText, Phone, bagLabel } from "@/components/ui";
+import {
+  IconAlert,
+  IconChevronLeft,
+  IconCopy,
+  IconEdit,
+  IconLock,
+  IconMore,
+  IconPlus,
+  IconSearch,
+  IconSettings,
+  IconShare,
+  IconSwap,
+  IconTrash,
+  IconUnlock,
+  IllustrationPackedDone,
+} from "@/components/icons";
+import {
+  BagColorPicker,
+  BagGlyph,
+  BagPicker,
+  BottomSheet,
+  ErrorText,
+  Phone,
+  ToastBar,
+  bagLabel,
+} from "@/components/ui";
+import { WeatherHint } from "@/components/weather-hint";
 
 type ViewMode = "bags" | "all";
 
@@ -23,23 +56,42 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
   const mayEdit = Boolean(user && journey && canEditJourney(store.state, user.id, journey.id));
   const editLock = useEditLock(journeyId, user?.id ?? null, mayEdit);
   const writeBlocked = editLock.status === "blocked" || editLock.status === "acquiring";
+
   const [error, setError] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("bags");
+  const [onlyUnchecked, setOnlyUnchecked] = useState(false);
   const [query, setQuery] = useState("");
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
   const [noteEditingId, setNoteEditingId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
+
+  // 各種優雅 Bottom Sheet 狀態
   const [addingBagId, setAddingBagId] = useState<string | null>(null);
+  const [addSearch, setAddSearch] = useState("");
   const [customName, setCustomName] = useState("");
   const [customCategoryId, setCustomCategoryId] = useState(systemCategories[0].id);
+
   const [shareOpen, setShareOpen] = useState(false);
   const [shareUrl, setShareUrl] = useState("");
-  const [bagOpen, setBagOpen] = useState(false);
-  const [bagName, setBagName] = useState("行李箱");
-  const [bagType, setBagType] = useState<BagType>("suitcase");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
   const [copyDate, setCopyDate] = useState(todayISO());
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [sealConfirm, setSealConfirm] = useState<{ bag: Bag; openCount: number } | null>(null);
+  const [safetyModalTag, setSafetyModalTag] = useState<SafetyTag | null>(null);
+
+  // 新增／編輯包包抽屜
+  const [bagSheetMode, setBagSheetMode] = useState<"create" | "edit" | null>(null);
+  const [editingBagId, setEditingBagId] = useState<string | null>(null);
+  const [bagName, setBagName] = useState("托運行李箱");
+  const [bagType, setBagType] = useState<BagType>("suitcase");
+  const [bagColor, setBagColor] = useState<string>(BAG_COLORS[0]);
+
+  // Toast 與 5 秒刪除 Undo
+  const [toast, setToast] = useState<{ message: string; undoItem?: JourneyItem } | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
   const [meta, setMeta] = useState(() =>
     journey
       ? {
@@ -52,34 +104,53 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
       : null,
   );
 
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  function showToast(message: string, undoItem?: JourneyItem) {
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    setToast({ message, undoItem });
+    toastTimer.current = window.setTimeout(() => setToast(null), undoItem ? 5000 : 2600);
+  }
+
   const bags = useMemo(() => (journey ? bagsFor(store.state, journey.id) : []), [journey, store.state]);
   const rows = useMemo(() => (journey ? itemsFor(store.state, journey.id) : []), [journey, store.state]);
   const catalogCategories = store.state.categories.length ? store.state.categories : systemCategories;
   const catalogItems = store.state.items.length ? store.state.items : systemItems;
 
   const checkedCount = rows.filter((row) => row.isChecked).length;
+  const remainingCount = rows.length - checkedCount;
   const totalProgress = rows.length === 0 ? 0 : Math.round((checkedCount / rows.length) * 100);
+  const allDone = rows.length > 0 && remainingCount === 0;
   const sealedCount = bags.filter((bag) => bag.sealed).length;
   const warnings = useMemo(() => packingWarnings(bags, rows), [bags, rows]);
 
   const filteredRows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return rows;
     return rows.filter((row) => {
+      if (onlyUnchecked && row.isChecked) return false;
+      if (!q) return true;
       const name = journeyItemName(store.state, row).toLowerCase();
       const bagNameValue = bags.find((bag) => bag.id === row.bagId)?.name.toLowerCase() ?? "";
       return name.includes(q) || bagNameValue.includes(q) || row.note.toLowerCase().includes(q);
     });
-  }, [bags, query, rows, store.state]);
+  }, [bags, onlyUnchecked, query, rows, store.state]);
 
   if (!user) return null;
   const currentUser = user;
   if (!journey || !meta) {
     return (
       <Phone>
-        <main className="p-4">
-          <p>找不到這份清單。</p>
-          <Link href="/" className="mt-3 inline-block underline">回主頁</Link>
+        <main className="p-6">
+          <div className="wire-card text-center">
+            <p className="text-sm font-bold text-[var(--ink)]">找不到這份清單。</p>
+            <Link href="/" className="wire-btn wire-btn-primary mt-4">
+              回主頁
+            </Link>
+          </div>
         </main>
       </Phone>
     );
@@ -87,9 +158,15 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
   if (!canEditJourney(store.state, user.id, journey.id)) {
     return (
       <Phone>
-        <main className="flex flex-col gap-3 p-4">
-          <p>這份清單沒有開放給你編輯。若你有分享連結，請從連結進入。</p>
-          <Link href="/" className="underline">回主頁</Link>
+        <main className="p-6">
+          <div className="wire-card flex flex-col gap-3 text-center">
+            <p className="text-sm font-bold text-[var(--ink)]">
+              這份清單沒有開放給你編輯。若你有分享連結，請從連結進入。
+            </p>
+            <Link href="/" className="wire-btn wire-btn-primary">
+              回主頁
+            </Link>
+          </div>
         </main>
       </Phone>
     );
@@ -97,6 +174,7 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
 
   const owner = journey.ownerId === user.id;
   const share = store.state.shares.find((entry) => entry.journeyId === journey.id);
+  const activeShareLink = shareUrl || (share ? `${typeof window !== "undefined" ? window.location.origin : ""}/share/${share.token}` : "");
 
   function saveMeta() {
     if (writeBlocked) {
@@ -111,14 +189,19 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
       startDate: meta?.startDate,
     });
     setError(result.ok ? "" : result.reason);
+    if (result.ok) {
+      setSettingsOpen(false);
+      showToast("已更新旅程資料");
+    }
   }
 
-  function copyList() {
+  function openCopySheet() {
     const quote = quoteCreate(currentUser, ownedJourneyCount(store.state, currentUser.id));
     if (!quote.allowed) {
       setError(quote.reason ?? "沒有空的旅程欄位");
       return;
     }
+    setSettingsOpen(false);
     setCopyOpen(true);
     setError("");
   }
@@ -133,6 +216,7 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
       setError(result.reason);
       return;
     }
+    setCopyOpen(false);
     router.push(`/journey/${result.id}`);
   }
 
@@ -142,87 +226,198 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
       setError(result.reason);
       return;
     }
-    setShareUrl(`${window.location.origin}/share/${result.token}`);
+    const url = `${window.location.origin}/share/${result.token}`;
+    setShareUrl(url);
     setError("");
+    void copyToClipboard(url, "已更新分享權限並複製連結");
   }
 
-  function sealBag(bag: Bag, bagRows: JourneyItem[]) {
+  async function copyToClipboard(text: string, okMsg: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(okMsg);
+    } catch {
+      showToast("請長按選取文字手動複製");
+    }
+  }
+
+  function copyLineSummary() {
+    if (!journey) return;
+    const lines: string[] = [
+      `【EZpakku】${journey.name}`,
+      `${journey.location} · ${formatRange(journey.startDate, journey.endDate)}（${journey.days} 天）`,
+      `總進度：${checkedCount}/${rows.length}（${totalProgress}%）`,
+      "",
+    ];
+    for (const bag of bags) {
+      const bagRows = rows.filter((row) => row.bagId === bag.id);
+      lines.push(`▸ ${bag.name}（${bagRows.filter((r) => r.isChecked).length}/${bagRows.length}）`);
+      for (const item of bagRows) {
+        const mark = item.isChecked ? "☑" : "☐";
+        const note = item.note ? `（${item.note}）` : "";
+        lines.push(`  ${mark} ${journeyItemName(store.state, item)}${note}`);
+      }
+      lines.push("");
+    }
+    void copyToClipboard(lines.join("\n").trim(), "已複製文字清單，可直接貼進 LINE");
+  }
+
+  function handleSealClick(bag: Bag, bagRows: JourneyItem[]) {
     if (!bag.sealed) {
-      const open = bagRows.filter((row) => !row.isChecked).length;
-      if (open > 0 && !window.confirm(`還有 ${open} 項沒打勾，仍要封箱？`)) return;
+      const openCount = bagRows.filter((row) => !row.isChecked).length;
+      if (openCount > 0) {
+        setSealConfirm({ bag, openCount });
+        return;
+      }
     }
     const result = store.sealBag(bag.id, !bag.sealed);
     setError(result.ok ? "" : result.reason);
+    if (result.ok) showToast(bag.sealed ? `已開箱「${bag.name}」` : `已封箱「${bag.name}」`);
   }
 
-  function startNote(row: JourneyItem) {
-    setNoteEditingId(row.id);
-    setNoteDraft(row.note);
+  function openCreateBagSheet() {
+    setBagSheetMode("create");
+    setEditingBagId(null);
+    setBagType("suitcase");
+    setBagName(bagLabel("suitcase"));
+    setBagColor(BAG_COLORS[0]);
   }
 
-  function saveNote(rowId: string) {
-    const result = store.updateItemNote(rowId, noteDraft);
-    setError(result.ok ? "" : result.reason);
-    if (result.ok) setNoteEditingId(null);
+  function openEditBagSheet(bag: Bag) {
+    setBagSheetMode("edit");
+    setEditingBagId(bag.id);
+    setBagType(bag.type);
+    setBagName(bag.name);
+    setBagColor(bag.color || BAG_COLORS[0]);
+  }
+
+  function handleRemoveItem(row: JourneyItem) {
+    const label = journeyItemName(store.state, row);
+    const result = store.removeItem(row.id);
+    if (!result.ok) {
+      setError(result.reason);
+      return;
+    }
+    setOpenMenuId(null);
+    showToast(`已移出「${label}」`, row);
   }
 
   function renderItemRow(row: JourneyItem, bag: Bag | undefined) {
     const sealed = Boolean(bag?.sealed);
+    const menuOpen = openMenuId === row.id;
     return (
       <li key={row.id} className={`pack-item ${row.isChecked ? "is-checked" : ""}`}>
-        <label className="pack-item-main">
-          <input
-            type="checkbox"
-            data-testid="packed-toggle"
-            checked={row.isChecked}
-            disabled={sealed || writeBlocked}
-            onChange={() => {
-              const result = store.toggleItem(row.id);
-              if (!result.ok) setError(result.reason);
-            }}
-          />
-          <span className="pack-item-text">
-            <span className="pack-item-name">{journeyItemName(store.state, row)}</span>
-            {row.note ? <span className="pack-item-note">{row.note}</span> : null}
-            {viewMode === "all" && bag ? <span className="pack-item-bag">{bag.name}</span> : null}
-          </span>
-        </label>
-        {(row.tags?.length ?? 0) > 0 && (
-          <div className="pack-item-tags">
-            {row.tags.map((tag) => (
-              <span key={tag} className="tag-chip">
-                {SAFETY_TAGS[tag]?.label ?? tag}
+        <div className="flex items-start justify-between gap-2">
+          <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              data-testid="packed-toggle"
+              className="mt-0.5 h-[18px] w-[18px] shrink-0 rounded accent-[var(--accent)]"
+              checked={row.isChecked}
+              disabled={sealed || writeBlocked}
+              onChange={() => {
+                const result = store.toggleItem(row.id);
+                if (!result.ok) setError(result.reason);
+              }}
+            />
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-center gap-1.5">
+                <span className="pack-item-name text-sm font-bold text-[var(--ink)]">
+                  {journeyItemName(store.state, row)}
+                </span>
+                {(row.tags ?? []).map((tagId) => {
+                  const tag = SAFETY_TAGS[tagId];
+                  return (
+                    <button
+                      key={tagId}
+                      type="button"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (tag) setSafetyModalTag(tag);
+                      }}
+                      className={`tag-chip ${tag?.forbidChecked ? "is-danger" : ""}`}
+                    >
+                      {tag?.label ?? tagId}
+                    </button>
+                  );
+                })}
               </span>
-            ))}
-          </div>
-        )}
-        {!sealed && (
-          <div className="pack-item-actions">
-            <button type="button" className="pack-icon-btn" onClick={() => startNote(row)} aria-label="備註">
-              備註
+              {row.note ? (
+                <span className="mt-0.5 block text-xs font-medium text-[var(--ink-soft)]">{row.note}</span>
+              ) : null}
+              {viewMode === "all" && bag ? (
+                <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-[var(--paper-subtle)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--ink-soft)]">
+                  {bag.name}
+                </span>
+              ) : null}
+            </span>
+          </label>
+
+          {!sealed && !writeBlocked ? (
+            <button
+              type="button"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--ink-muted)] transition hover:bg-[var(--paper-subtle)] hover:text-[var(--ink)]"
+              aria-label="更多操作"
+              aria-expanded={menuOpen}
+              onClick={() => {
+                setOpenMenuId(menuOpen ? null : row.id);
+                setMovingId(null);
+              }}
+            >
+              <IconMore size={16} />
             </button>
-            <button type="button" className="pack-icon-btn" onClick={() => setMovingId(row.id)} aria-label="換包">
-              換包
+          ) : null}
+        </div>
+
+        {/* 點擊 ⋯ 才展開乾淨操作列，不再每列佔空間 */}
+        {menuOpen && !sealed ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-7">
+            <button
+              type="button"
+              className="pack-icon-btn"
+              onClick={() => {
+                setNoteEditingId(row.id);
+                setNoteDraft(row.note);
+                setOpenMenuId(null);
+              }}
+            >
+              <IconEdit size={13} />
+              <span>備註</span>
+            </button>
+            <button
+              type="button"
+              className="pack-icon-btn"
+              onClick={() => {
+                setMovingId(movingId === row.id ? null : row.id);
+                setOpenMenuId(null);
+              }}
+            >
+              <IconSwap size={13} />
+              <span>換包</span>
             </button>
             <button
               type="button"
               className="pack-icon-btn danger"
-              onClick={() => {
-                const result = store.removeItem(row.id);
-                if (!result.ok) setError(result.reason);
-              }}
-              aria-label="移出"
+              onClick={() => handleRemoveItem(row)}
             >
-              移出
+              <IconTrash size={13} />
+              <span>移出</span>
             </button>
           </div>
-        )}
-        {noteEditingId === row.id && (
+        ) : null}
+
+        {noteEditingId === row.id ? (
           <form
-            className="pack-note-form"
+            className="mt-2 flex flex-col gap-2 rounded-xl border border-[var(--line)] bg-[var(--paper)] p-2.5"
             onSubmit={(event) => {
               event.preventDefault();
-              saveNote(row.id);
+              const result = store.updateItemNote(row.id, noteDraft);
+              setError(result.ok ? "" : result.reason);
+              if (result.ok) {
+                setNoteEditingId(null);
+                showToast("已更新備註");
+              }
             }}
           >
             <label className="wire-field">
@@ -230,403 +425,789 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
               <textarea value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} rows={2} />
             </label>
             <div className="flex gap-2">
-              <button type="submit" className="wire-btn wire-btn-primary flex-1">儲存</button>
-              <button type="button" className="wire-btn flex-1" onClick={() => setNoteEditingId(null)}>取消</button>
+              <button type="button" className="wire-btn flex-1 !min-h-[38px]" onClick={() => setNoteEditingId(null)}>
+                取消
+              </button>
+              <button type="submit" className="wire-btn wire-btn-primary flex-1 !min-h-[38px]">
+                儲存
+              </button>
             </div>
           </form>
-        )}
-        {movingId === row.id && (
+        ) : null}
+
+        {movingId === row.id ? (
           <div className="mt-2">
             <BagPicker
               bags={bags}
               onPick={(bagId) => {
                 const result = store.moveItem(row.id, bagId);
                 setError(result.ok ? "" : result.reason);
-                if (result.ok) setMovingId(null);
+                if (result.ok) {
+                  setMovingId(null);
+                  const targetName = bags.find((b) => b.id === bagId)?.name ?? "";
+                  showToast(`已移至「${targetName}」`);
+                }
               }}
             />
-            <button type="button" className="mt-1 text-xs underline" onClick={() => setMovingId(null)}>
+            <button
+              type="button"
+              className="mt-1.5 text-xs font-bold text-[var(--ink-soft)]"
+              onClick={() => setMovingId(null)}
+            >
               保持原包包
             </button>
           </div>
-        )}
+        ) : null}
       </li>
-    );
-  }
-
-  function renderAddPanel(bagId: string) {
-    if (addingBagId !== bagId) return null;
-    return (
-      <div className="pack-add-panel">
-        {catalogCategories.map((category) => (
-          <details key={category.id}>
-            <summary className="cursor-pointer font-bold">{category.name}</summary>
-            <ul>
-              {catalogItems
-                .filter((item) => item.categoryId === category.id && item.isActive)
-                .map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className="py-1 text-left text-sm underline"
-                      onClick={() => {
-                        const result = store.addItem({
-                          journeyId,
-                          bagId,
-                          itemId: item.id,
-                          customName: null,
-                          categoryId: item.categoryId,
-                        });
-                        setError(result.ok ? "" : result.reason);
-                      }}
-                    >
-                      {item.name}
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          </details>
-        ))}
-        <form
-          className="flex flex-col gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const result = store.addItem({
-              journeyId,
-              bagId,
-              itemId: null,
-              customName,
-              categoryId: customCategoryId,
-            });
-            if (!result.ok) {
-              setError(result.reason);
-              return;
-            }
-            setCustomName("");
-            setError("");
-          }}
-        >
-          <label className="wire-field">
-            自訂物品
-            <input value={customName} onChange={(event) => setCustomName(event.target.value)} />
-          </label>
-          <label className="wire-field">
-            分類
-            <select value={customCategoryId} onChange={(event) => setCustomCategoryId(event.target.value)}>
-              {catalogCategories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" className="wire-btn wire-btn-primary">
-            加入這個包包
-          </button>
-        </form>
-      </div>
     );
   }
 
   return (
     <Phone
+      wide
       header={
         <header className="pack-header">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="text-sm font-bold text-[var(--accent-strong)]">
-              主頁
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Link
+              href="/"
+              className="icon-btn shrink-0"
+              aria-label="回主頁"
+              title="回主頁"
+            >
+              <IconChevronLeft size={19} />
             </Link>
-            <div>
-              <p className="brand-mark">EZpakku</p>
-              <h1 className="text-base font-black leading-tight">{journey.name}</h1>
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-black leading-tight text-[var(--ink)]">
+                {journey.name}
+              </h1>
+              <p className="tabular truncate text-xs font-semibold text-[var(--ink-soft)]">
+                {journey.location} · {journey.days} 天
+                {!owner ? " · 共用清單" : ""}
+              </p>
             </div>
           </div>
-          <button
-            type="button"
-            className="pack-icon-btn"
-            aria-label="設定"
-            onClick={() => setSettingsOpen((open) => !open)}
-          >
-            設定
-          </button>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="share-open"
+              className="icon-btn"
+              aria-label="分享清單"
+              title="分享與複製清單"
+              onClick={() => setShareOpen(true)}
+            >
+              <IconShare size={17} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="旅程設定"
+              title="旅程設定與管理"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <IconSettings size={17} />
+            </button>
+          </div>
         </header>
       }
     >
-      <main className="pack-main">
-        {!owner && <p className="text-xs font-bold text-[var(--accent-strong)]">你正在編輯共用清單</p>}
-        {editLock.status === "acquiring" ? <p className="wire-card text-sm">正在取得編輯權…</p> : null}
-        {editLock.status === "blocked" ? (
-          <p role="status" className="warning-banner text-sm font-bold">
-            {editLock.reason ?? "其他人正在編輯這份清單"}。你目前只能查看；對方離開後會自動再取得編輯權。
-          </p>
-        ) : null}
-        <ErrorText>{error}</ErrorText>
+      <main className="workspace-grid pb-20">
+        {/* 左欄（手機在上，桌機固定左側）：總進度、天氣、安檢警告與包包快速動作 */}
+        <aside className="workspace-aside flex flex-col gap-3">
+          {editLock.status === "acquiring" ? (
+            <p className="wire-card text-xs font-semibold text-[var(--ink-soft)]">正在取得雲端編輯權…</p>
+          ) : null}
+          {editLock.status === "blocked" ? (
+            <p role="status" className="warning-banner text-xs font-bold leading-5">
+              {editLock.reason ?? "其他人正在編輯這份清單"}。目前為唯讀檢視；對方離開後會自動重新取得編輯權。
+            </p>
+          ) : null}
+          <ErrorText>{error}</ErrorText>
 
-        <section className="pack-dashboard" aria-label="打包進度">
-          <div className="pack-dash-card pack-dash-main">
-            <div className="flex items-center justify-between gap-2">
-              <p className="pack-dash-title">總打包進度</p>
-              <span className="pack-dash-pct">{totalProgress}%</span>
+          {/* 總打包進度 + 內嵌 5B 當地天氣預報 */}
+          <section className="wire-card flex flex-col gap-3" aria-label="打包進度">
+            <div className="flex items-baseline justify-between gap-2">
+              <div>
+                <p className="text-xs font-extrabold text-[var(--ink-soft)]">總打包進度</p>
+                <p className="tabular mt-0.5 text-xs font-semibold text-[var(--ink-muted)]">
+                  已收拾 {checkedCount} · 待收拾 {remainingCount} · {bags.length} 包（{sealedCount} 已封箱）
+                </p>
+              </div>
+              <span className="tabular text-2xl font-black text-[var(--accent)]">{totalProgress}%</span>
             </div>
-            <div className="progress-track mt-3" aria-hidden="true">
+
+            <div className="progress-track" aria-hidden="true">
               <div className="progress-fill" style={{ width: `${totalProgress}%` }} />
             </div>
-            <div className="pack-dash-stats">
-              <span>已收拾 {checkedCount}</span>
-              <span>待收拾 {rows.length - checkedCount}</span>
-              <span>總件數 {rows.length}</span>
-            </div>
-          </div>
-          <div className="pack-dash-side">
-            <div className="pack-stat-pill">
-              <strong>{bags.length}</strong>
-              <span>啟用包包</span>
-            </div>
-            <div className="pack-stat-pill">
-              <strong>{sealedCount}</strong>
-              <span>已封箱</span>
-            </div>
-          </div>
-        </section>
 
-        {warnings.length > 0 && (
-          <section className="warning-banner" role="alert">
-            <p className="font-black">托運警告</p>
-            {warnings.map((warning) => (
-              <p key={warning.bagId} className="mt-1 text-sm leading-5">
-                「{warning.bagName}」裡有不能托運的物品：
-                {warning.itemTags.map((tag) => SAFETY_TAGS[tag]?.title ?? tag).join("、")}
-              </p>
-            ))}
-          </section>
-        )}
+            {allDone ? (
+              <div className="flex items-center gap-3 rounded-xl bg-[var(--accent-soft)] p-2.5">
+                <IllustrationPackedDone size={38} />
+                <div>
+                  <p className="text-xs font-black text-[var(--accent-strong)]">全數收拾完成！</p>
+                  <p className="text-[11px] font-semibold text-[var(--ink-soft)]">
+                    確認無安檢警告即可封箱出發，祝旅途愉快。
+                  </p>
+                </div>
+              </div>
+            ) : null}
 
-        <div className="pack-toolbar">
-          <div className="pack-tabs" role="tablist" aria-label="檢視方式">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "all"}
-              className={viewMode === "all" ? "is-active" : undefined}
-              onClick={() => setViewMode("all")}
-            >
-              全部物品
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "bags"}
-              className={viewMode === "bags" ? "is-active" : undefined}
-              onClick={() => setViewMode("bags")}
-            >
-              包包細項
-            </button>
-          </div>
-          <label className="pack-search">
-            <span className="sr-only">搜尋物品</span>
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜尋物品、包包或備註…"
+            {/* 內嵌精簡當地天氣（出發前 16 天自動切換真實預報） */}
+            <WeatherHint
+              location={journey.location}
+              startDate={journey.startDate}
+              days={journey.days}
+              compact
             />
-          </label>
-        </div>
-
-        {settingsOpen && (
-          <section className="wire-card flex flex-col gap-3">
-            <p className="text-sm font-bold">旅程資料 · {journey.mode === "detail" ? "細節控" : "通用範本"}</p>
-            <form
-              className="flex flex-col gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                saveMeta();
-              }}
-            >
-              <label className="wire-field">
-                名稱
-                <input value={meta.name} onChange={(event) => setMeta({ ...meta, name: event.target.value })} />
-              </label>
-              <label className="wire-field">
-                地點
-                <input value={meta.location} onChange={(event) => setMeta({ ...meta, location: event.target.value })} />
-              </label>
-              <label className="wire-field">
-                天數
-                <input inputMode="numeric" value={meta.days} onChange={(event) => setMeta({ ...meta, days: event.target.value })} />
-              </label>
-              <label className="wire-field">
-                出發日
-                <input type="date" value={meta.startDate} onChange={(event) => setMeta({ ...meta, startDate: event.target.value })} />
-              </label>
-              <label className="wire-field">
-                目的
-                <input value={meta.purpose} onChange={(event) => setMeta({ ...meta, purpose: event.target.value })} />
-              </label>
-              <button type="submit" className="wire-btn wire-btn-primary">
-                儲存旅程資料
-              </button>
-            </form>
           </section>
-        )}
 
-        {viewMode === "bags" ? (
-          <div className="pack-bag-stack">
-            {bags.map((bag) => {
-              const bagRows = filteredRows.filter((row) => row.bagId === bag.id);
-              const bagDone = bagRows.filter((row) => row.isChecked).length;
-              const bagProgress = bagRows.length === 0 ? 0 : Math.round((bagDone / bagRows.length) * 100);
-              return (
-                <section key={bag.id} className={`pack-bag-card ${bag.sealed ? "bag-sealed" : ""}`}>
-                  <div className="pack-bag-top">
-                    <div className="pack-bag-title">
-                      <BagGlyph type={bag.type} size={36} />
-                      <div>
-                        <h2 className="pack-bag-name">{bag.name}</h2>
-                        <p className="pack-bag-sub">{bagLabel(bag.type)}</p>
+          {/* 托運安檢警告（可點擊查看民航局 2026 規定詳情） */}
+          {warnings.length > 0 ? (
+            <section className="warning-banner flex flex-col gap-1.5" role="alert">
+              <div className="flex items-center gap-1.5 text-sm font-black">
+                <IconAlert size={17} />
+                <span>托運安檢提醒</span>
+              </div>
+              {warnings.map((warning) => (
+                <div key={warning.bagId} className="text-xs leading-5">
+                  「<strong>{warning.bagName}</strong>」裡有不可托運的物品：
+                  <span className="ml-1 inline-flex flex-wrap gap-1">
+                    {warning.itemTags.map((tagId) => {
+                      const tag = SAFETY_TAGS[tagId];
+                      return (
+                        <button
+                          key={tagId}
+                          type="button"
+                          onClick={() => tag && setSafetyModalTag(tag)}
+                          className="underline font-extrabold"
+                        >
+                          {tag?.title ?? tagId}
+                        </button>
+                      );
+                    })}
+                  </span>
+                </div>
+              ))}
+            </section>
+          ) : null}
+
+          {/* 快速管理包包按鈕 */}
+          <button
+            type="button"
+            disabled={writeBlocked}
+            className="wire-btn wire-btn-soft w-full"
+            onClick={openCreateBagSheet}
+          >
+            <IconPlus size={16} />
+            <span>新增包包（16 款可選）</span>
+          </button>
+        </aside>
+
+        {/* 右欄（主清單工作區） */}
+        <section className="flex flex-col gap-3">
+          {/* 黏性篩選列：檢視模式 + 搜尋 + 只看未收拾 */}
+          <div className="sticky top-0 z-10 -mx-1 rounded-2xl border border-[var(--line)] bg-white/95 p-2.5 shadow-sm backdrop-blur-md">
+            <div className="pack-tabs" role="tablist" aria-label="檢視方式">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === "bags"}
+                className={viewMode === "bags" ? "is-active" : undefined}
+                onClick={() => setViewMode("bags")}
+              >
+                包包細項（{bags.length}）
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === "all"}
+                className={viewMode === "all" ? "is-active" : undefined}
+                onClick={() => setViewMode("all")}
+              >
+                全部物品（{rows.length}）
+              </button>
+            </div>
+
+            <div className="mt-2 flex items-center gap-2">
+              <label className="flex flex-1 items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-1.5">
+                <span className="text-[var(--ink-soft)]">
+                  <IconSearch size={15} />
+                </span>
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="搜尋物品、包包或備註…"
+                  className="w-full bg-transparent text-sm outline-none placeholder:text-[var(--ink-muted)]"
+                />
+              </label>
+
+              <button
+                type="button"
+                aria-pressed={onlyUnchecked}
+                onClick={() => setOnlyUnchecked((prev) => !prev)}
+                className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-extrabold transition ${
+                  onlyUnchecked
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                    : "border-[var(--line)] bg-white text-[var(--ink-soft)] hover:text-[var(--ink)]"
+                }`}
+              >
+                只看未收拾
+              </button>
+            </div>
+          </div>
+
+          {/* 依包包檢視 */}
+          {viewMode === "bags" ? (
+            <div className="flex flex-col gap-3">
+              {bags.map((bag) => {
+                const allBagRows = rows.filter((row) => row.bagId === bag.id);
+                const bagRows = filteredRows.filter((row) => row.bagId === bag.id);
+                const bagDone = allBagRows.filter((row) => row.isChecked).length;
+                const bagProgress =
+                  allBagRows.length === 0 ? 0 : Math.round((bagDone / allBagRows.length) * 100);
+
+                return (
+                  <section
+                    key={bag.id}
+                    className={`pack-bag-card ${bag.sealed ? "bag-sealed" : ""}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--line-soft)] bg-[var(--paper)]">
+                          <BagGlyph type={bag.type} color={bag.color} size={28} />
+                        </span>
+                        <div className="min-w-0">
+                          <h2 className="truncate text-[15px] font-black text-[var(--ink)]">{bag.name}</h2>
+                          <p className="tabular text-xs font-semibold text-[var(--ink-soft)]">
+                            {bagLabel(bag.type)} · {bagDone}/{allBagRows.length}（{bagProgress}%）
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span className={`seal-badge ${bag.sealed ? "sealed" : "unsealed"}`}>
+                          {bag.sealed ? "已封箱" : "未封箱"}
+                        </span>
+                        {!writeBlocked ? (
+                          <button
+                            type="button"
+                            className="icon-btn !h-7 !w-7 !rounded-lg"
+                            aria-label={`編輯${bag.name}`}
+                            title="編輯或刪除包包"
+                            onClick={() => openEditBagSheet(bag)}
+                          >
+                            <IconEdit size={13} />
+                          </button>
+                        ) : null}
                       </div>
                     </div>
-                    <span className={`seal-badge ${bag.sealed ? "sealed" : "unsealed"}`}>
-                      {bag.sealed ? "已封箱" : "未封箱"}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between text-xs font-bold text-[var(--ink-soft)]">
-                    <span>
-                      {bagDone}/{bagRows.length}
-                    </span>
-                    <span>{bagProgress}%</span>
-                  </div>
-                  <div className="progress-track mt-1" aria-hidden="true">
-                    <div className="progress-fill" style={{ width: `${bagProgress}%` }} />
-                  </div>
-                  {!bag.sealed && <ul className="pack-item-list">{bagRows.map((row) => renderItemRow(row, bag))}</ul>}
-                  {bag.sealed && bagRows.length > 0 && (
-                    <p className="mt-3 text-sm text-[var(--ink-soft)]">已封箱，開箱後可再調整物品。</p>
-                  )}
-                  <div className="pack-bag-actions">
-                    <button type="button" className="wire-btn wire-btn-primary flex-1" onClick={() => sealBag(bag, bagRows)}>
-                      {bag.sealed ? "開箱" : "一鍵封箱"}
-                    </button>
-                    {!bag.sealed && (
+
+                    <div className="progress-track mt-2.5" aria-hidden="true">
+                      <div className="progress-fill" style={{ width: `${bagProgress}%` }} />
+                    </div>
+
+                    {!bag.sealed ? (
+                      bagRows.length > 0 ? (
+                        <ul className="pack-item-list">
+                          {bagRows.map((row) => renderItemRow(row, bag))}
+                        </ul>
+                      ) : (
+                        <p className="mt-3 rounded-xl bg-[var(--paper)] py-3 text-center text-xs font-semibold text-[var(--ink-muted)]">
+                          {onlyUnchecked && allBagRows.length > 0
+                            ? "這個包包的物品都已收拾完畢！"
+                            : query
+                              ? "這個包包裡沒有符合搜尋的物品"
+                              : "尚未放入任何物品"}
+                        </p>
+                      )
+                    ) : (
+                      <p className="mt-3 rounded-xl bg-[var(--accent-soft)]/60 px-3 py-2 text-xs font-bold text-[var(--accent-strong)]">
+                        已封箱鎖定，點下方「開箱」即可再次調整內容。
+                      </p>
+                    )}
+
+                    <div className="mt-3.5 flex gap-2 border-t border-[var(--line-soft)] pt-3">
                       <button
                         type="button"
-                        data-testid="add-item"
-                        className="wire-btn flex-1"
-                        onClick={() => setAddingBagId(addingBagId === bag.id ? null : bag.id)}
+                        disabled={writeBlocked}
+                        className={`wire-btn flex-1 !min-h-[40px] !text-xs ${
+                          bag.sealed ? "" : "wire-btn-primary"
+                        }`}
+                        onClick={() => handleSealClick(bag, allBagRows)}
                       >
-                        塞入新物品
+                        {bag.sealed ? <IconUnlock size={14} /> : <IconLock size={14} />}
+                        <span>{bag.sealed ? "開箱調整" : "一鍵封箱"}</span>
                       </button>
-                    )}
-                  </div>
-                  {renderAddPanel(bag.id)}
-                </section>
-              );
-            })}
-          </div>
-        ) : (
-          <section className="pack-bag-card">
-            <h2 className="pack-bag-name">全部物品</h2>
-            <ul className="pack-item-list">
-              {filteredRows.map((row) => renderItemRow(row, bags.find((bag) => bag.id === row.bagId)))}
-            </ul>
-            {filteredRows.length === 0 && <p className="mt-3 text-sm text-[var(--ink-soft)]">沒有符合搜尋的物品。</p>}
-          </section>
-        )}
+                      {!bag.sealed ? (
+                        <button
+                          type="button"
+                          disabled={writeBlocked}
+                          data-testid="add-item"
+                          className="wire-btn flex-1 !min-h-[40px] !text-xs"
+                          onClick={() => {
+                            setAddingBagId(bag.id);
+                            setAddSearch("");
+                            setCustomName("");
+                          }}
+                        >
+                          <IconPlus size={14} />
+                          <span>塞入新物品</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          ) : (
+            <section className="pack-bag-card">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-black text-[var(--ink)]">
+                  {onlyUnchecked ? "尚未收拾的物品" : "全部物品"}
+                </h2>
+                <span className="tabular text-xs font-bold text-[var(--ink-soft)]">
+                  {filteredRows.length} 件
+                </span>
+              </div>
+              {filteredRows.length > 0 ? (
+                <ul className="pack-item-list">
+                  {filteredRows.map((row) =>
+                    renderItemRow(
+                      row,
+                      bags.find((bag) => bag.id === row.bagId),
+                    ),
+                  )}
+                </ul>
+              ) : (
+                <p className="mt-3 rounded-xl bg-[var(--paper)] py-5 text-center text-xs font-semibold text-[var(--ink-muted)]">
+                  {onlyUnchecked ? "太棒了！目前沒有未收拾的物品。" : "沒有符合搜尋的物品。"}
+                </p>
+              )}
+            </section>
+          )}
+        </section>
+      </main>
 
-        <button type="button" className="wire-btn" onClick={() => setBagOpen((open) => !open)}>
-          管理／新增包包
-        </button>
-        {bagOpen && (
+      {/* ============ Bottom Sheet 1：塞入新物品（附搜尋） ============ */}
+      <BottomSheet
+        open={Boolean(addingBagId)}
+        title={`加入物品至「${bags.find((b) => b.id === addingBagId)?.name ?? ""}」`}
+        onClose={() => setAddingBagId(null)}
+      >
+        <div className="flex flex-col gap-3">
           <form
-            className="wire-card flex flex-col gap-2"
+            className="flex flex-col gap-2 rounded-xl border border-[var(--line)] bg-[var(--paper)] p-3"
             onSubmit={(event) => {
               event.preventDefault();
-              const result = store.createBag(journeyId, { name: bagName, type: bagType, color: BAG_COLORS[0] });
+              if (!addingBagId) return;
+              const result = store.addItem({
+                journeyId,
+                bagId: addingBagId,
+                itemId: null,
+                customName,
+                categoryId: customCategoryId,
+              });
               if (!result.ok) {
                 setError(result.reason);
                 return;
               }
-              setBagOpen(false);
+              showToast(`已加入「${customName.trim()}」`);
+              setCustomName("");
               setError("");
             }}
           >
-            <label className="wire-field">
-              類型
+            <p className="text-xs font-extrabold text-[var(--ink)]">快速新增自訂物品</p>
+            <input
+              className="min-h-[40px] rounded-xl border border-[var(--line)] bg-white px-3 text-sm"
+              placeholder="輸入物品名稱…"
+              value={customName}
+              onChange={(event) => setCustomName(event.target.value)}
+              required
+            />
+            <div className="flex gap-2">
               <select
-                value={bagType}
-                onChange={(event) => {
-                  const next = event.target.value as BagType;
-                  setBagType(next);
-                  setBagName(bagLabel(next));
-                }}
+                className="min-h-[40px] flex-1 rounded-xl border border-[var(--line)] bg-white px-2.5 text-xs font-bold"
+                value={customCategoryId}
+                onChange={(event) => setCustomCategoryId(event.target.value)}
               >
-                {BAG_TYPES.map((type) => (
-                  <option key={type.id} value={type.id}>
-                    {type.label}
+                {catalogCategories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
                   </option>
                 ))}
               </select>
-            </label>
-            <label className="wire-field">
-              名稱
-              <input value={bagName} onChange={(event) => setBagName(event.target.value)} />
-            </label>
-            <button type="submit" className="wire-btn wire-btn-primary">
+              <button type="submit" className="wire-btn wire-btn-primary !min-h-[40px] !text-xs">
+                加入
+              </button>
+            </div>
+          </form>
+
+          <label className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3 py-2">
+            <IconSearch size={15} className="text-[var(--ink-soft)]" />
+            <input
+              value={addSearch}
+              onChange={(event) => setAddSearch(event.target.value)}
+              placeholder="從系統物品庫快速挑選…"
+              className="w-full bg-transparent text-sm outline-none"
+            />
+          </label>
+
+          <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+            {catalogCategories.map((category) => {
+              const qAdd = addSearch.trim().toLowerCase();
+              const catItems = catalogItems.filter(
+                (item) =>
+                  item.categoryId === category.id &&
+                  item.isActive &&
+                  (!qAdd || item.name.toLowerCase().includes(qAdd)),
+              );
+              if (catItems.length === 0) return null;
+              return (
+                <div key={category.id} className="rounded-xl border border-[var(--line-soft)] p-2.5">
+                  <p className="mb-1.5 text-xs font-extrabold text-[var(--ink-soft)]">{category.name}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {catItems.map((item) => {
+                      const exists = rows.some((r) => r.itemId === item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          disabled={exists}
+                          onClick={() => {
+                            if (!addingBagId) return;
+                            const result = store.addItem({
+                              journeyId,
+                              bagId: addingBagId,
+                              itemId: item.id,
+                              customName: null,
+                              categoryId: item.categoryId,
+                            });
+                            if (!result.ok) setError(result.reason);
+                            else showToast(`已加入「${item.name}」`);
+                          }}
+                          className={`rounded-full border px-2.5 py-1 text-xs font-bold transition ${
+                            exists
+                              ? "border-[var(--line-soft)] bg-[var(--paper)] text-[var(--ink-muted)]"
+                              : "border-[var(--line)] bg-white text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                          }`}
+                        >
+                          {exists ? `✓ ${item.name}` : `+ ${item.name}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* ============ Bottom Sheet 2：新增／編輯／刪除包包 ============ */}
+      <BottomSheet
+        open={Boolean(bagSheetMode)}
+        title={bagSheetMode === "edit" ? "編輯包包" : "新增包包"}
+        onClose={() => setBagSheetMode(null)}
+      >
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (bagSheetMode === "edit" && editingBagId) {
+              const result = store.editBag(editingBagId, {
+                name: bagName,
+                type: bagType,
+                color: bagColor,
+              });
+              if (!result.ok) {
+                setError(result.reason);
+                return;
+              }
+              setBagSheetMode(null);
+              showToast("已更新包包設定");
+            } else {
+              const result = store.createBag(journeyId, {
+                name: bagName,
+                type: bagType,
+                color: bagColor,
+              });
+              if (!result.ok) {
+                setError(result.reason);
+                return;
+              }
+              setBagSheetMode(null);
+              showToast(`已新增「${bagName}」`);
+            }
+          }}
+        >
+          <label className="wire-field">
+            包包種類（全 16 款）
+            <select
+              value={bagType}
+              onChange={(event) => {
+                const next = event.target.value as BagType;
+                setBagType(next);
+                if (bagSheetMode === "create") setBagName(bagLabel(next));
+              }}
+            >
+              {BAG_TYPES.map((type) => (
+                <option key={type.id} value={type.id}>
+                  {type.label}（{type.hint}）
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="wire-field">
+            自訂名稱
+            <input value={bagName} onChange={(event) => setBagName(event.target.value)} required />
+          </label>
+
+          <div className="space-y-1.5">
+            <p className="text-xs font-bold text-[var(--ink-soft)]">包包配色</p>
+            <BagColorPicker value={bagColor} onChange={setBagColor} />
+          </div>
+
+          <div className="mt-2 flex gap-2">
+            {bagSheetMode === "edit" && editingBagId && bags.length > 1 ? (
+              <button
+                type="button"
+                className="wire-btn wire-btn-danger"
+                onClick={() => {
+                  const res = store.removeBag(editingBagId);
+                  if (!res.ok) {
+                    setError(res.reason);
+                    return;
+                  }
+                  setBagSheetMode(null);
+                  showToast("已刪除包包（原物品已自動轉移至其他包包）");
+                }}
+              >
+                <IconTrash size={15} />
+                <span>刪除</span>
+              </button>
+            ) : null}
+            <button type="submit" className="wire-btn wire-btn-primary flex-1">
               儲存包包
             </button>
-          </form>
-        )}
-
-        <button type="button" data-testid="copy-journey" className="wire-btn" onClick={copyList}>
-          複製整份清單
-        </button>
-        {copyOpen && (
-          <form
-            className="wire-card flex flex-col gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              confirmCopy();
-            }}
-          >
-            <p className="text-sm">複製會佔用一個旅程欄位。新清單的天數跟原清單現在一樣，也算進累計。</p>
-            <label className="wire-field">
-              新清單的出發日
-              <input data-testid="copy-start" type="date" value={copyDate} onChange={(event) => setCopyDate(event.target.value)} required />
-            </label>
-            <button type="submit" className="wire-btn wire-btn-primary">
-              佔用欄位並複製
-            </button>
-          </form>
-        )}
-        {owner && (
-          <button type="button" data-testid="share-open" className="wire-btn" onClick={() => setShareOpen(true)}>
-            分享{share ? `（目前${share.permission === "read_only" ? "唯讀" : "可編輯"}）` : ""}
-          </button>
-        )}
-        {shareOpen && owner && (
-          <div className="wire-pop flex flex-col gap-2">
-            <p className="text-sm">權限對所有拿到連結的人相同。不會發通知。再分享一次會改掉舊連結的權限，連結本身不變。</p>
-            <button type="button" data-testid="share-readonly" className="wire-btn" onClick={() => publish("read_only")}>
-              唯讀
-            </button>
-            <button type="button" data-testid="share-editable" className="wire-btn" onClick={() => publish("editable")}>
-              可編輯
-            </button>
-            {shareUrl && (
-              <label className="wire-field">
-                分享連結
-                <input data-testid="share-url" readOnly value={shareUrl} />
-              </label>
-            )}
           </div>
-        )}
-        {owner && (
+        </form>
+      </BottomSheet>
+
+      {/* ============ Bottom Sheet 3：分享與複製清單 ============ */}
+      <BottomSheet open={shareOpen} title="分享與複製清單" onClose={() => setShareOpen(false)}>
+        <div className="flex flex-col gap-3">
           <button
             type="button"
-            data-testid="delete-journey"
-            className="wire-btn"
+            className="wire-btn wire-btn-soft w-full"
+            onClick={copyLineSummary}
+          >
+            <IconCopy size={16} />
+            <span>一鍵複製文字清單（貼給 LINE 旅伴）</span>
+          </button>
+
+          {owner ? (
+            <div className="space-y-2.5 border-t border-[var(--line-soft)] pt-3">
+              <p className="text-xs font-extrabold text-[var(--ink)]">
+                雲端即時連結{share ? `（目前：${share.permission === "read_only" ? "唯讀" : "可編輯"}）` : ""}
+              </p>
+              <p className="text-xs leading-5 text-[var(--ink-soft)]">
+                同一條連結，切換權限會即時生效（改為唯讀將移除其他共編者），不會發送通知。
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  data-testid="share-readonly"
+                  className="wire-btn !text-xs"
+                  onClick={() => publish("read_only")}
+                >
+                  產生唯讀連結
+                </button>
+                <button
+                  type="button"
+                  data-testid="share-editable"
+                  className="wire-btn wire-btn-primary !text-xs"
+                  onClick={() => publish("editable")}
+                >
+                  產生共編連結
+                </button>
+              </div>
+              {activeShareLink ? (
+                <div className="flex gap-2 pt-1">
+                  <input
+                    data-testid="share-url"
+                    readOnly
+                    value={activeShareLink}
+                    className="min-h-[40px] flex-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    className="wire-btn shrink-0 !min-h-[40px] !px-3 !text-xs"
+                    onClick={() => void copyToClipboard(activeShareLink, "已複製分享連結")}
+                  >
+                    <IconCopy size={14} />
+                    <span>複製</span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </BottomSheet>
+
+      {/* ============ Bottom Sheet 4：旅程設定、複製與刪除 ============ */}
+      <BottomSheet open={settingsOpen} title="旅程設定與管理" onClose={() => setSettingsOpen(false)}>
+        <div className="flex flex-col gap-3">
+          <p className="text-xs font-bold text-[var(--ink-soft)]">
+            模式：{journey.mode === "detail" ? "細節控" : "通用範本"}（不可切換）
+          </p>
+          <form
+            className="flex flex-col gap-2.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              saveMeta();
+            }}
+          >
+            <label className="wire-field">
+              清單名稱
+              <input value={meta.name} onChange={(event) => setMeta({ ...meta, name: event.target.value })} />
+            </label>
+            <label className="wire-field">
+              目的地
+              <input value={meta.location} onChange={(event) => setMeta({ ...meta, location: event.target.value })} />
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="wire-field">
+                出發日
+                <input
+                  type="date"
+                  value={meta.startDate}
+                  onChange={(event) => setMeta({ ...meta, startDate: event.target.value })}
+                />
+              </label>
+              <label className="wire-field">
+                天數
+                <input
+                  inputMode="numeric"
+                  value={meta.days}
+                  onChange={(event) => setMeta({ ...meta, days: event.target.value })}
+                />
+              </label>
+            </div>
+            <label className="wire-field">
+              目的
+              <input value={meta.purpose} onChange={(event) => setMeta({ ...meta, purpose: event.target.value })} />
+            </label>
+            <button type="submit" className="wire-btn wire-btn-primary mt-1">
+              儲存旅程資料
+            </button>
+          </form>
+
+          <div className="flex flex-col gap-2 border-t border-[var(--line-soft)] pt-3">
+            <button
+              type="button"
+              data-testid="copy-journey"
+              className="wire-btn w-full"
+              onClick={openCopySheet}
+            >
+              <IconCopy size={15} />
+              <span>複製整份清單當新旅程</span>
+            </button>
+            {owner ? (
+              <button
+                type="button"
+                data-testid="delete-journey"
+                className="wire-btn wire-btn-danger w-full"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  setDeleteConfirmOpen(true);
+                }}
+              >
+                <IconTrash size={15} />
+                <span>刪除這份清單</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* ============ Bottom Sheet 5：複製清單 ============ */}
+      <BottomSheet open={copyOpen} title="複製整份清單" onClose={() => setCopyOpen(false)}>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            confirmCopy();
+          }}
+        >
+          <p className="text-xs leading-5 text-[var(--ink-soft)]">
+            複製會佔用一個空的旅程欄位，收拾勾選會自動清空，天數沿用目前這份清單。
+          </p>
+          <label className="wire-field">
+            新清單的出發日
+            <input
+              data-testid="copy-start"
+              type="date"
+              value={copyDate}
+              onChange={(event) => setCopyDate(event.target.value)}
+              required
+            />
+          </label>
+          <button type="submit" className="wire-btn wire-btn-primary">
+            佔用欄位並複製
+          </button>
+        </form>
+      </BottomSheet>
+
+      {/* ============ Bottom Sheet 6：封箱確認（取代 window.confirm） ============ */}
+      <BottomSheet
+        open={Boolean(sealConfirm)}
+        title="仍有物品未打勾，確定封箱？"
+        onClose={() => setSealConfirm(null)}
+      >
+        <p className="text-sm leading-6 text-[var(--ink-soft)]">
+          「<strong className="text-[var(--ink)]">{sealConfirm?.bag.name}</strong>」裡還有{" "}
+          <strong className="text-[var(--ink)]">{sealConfirm?.openCount}</strong> 項尚未打勾。封箱後仍可隨時開箱修改。
+        </p>
+        <div className="mt-4 flex gap-2">
+          <button type="button" className="wire-btn flex-1" onClick={() => setSealConfirm(null)}>
+            再檢查一下
+          </button>
+          <button
+            type="button"
+            className="wire-btn wire-btn-primary flex-1"
             onClick={() => {
-              if (!window.confirm("刪除後這一格可以再放新清單。用點數加的欄位不會消失，累計天數也不再算這份。確定刪除？")) return;
+              if (!sealConfirm) return;
+              const result = store.sealBag(sealConfirm.bag.id, true);
+              setSealConfirm(null);
+              if (!result.ok) setError(result.reason);
+              else showToast(`已封箱「${sealConfirm.bag.name}」`);
+            }}
+          >
+            仍要封箱
+          </button>
+        </div>
+      </BottomSheet>
+
+      {/* ============ Bottom Sheet 7：刪除清單確認 ============ */}
+      <BottomSheet
+        open={deleteConfirmOpen}
+        title="確定刪除這份清單？"
+        onClose={() => setDeleteConfirmOpen(false)}
+      >
+        <p className="text-sm leading-6 text-[var(--ink-soft)]">
+          刪除後會釋出這個旅程欄位（用點數加的欄位不會消失，累計天數也不再計入這份）。
+        </p>
+        <div className="mt-4 flex gap-2">
+          <button type="button" className="wire-btn flex-1" onClick={() => setDeleteConfirmOpen(false)}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="wire-btn wire-btn-danger flex-1"
+            onClick={() => {
               const result = store.remove(journeyId);
+              setDeleteConfirmOpen(false);
               if (!result.ok) {
                 setError(result.reason);
                 return;
@@ -634,10 +1215,60 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
               router.push("/");
             }}
           >
-            刪除清單
+            確定刪除
           </button>
-        )}
-      </main>
+        </div>
+      </BottomSheet>
+
+      {/* ============ Bottom Sheet 8：2026 民航安檢法規詳情 ============ */}
+      <BottomSheet
+        open={Boolean(safetyModalTag)}
+        title={safetyModalTag?.title ?? "航空安檢規定"}
+        onClose={() => setSafetyModalTag(null)}
+      >
+        {safetyModalTag ? (
+          <div className="flex flex-col gap-3">
+            <span
+              className={`tag-chip w-fit ${safetyModalTag.forbidChecked ? "is-danger" : ""}`}
+            >
+              {safetyModalTag.label}
+            </span>
+            <p className="text-sm leading-6 text-[var(--ink)]">{safetyModalTag.detail}</p>
+            {safetyModalTag.sources.length > 0 ? (
+              <div className="space-y-1.5 border-t border-[var(--line-soft)] pt-3">
+                <p className="text-xs font-extrabold text-[var(--ink-soft)]">官方依據來源</p>
+                {safetyModalTag.sources.map((src) => (
+                  <a
+                    key={src.url}
+                    href={src.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block text-xs font-bold text-[var(--accent)] underline"
+                  >
+                    {src.name} ↗
+                  </a>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </BottomSheet>
+
+      {/* 浮動 Toast + 5 秒刪除 Undo */}
+      <ToastBar
+        message={toast?.message ?? ""}
+        actionLabel={toast?.undoItem ? "復原" : undefined}
+        onAction={
+          toast?.undoItem
+            ? () => {
+                const target = toast.undoItem!;
+                const res = store.restoreItem(target);
+                setToast(null);
+                if (!res.ok) setError(res.reason);
+              }
+            : undefined
+        }
+      />
     </Phone>
   );
 }

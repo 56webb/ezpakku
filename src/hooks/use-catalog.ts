@@ -6,6 +6,7 @@ import {
   getCatalogSnapshot,
   subscribeCatalog,
   updateCatalog,
+  replaceCatalog,
   resetCatalog,
 } from "@/lib/catalog/local";
 import type {
@@ -93,6 +94,9 @@ export function useCatalogActions() {
         ...state,
         presets: state.presets.filter((entry) => entry.id !== id),
       }));
+    },
+    replace(next: CatalogState) {
+      replaceCatalog(next);
     },
     reset() {
       resetCatalog();

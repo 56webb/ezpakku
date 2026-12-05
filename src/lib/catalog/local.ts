@@ -58,10 +58,10 @@ const listeners = new Set<Listener>();
 
 function defaultAffiliates(): CatalogAffiliate[] {
   return [
-    { id: "aff-sunscreen", key: "sunscreen", label: "防曬示意", url: "https://example.com/go/sunscreen", platform: "example", isActive: true },
-    { id: "aff-charger", key: "charger", label: "充電器示意", url: "https://example.com/go/charger", platform: "example", isActive: true },
-    { id: "aff-powerbank", key: "powerbank", label: "行動電源示意", url: "https://example.com/go/powerbank", platform: "example", isActive: true },
-    { id: "aff-passport", key: "passport", label: "護照示意", url: "https://example.com/go/passport", platform: "example", isActive: true },
+    { id: "30000000-0000-4000-8000-000000000001", key: "sunscreen", label: "防曬示意", url: "https://example.com/go/sunscreen", platform: "example", isActive: true },
+    { id: "30000000-0000-4000-8000-000000000002", key: "charger", label: "充電器示意", url: "https://example.com/go/charger", platform: "example", isActive: true },
+    { id: "30000000-0000-4000-8000-000000000003", key: "powerbank", label: "行動電源示意", url: "https://example.com/go/powerbank", platform: "example", isActive: true },
+    { id: "30000000-0000-4000-8000-000000000004", key: "passport", label: "護照示意", url: "https://example.com/go/passport", platform: "example", isActive: true },
   ];
 }
 
@@ -107,7 +107,7 @@ function defaultItems(): CatalogItemRow[] {
 function defaultPresets(): CatalogBagPreset[] {
   return [
     {
-      id: "preset-checked",
+      id: "40000000-0000-4000-8000-000000000001",
       key: "checked-standard",
       name: "托運標準組",
       summary: "隨身包＋後揹包＋托運行李箱",
@@ -115,13 +115,13 @@ function defaultPresets(): CatalogBagPreset[] {
       isActive: true,
       sortOrder: 0,
       bags: [
-        { id: "preset-checked-sling", name: "隨身包", type: "sling", color: BAG_COLORS[3], kind: "personal", sortOrder: 0 },
-        { id: "preset-checked-backpack", name: "後揹包", type: "backpack", color: BAG_COLORS[5], kind: "other", sortOrder: 1 },
-        { id: "preset-checked-main", name: "托運行李箱", type: "suitcase", color: BAG_COLORS[0], kind: "checked", sortOrder: 2 },
+        { id: "41000000-0000-4000-8000-000000000001", name: "隨身包", type: "sling", color: BAG_COLORS[3], kind: "personal", sortOrder: 0 },
+        { id: "41000000-0000-4000-8000-000000000002", name: "後揹包", type: "backpack", color: BAG_COLORS[1], kind: "other", sortOrder: 1 },
+        { id: "41000000-0000-4000-8000-000000000003", name: "托運行李箱", type: "suitcase", color: BAG_COLORS[0], kind: "checked", sortOrder: 2 },
       ],
     },
     {
-      id: "preset-carry",
+      id: "40000000-0000-4000-8000-000000000002",
       key: "carryon7",
       name: "廉航登機組",
       summary: "隨身包＋後揹包＋7kg 登機箱",
@@ -129,9 +129,9 @@ function defaultPresets(): CatalogBagPreset[] {
       isActive: true,
       sortOrder: 1,
       bags: [
-        { id: "preset-carry-sling", name: "隨身包", type: "sling", color: BAG_COLORS[3], kind: "personal", sortOrder: 0 },
-        { id: "preset-carry-backpack", name: "後揹包", type: "backpack", color: BAG_COLORS[5], kind: "other", sortOrder: 1 },
-        { id: "preset-carry-main", name: "登機箱", type: "suitcase", color: BAG_COLORS[0], kind: "carryon", sortOrder: 2 },
+        { id: "41000000-0000-4000-8000-000000000004", name: "隨身包", type: "sling", color: BAG_COLORS[3], kind: "personal", sortOrder: 0 },
+        { id: "41000000-0000-4000-8000-000000000005", name: "後揹包", type: "backpack", color: BAG_COLORS[1], kind: "other", sortOrder: 1 },
+        { id: "41000000-0000-4000-8000-000000000006", name: "登機箱", type: "carryon_case", color: BAG_COLORS[0], kind: "carryon", sortOrder: 2 },
       ],
     },
   ];
@@ -250,6 +250,15 @@ export function updateCatalog(recipe: (current: CatalogState) => CatalogState): 
   if (next === current) return;
   snapshot = { ...next, version: next.version + 1 };
   localStorage.setItem(CATALOG_KEY, JSON.stringify(snapshot));
+  listeners.forEach((listener) => listener());
+}
+
+export function replaceCatalog(next: CatalogState): void {
+  snapshot = next;
+  booted = true;
+  if (typeof window !== "undefined") {
+    localStorage.setItem(CATALOG_KEY, JSON.stringify(snapshot));
+  }
   listeners.forEach((listener) => listener());
 }
 

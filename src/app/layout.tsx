@@ -20,14 +20,25 @@ const noto = Noto_Sans_TC({
 });
 
 export const metadata: Metadata = {
-  title: "EZpakku",
-  description: "手機優先的旅行打包清單",
+  metadataBase: new URL("https://ezpakku.vercel.app"),
+  title: {
+    default: "EZpakku — 旅行打包清單系統",
+    template: "%s · EZpakku",
+  },
+  description: "出發前，把每件行李放進對的包包。支援托運與隨身智慧分流、當地天氣預報、民航安檢提醒與旅伴雲端共編。",
+  openGraph: {
+    title: "EZpakku — 旅行打包清單系統",
+    description: "托運與隨身智慧分流 · 當地天氣預報 · 民航安檢提醒 · 旅伴即時共編",
+    siteName: "EZpakku",
+    locale: "zh_TW",
+    type: "website",
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#2d8659",
+  themeColor: "#1F7A54",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -4,6 +4,8 @@ import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } f
 import { OAUTH_FLAG, POINTS_PER_SLOT } from "@/lib/constants";
 import {
   addBag,
+  updateBag,
+  deleteBag,
   addJourneyItem,
   adoptUser,
   buySlot,
@@ -17,6 +19,7 @@ import {
   ownedJourneyCount,
   quoteCreate,
   removeJourneyItem,
+  restoreJourneyItem,
   setBagSealed,
   setSharePermission,
   togglePacked,
@@ -66,12 +69,15 @@ type StoreValue = {
     patch: Parameters<typeof updateJourneyMeta>[3],
   ) => ReturnType<typeof updateJourneyMeta>;
   createBag: (journeyId: string, bag: Parameters<typeof addBag>[3]) => ReturnType<typeof addBag>;
+  editBag: (bagId: string, patch: Parameters<typeof updateBag>[3]) => ReturnType<typeof updateBag>;
+  removeBag: (bagId: string, transferToBagId?: string) => ReturnType<typeof deleteBag>;
   sealBag: (bagId: string, sealed: boolean) => ReturnType<typeof setBagSealed>;
   addItem: (input: Parameters<typeof addJourneyItem>[2]) => ReturnType<typeof addJourneyItem>;
   moveItem: (journeyItemId: string, bagId: string) => ReturnType<typeof moveJourneyItem>;
   toggleItem: (journeyItemId: string) => ReturnType<typeof togglePacked>;
   updateItemNote: (journeyItemId: string, note: string) => ReturnType<typeof updateItemNote>;
   removeItem: (journeyItemId: string) => ReturnType<typeof removeJourneyItem>;
+  restoreItem: (item: Parameters<typeof restoreJourneyItem>[2]) => ReturnType<typeof restoreJourneyItem>;
   share: (journeyId: string, permission: SharePermission) => ReturnType<typeof setSharePermission>;
   acceptShare: (token: string) => ReturnType<typeof openShare>;
   journeys: ReturnType<typeof visibleJourneys>;
@@ -354,6 +360,20 @@ function createStoreValue(state: AppState): StoreValue {
       applyJourneyMutation(user?.id ?? null, journeyId, (current, userId) =>
         addBag(current, userId, journeyId, bag),
       ),
+    editBag: (bagId, patch) => {
+      const bag = state.bags.find((entry) => entry.id === bagId);
+      if (!bag) return { ok: false, reason: "找不到包包" };
+      return applyJourneyMutation(user?.id ?? null, bag.journeyId, (current, userId) =>
+        updateBag(current, userId, bagId, patch),
+      );
+    },
+    removeBag: (bagId, transferToBagId) => {
+      const bag = state.bags.find((entry) => entry.id === bagId);
+      if (!bag) return { ok: false, reason: "找不到包包" };
+      return applyJourneyMutation(user?.id ?? null, bag.journeyId, (current, userId) =>
+        deleteBag(current, userId, bagId, transferToBagId),
+      );
+    },
     sealBag: (bagId, sealed) => {
       const bag = state.bags.find((entry) => entry.id === bagId);
       if (!bag) return { ok: false, reason: "找不到包包" };
@@ -393,6 +413,10 @@ function createStoreValue(state: AppState): StoreValue {
         removeJourneyItem(current, userId, journeyItemId),
       );
     },
+    restoreItem: (item) =>
+      applyJourneyMutation(user?.id ?? null, item.journeyId, (current, userId) =>
+        restoreJourneyItem(current, userId, item),
+      ),
     share: (journeyId, permission) =>
       apply(user?.id ?? null, (current, userId) => setSharePermission(current, userId, journeyId, permission)),
     acceptShare: (token) => apply(user?.id ?? null, (current, userId) => openShare(current, userId, token)),

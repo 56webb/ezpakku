@@ -2,31 +2,58 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ClimateChoice } from "@/lib/rules/generator";
-import { precipLabel, weatherDayEmoji, weatherSummaryEmoji, type WeatherResult } from "@/lib/weather";
+import { precipLabel, type WeatherDay, type WeatherResult } from "@/lib/weather";
+import { IconChevronDown, WeatherIcon, type WeatherVisualKind } from "@/components/icons";
 
 /** 預設先列這麼多天；超過可展開看完整列表。 */
 export const WEATHER_PREVIEW_DAYS = 15;
 
 type Props = {
-  country: string;
-  city: string;
+  country?: string;
+  city?: string;
+  location?: string;
   startDate: string;
-  days: string;
+  days: string | number;
+  compact?: boolean;
   onClimate?: (climate: ClimateChoice) => void;
 };
 
-export function WeatherHint({ country, city, startDate, days, onClimate }: Props) {
+function dayVisualKind(day: Pick<WeatherDay, "tMax" | "tMin" | "precip" | "precipChance">): WeatherVisualKind {
+  if (day.precip === "snow" || day.precip === "mix") return "snow";
+  if (day.precip === "rain" || (day.precipChance != null && day.precipChance >= 55)) return "rain";
+  const avg = (day.tMax + day.tMin) / 2;
+  if (avg >= 22) return "sun";
+  return "partly-cloudy";
+}
+
+function summaryVisualKind(weather: WeatherResult): WeatherVisualKind {
+  if (weather.snowDays > 0) return "snow";
+  if (weather.rainDays > 0) return "rain";
+  if (weather.climate === "hot" || weather.climate === "warm") return "sun";
+  return "partly-cloudy";
+}
+
+export function WeatherHint({
+  country = "",
+  city = "",
+  location = "",
+  startDate,
+  days,
+  compact = false,
+  onClimate,
+}: Props) {
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [weather, setWeather] = useState<WeatherResult | null>(null);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const [compactOpen, setCompactOpen] = useState(false);
   const [shotHint, setShotHint] = useState("");
   const onClimateRef = useRef(onClimate);
   onClimateRef.current = onClimate;
 
   useEffect(() => {
     const dayCount = Number(days);
-    const hasPlace = Boolean(country.trim() || city.trim());
+    const hasPlace = Boolean(country.trim() || city.trim() || location.trim());
     if (!hasPlace || !/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !Number.isInteger(dayCount) || dayCount < 1) {
       setStatus("idle");
       setWeather(null);
@@ -46,6 +73,7 @@ export function WeatherHint({ country, city, startDate, days, onClimate }: Props
       const params = new URLSearchParams({
         country: country.trim(),
         city: city.trim(),
+        location: location.trim(),
         startDate,
         days: String(dayCount),
       });
@@ -64,13 +92,13 @@ export function WeatherHint({ country, city, startDate, days, onClimate }: Props
           setError(caught instanceof Error ? caught.message : "天氣查詢失敗");
           onClimateRef.current?.("auto");
         });
-    }, 450);
+    }, 400);
 
     return () => {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [country, city, startDate, days]);
+  }, [country, city, location, startDate, days]);
 
   if (status === "idle") return null;
 
@@ -82,55 +110,138 @@ export function WeatherHint({ country, city, startDate, days, onClimate }: Props
       : weather.days.slice(0, WEATHER_PREVIEW_DAYS)
     : [];
 
+  const tempRange = weather
+    ? `${Math.round(Math.min(...weather.days.map((d) => d.tMin)))}–${Math.round(
+        Math.max(...weather.days.map((d) => d.tMax)),
+      )}°C`
+    : "";
+
+  const precipBrief = weather
+    ? weather.snowDays > 0
+      ? `${weather.snowDays} 天有雪`
+      : weather.rainDays > 0
+        ? `${weather.rainDays} 天有雨`
+        : "偏乾晴朗"
+    : "";
+
+  if (compact) {
+    return (
+      <div className="border-t border-[var(--line-soft)] pt-2.5" data-testid="weather-hint">
+        {status === "loading" ? (
+          <p className="text-xs font-medium text-[var(--ink-muted)]">正在載入當地天氣預報…</p>
+        ) : null}
+        {status === "error" ? (
+          <p className="text-xs font-medium text-[var(--ink-muted)]">暫時無法載入天氣（{error}）</p>
+        ) : null}
+        {status === "ready" && weather ? (
+          <div>
+            <button
+              type="button"
+              onClick={() => setCompactOpen((open) => !open)}
+              className="flex w-full items-center justify-between gap-2 rounded-xl bg-[var(--paper)] px-2.5 py-2 text-left text-xs transition hover:bg-[var(--paper-subtle)]"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <WeatherIcon kind={summaryVisualKind(weather)} size={18} className="shrink-0" />
+                <span className="truncate font-bold text-[var(--ink)]">
+                  {weather.source === "forecast" ? "預報" : "同期參考"} · {tempRange} · {precipBrief}
+                </span>
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-0.5 font-bold text-[var(--accent)]">
+                <span>{compactOpen ? "收合" : "明細"}</span>
+                <IconChevronDown size={14} className={`transition ${compactOpen ? "rotate-180" : ""}`} />
+              </span>
+            </button>
+            {compactOpen ? (
+              <div className="mt-2 space-y-2 rounded-xl border border-[var(--line-soft)] bg-white p-2.5">
+                <p className="text-xs leading-5 text-[var(--ink-soft)]">{weather.summary}</p>
+                <ul className="max-h-48 divide-y divide-[var(--line-soft)] overflow-y-auto text-xs">
+                  {visibleDays.map((day) => {
+                    const label = precipLabel(day.precip);
+                    const chance =
+                      day.precipChance != null && day.precipChance >= 40 ? `${day.precipChance}%` : "";
+                    const detail = [label, chance].filter(Boolean).join(" ");
+                    return (
+                      <li key={day.date} className="flex items-center justify-between gap-2 py-1.5">
+                        <span className="flex items-center gap-2 font-semibold text-[var(--ink)]">
+                          <WeatherIcon kind={dayVisualKind(day)} size={16} />
+                          <span className="tabular">{day.date}</span>
+                        </span>
+                        <span className="tabular font-bold text-[var(--ink-soft)]">
+                          {Math.round(day.tMin)}–{Math.round(day.tMax)}°C
+                          {detail ? <span className="ml-1.5 text-[var(--accent)]">{detail}</span> : null}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
-    <section className="wire-card flex flex-col gap-2" aria-live="polite" data-testid="weather-hint">
-      <p className="text-sm font-bold">
-        當地天氣
-        {status === "ready" && weather
-          ? ` ${weatherSummaryEmoji({
-              climate: weather.climate,
-              rainDays: weather.rainDays,
-              snowDays: weather.snowDays,
-            })}`
-          : ""}
-      </p>
-      {status === "loading" ? <p className="text-sm text-[var(--ink-soft)]">查詢中…</p> : null}
-      {status === "error" ? <p className="text-sm text-[var(--warn)]">{error}</p> : null}
+    <section className="wire-card flex flex-col gap-2.5" aria-live="polite" data-testid="weather-hint">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {status === "ready" && weather ? (
+            <WeatherIcon kind={summaryVisualKind(weather)} size={22} />
+          ) : null}
+          <div>
+            <p className="text-sm font-extrabold text-[var(--ink)]">當地天氣參考</p>
+            {status === "ready" && weather ? (
+              <p className="text-[11px] font-semibold text-[var(--ink-soft)]">
+                {weather.source === "forecast"
+                  ? "已依旅遊期間預報估算打包氣候"
+                  : `出發前約 ${weather.forecastAvailableDaysBefore ?? 16} 天會自動更新為預報`}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        {status === "ready" && weather ? (
+          <span className="tabular rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-extrabold text-[var(--accent-strong)]">
+            {tempRange}
+          </span>
+        ) : null}
+      </div>
+
+      {status === "loading" ? <p className="text-xs font-medium text-[var(--ink-soft)]">查詢當地天氣中…</p> : null}
+      {status === "error" ? <p className="text-xs font-bold text-[var(--warn)]">{error}</p> : null}
       {status === "ready" && weather ? (
         <>
-          <p className="text-sm leading-6">{weather.summary}</p>
-          {weather.source === "historical" ? (
-            <p className="text-xs text-[var(--ink-soft)]">
-              歷史天氣僅供參考；出發前約 {weather.forecastAvailableDaysBefore ?? 16}{" "}
-              天會改查旅遊期間當地預報。打包氣候已先依去年同期估算。
-            </p>
-          ) : (
-            <p className="text-xs text-[var(--ink-soft)]">已用預報氣溫估算打包氣候。</p>
-          )}
-          <p className="text-xs text-[var(--ink-soft)]" data-testid="weather-day-limit">
+          <p className="text-xs leading-5 text-[var(--ink-soft)]">{weather.summary}</p>
+          <p className="text-[11px] font-semibold text-[var(--ink-muted)]" data-testid="weather-day-limit">
             {canCollapse
               ? `共 ${totalDays} 天；畫面先列 ${WEATHER_PREVIEW_DAYS} 天，可展開看完整列表。`
-              : `共 ${totalDays} 天，可一次看完。`}
+              : `共 ${totalDays} 天每日溫度與降雨參考`}
           </p>
-          <ul className="max-h-56 overflow-y-auto text-xs text-[var(--ink-soft)]">
+          <ul className="max-h-52 divide-y divide-[var(--line-soft)] overflow-y-auto rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-1 text-xs">
             {visibleDays.map((day) => {
               const label = precipLabel(day.precip);
               const chance =
-                day.precipChance != null && day.precipChance >= 40 ? `降水機率 ${day.precipChance}%` : "";
+                day.precipChance != null && day.precipChance >= 40 ? `降水 ${day.precipChance}%` : "";
               const detail = [label, chance].filter(Boolean).join(" · ");
               return (
-                <li key={day.date}>
-                  <span aria-hidden="true">{weatherDayEmoji(day)}</span> {day.date}　
-                  {Math.round(day.tMin)}～{Math.round(day.tMax)}°C
-                  {detail ? `　${detail}` : ""}
+                <li key={day.date} className="flex items-center justify-between gap-2 py-1.5">
+                  <span className="flex items-center gap-2 font-semibold text-[var(--ink)]">
+                    <WeatherIcon kind={dayVisualKind(day)} size={16} />
+                    <span className="tabular">{day.date}</span>
+                  </span>
+                  <span className="tabular font-bold text-[var(--ink-soft)]">
+                    {Math.round(day.tMin)}～{Math.round(day.tMax)}°C
+                    {detail ? <span className="ml-1.5 font-semibold text-[#3b82b8]">{detail}</span> : null}
+                  </span>
                 </li>
               );
             })}
           </ul>
+
           {canCollapse && !expanded ? (
             <button
               type="button"
-              className="wire-btn"
+              className="wire-btn !min-h-[38px] !text-xs"
               data-testid="weather-expand"
               onClick={() => setExpanded(true)}
             >
@@ -138,10 +249,10 @@ export function WeatherHint({ country, city, startDate, days, onClimate }: Props
             </button>
           ) : null}
           {expanded ? (
-            <>
+            <div className="flex gap-2">
               <button
                 type="button"
-                className="wire-btn"
+                className="wire-btn flex-1 !min-h-[38px] !text-xs"
                 data-testid="weather-collapse"
                 onClick={() => {
                   setExpanded(false);
@@ -152,20 +263,20 @@ export function WeatherHint({ country, city, startDate, days, onClimate }: Props
               </button>
               <button
                 type="button"
-                className="wire-btn wire-btn-primary"
+                className="wire-btn wire-btn-soft flex-1 !min-h-[38px] !text-xs"
                 data-testid="weather-screenshot-hint"
                 onClick={() =>
-                  setShotHint("展開後內容較長，建議現在截圖保存，之後打包可以對照每日天氣。")
+                  setShotHint("展開後內容較長，建議截圖保存，之後打包可以對照每日天氣。")
                 }
               >
                 提醒截圖
               </button>
-              {shotHint ? (
-                <p className="text-sm leading-6 text-[var(--accent-strong)]" role="status">
-                  {shotHint}
-                </p>
-              ) : null}
-            </>
+            </div>
+          ) : null}
+          {shotHint ? (
+            <p className="text-xs font-semibold leading-5 text-[var(--accent-strong)]" role="status">
+              {shotHint}
+            </p>
           ) : null}
         </>
       ) : null}

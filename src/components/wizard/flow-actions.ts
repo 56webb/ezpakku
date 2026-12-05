@@ -206,5 +206,5 @@ export function finish(ctx: WizardFlowCtx) {
     return;
   }
   clearDraft();
-  ctx.routerPush("/");
+  ctx.routerPush(`/journey/${result.id}`);
 }

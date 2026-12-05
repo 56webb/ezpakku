@@ -22,9 +22,29 @@ export const CATEGORY_BAG_PREFS: Record<string, BagPref[]> = {
   custom: ["suitcase", "backpack", "sling"],
 };
 
-/** 隨身優先：斜背／防盜／錢包，再退到後揹包。 */
-const PERSONAL_ORDER: BagType[] = ["sling", "anti_theft", "wallet", "pouch", "backpack"];
-const MAIN_ORDER: BagType[] = ["suitcase", "custom", "pouch", "backpack"];
+/** 隨身優先：斜背／防盜／錢包，再退到後揹包與其他隨身包。 */
+const PERSONAL_ORDER: BagType[] = [
+  "sling",
+  "anti_theft",
+  "wallet",
+  "pouch",
+  "backpack",
+  "briefcase",
+  "camera_bag",
+  "tote",
+  "diaper_bag",
+  "tech_pouch",
+];
+const MAIN_ORDER: BagType[] = [
+  "suitcase",
+  "carryon_case",
+  "duffel",
+  "gear_bag",
+  "packing_cube",
+  "custom",
+  "pouch",
+  "backpack",
+];
 
 export function expandBagPref(pref: BagPref): BagType[] {
   if (pref === "personal") return PERSONAL_ORDER;

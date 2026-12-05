@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
+import { IconPin } from "@/components/icons";
 import { WeatherHint } from "@/components/weather-hint";
+import { RULE_COUNTRIES } from "@/lib/rules/generator";
 import type { Draft } from "@/components/wizard/draft";
 import type { WizardPatch } from "@/components/wizard/types";
 
@@ -12,53 +15,122 @@ type Props = {
 };
 
 export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
+  const [editPlace, setEditPlace] = useState(!draft.country || !draft.city);
+  const countryInfo = RULE_COUNTRIES.find(
+    (entry) => entry.name === draft.country.trim() || entry.name.startsWith(draft.country.trim()),
+  );
+
   return (
-    <>
-<form
-    className="flex flex-col gap-3"
-    onSubmit={(event) => {
-      event.preventDefault();
-      saveBasics();
-    }}
-  >
-    <p className="text-sm leading-6">地點來自上一頁的地圖，這裡還能改。</p>
-    <label className="wire-field">
-      國家
-      <input data-testid="field-country" value={draft.country} onChange={(event) => patch({ country: event.target.value })} required />
-    </label>
-    <label className="wire-field">
-      城市
-      <input data-testid="field-city" value={draft.city} onChange={(event) => patch({ city: event.target.value })} required />
-    </label>
-    <label className="wire-field">
-      天數
-      <input data-testid="field-days" inputMode="numeric" value={draft.days} onChange={(event) => patch({ days: event.target.value })} required />
-    </label>
-    <label className="wire-field">
-      出發日
-      <input
-        data-testid="field-start"
-        type="date"
-        value={draft.startDate}
-        onChange={(event) => patch({ startDate: event.target.value })}
-        required
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        saveBasics();
+      }}
+    >
+      {/* 精簡地點摘要（不再重複佔滿上半屏） */}
+      <div className="wire-card flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+              <IconPin size={16} />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-black text-[var(--ink)]">
+                {draft.country || "未填國家"} · {draft.city || "未填城市"}
+              </p>
+              {countryInfo ? (
+                <p className="text-[11px] font-semibold text-[var(--ink-soft)]">
+                  當地電壓 {countryInfo.voltage} · 插頭 {countryInfo.plugs.join(" / ")}
+                </p>
+              ) : null}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="pack-icon-btn shrink-0"
+            onClick={() => setEditPlace((open) => !open)}
+          >
+            {editPlace ? "完成" : "修改"}
+          </button>
+        </div>
+
+        {editPlace ? (
+          <div className="grid grid-cols-2 gap-2 border-t border-[var(--line-soft)] pt-2.5">
+            <label className="wire-field">
+              國家
+              <input
+                data-testid="field-country"
+                value={draft.country}
+                onChange={(event) => patch({ country: event.target.value })}
+                required
+              />
+            </label>
+            <label className="wire-field">
+              城市
+              <input
+                data-testid="field-city"
+                value={draft.city}
+                onChange={(event) => patch({ city: event.target.value })}
+                required
+              />
+            </label>
+          </div>
+        ) : null}
+      </div>
+
+      {/* 日期、天數與目的 */}
+      <div className="wire-card flex flex-col gap-3">
+        <div className="grid grid-cols-2 gap-2.5">
+          <label className="wire-field">
+            出發日
+            <input
+              data-testid="field-start"
+              type="date"
+              value={draft.startDate}
+              onChange={(event) => patch({ startDate: event.target.value })}
+              required
+            />
+          </label>
+          <label className="wire-field">
+            天數
+            <input
+              data-testid="field-days"
+              inputMode="numeric"
+              value={draft.days}
+              onChange={(event) => patch({ days: event.target.value })}
+              required
+            />
+          </label>
+        </div>
+
+        <label className="wire-field">
+          旅程目的（選填）
+          <input
+            data-testid="field-purpose"
+            placeholder="例：賞楓、出差、親子自由行"
+            value={draft.purpose}
+            onChange={(event) => patch({ purpose: event.target.value })}
+          />
+        </label>
+      </div>
+
+      <WeatherHint
+        country={draft.country}
+        city={draft.city}
+        startDate={draft.startDate}
+        days={draft.days}
+        onClimate={(climate) => patch({ weatherClimate: climate })}
       />
-    </label>
-    <label className="wire-field">
-      目的（選填）
-      <input data-testid="field-purpose" value={draft.purpose} onChange={(event) => patch({ purpose: event.target.value })} />
-    </label>
-    <WeatherHint
-      country={draft.country}
-      city={draft.city}
-      startDate={draft.startDate}
-      days={draft.days}
-      onClimate={(climate) => patch({ weatherClimate: climate })}
-    />
-    <button type="button" className="wire-btn" data-testid="wizard-back" onClick={goBack}>
-      上一步
-    </button>
-    <button type="submit" className="wire-btn wire-btn-primary">下一步：包包</button>
-  </form>    </>
+
+      <div className="flex gap-2 pt-1">
+        <button type="button" className="wire-btn w-[30%]" data-testid="wizard-back" onClick={goBack}>
+          上一步
+        </button>
+        <button type="submit" className="wire-btn wire-btn-primary flex-1">
+          {draft.mode === "template" ? "下一步：選擇行程類型" : "下一步：配置包包"}
+        </button>
+      </div>
+    </form>
   );
 }

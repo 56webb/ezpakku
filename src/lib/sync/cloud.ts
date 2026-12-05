@@ -1,4 +1,4 @@
-import { FREE_JOURNEY_LIMIT } from "@/lib/constants";
+import { FREE_JOURNEY_LIMIT, LEGACY_BAG_TYPE_FALLBACK } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { journeyBundlePayload } from "@/lib/sync/bundle";
 import { bumpOutboxTries, listOutbox, removeOutboxJourney } from "@/lib/sync/outbox";
@@ -233,7 +233,7 @@ export async function createJourneyOnCloud(
 
   const { createClient } = await import("@/lib/supabase/client");
   const supabase = createClient();
-  const { data, error } = await supabase.rpc("create_journey", {
+  const buildArgs = (fallbackEnum: boolean) => ({
     p_name: journey.name,
     p_location: journey.location,
     p_days: journey.days,
@@ -243,7 +243,7 @@ export async function createJourneyOnCloud(
     p_bags: bags.map((bag, index) => ({
       key: `bag-${index}`,
       name: bag.name,
-      type: bag.type,
+      type: fallbackEnum ? (LEGACY_BAG_TYPE_FALLBACK[bag.type] ?? "custom") : bag.type,
       color: bag.color,
       sort_order: bag.sortOrder,
     })),
@@ -267,6 +267,11 @@ export async function createJourneyOnCloud(
       note: item.note,
     })),
   });
+
+  let { data, error } = await supabase.rpc("create_journey", buildArgs(false));
+  if (error && error.message.includes("invalid input value for enum bag_type")) {
+    ({ data, error } = await supabase.rpc("create_journey", buildArgs(true)));
+  }
 
   if (error) return { ok: false, reason: error.message };
   if (typeof data !== "string" || !data) return { ok: false, reason: "雲端沒有回傳旅程 id" };
@@ -292,15 +297,22 @@ export async function pushJourneyBundle(
 
   const { createClient } = await import("@/lib/supabase/client");
   const supabase = createClient();
-  const { data, error } = await supabase.rpc("upsert_journey_bundle", {
+  const buildArgs = (fallbackEnum: boolean) => ({
     p_journey_id: journeyId,
     p_session_id: getSyncSessionId(),
     p_base_updated_at: payload.baseUpdatedAt,
     p_meta: payload.meta,
-    p_bags: payload.bags,
+    p_bags: fallbackEnum
+      ? payload.bags.map((bag) => ({ ...bag, type: LEGACY_BAG_TYPE_FALLBACK[bag.type] ?? "custom" }))
+      : payload.bags,
     p_categories: payload.categories,
     p_items: payload.items,
   });
+
+  let { data, error } = await supabase.rpc("upsert_journey_bundle", buildArgs(false));
+  if (error && error.message.includes("invalid input value for enum bag_type")) {
+    ({ data, error } = await supabase.rpc("upsert_journey_bundle", buildArgs(true)));
+  }
 
   if (error) return { ok: false, reason: error.message };
   const result = data as { ok?: boolean; conflict?: boolean; updated_at?: string };

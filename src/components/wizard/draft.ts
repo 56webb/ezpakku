@@ -1,6 +1,5 @@
 import { BAG_COLORS } from "@/lib/constants";
 import { systemCategories } from "@/lib/seed";
-import { DEFAULT_TRAVELER_ID } from "@/lib/travelers";
 import type { BagType, Category, ListMode } from "@/lib/types";
 import type { ClimateChoice, LuggagePlan, TravelType } from "@/lib/rules/generator";
 
@@ -50,7 +49,6 @@ export type Draft = {
   pendingKey: string | null;
   rebindingId: string | null;
   weatherClimate: ClimateChoice;
-  travelerId: string;
   error: string;
 };
 
@@ -88,7 +86,6 @@ export function emptyDraft(): Draft {
     pendingKey: null,
     rebindingId: null,
     weatherClimate: "auto",
-    travelerId: DEFAULT_TRAVELER_ID,
     error: "",
   };
 }
