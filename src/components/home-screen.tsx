@@ -335,14 +335,14 @@ export function HomeScreen() {
             className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-white px-3.5 py-2.5 text-left transition hover:border-[var(--accent)]"
           >
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="h-10 w-10 shrink-0 overflow-hidden rounded-[10px] border border-black/5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={currentIcon.icon180}
+                  src={currentIcon.cutout}
                   alt={currentIcon.name}
                   width={40}
                   height={40}
-                  className="h-full w-full object-cover"
+                  className="h-full w-full object-contain drop-shadow-[0_1px_2px_rgba(22,43,61,0.14)]"
                 />
               </span>
               <div className="min-w-0">

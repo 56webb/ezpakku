@@ -56,20 +56,20 @@ export function IconWardrobeScreen({ activeId }: { activeId: string }) {
       }
     >
       <main className="flex flex-col gap-4 p-4 pb-8">
-        {/* 手機桌面預覽卡 */}
+        {/* 造型預覽卡（直接呈現去背行李箱，無外框） */}
         <section
           className="wire-card flex flex-col items-center gap-3 py-5 text-center"
           style={{ background: `linear-gradient(180deg, ${active.bg} 0%, #ffffff 100%)` }}
         >
           <div className="flex flex-col items-center gap-1.5">
-            <div className="h-[88px] w-[88px] overflow-hidden rounded-[22px] border border-black/5 shadow-md">
+            <div className="flex h-[96px] w-[96px] items-center justify-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={active.icon512}
+                src={active.cutout}
                 alt={`EZpakku ${active.name} 圖示預覽`}
-                width={88}
-                height={88}
-                className="h-full w-full object-cover"
+                width={96}
+                height={96}
+                className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(22,43,61,0.14)]"
               />
             </div>
             <span className="text-xs font-bold text-[var(--ink)]">EZpakku</span>
@@ -115,14 +115,14 @@ export function IconWardrobeScreen({ activeId }: { activeId: string }) {
                       <IconCheck size={11} />
                     </span>
                   ) : null}
-                  <div className="h-16 w-16 overflow-hidden rounded-[15px] border border-black/5">
+                  <div className="flex h-16 w-16 items-center justify-center">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={item.icon180}
+                      src={item.cutout}
                       alt={item.name}
                       width={64}
                       height={64}
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-contain drop-shadow-[0_2px_4px_rgba(22,43,61,0.12)]"
                     />
                   </div>
                   <span className="text-xs font-extrabold text-[var(--ink)]">{item.name}</span>

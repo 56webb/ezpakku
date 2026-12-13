@@ -3,6 +3,7 @@ export type AppIconOption = {
   name: string;
   tagline: string;
   bg: string;
+  cutout: string;
   icon180: string;
   icon512: string;
 };
@@ -15,6 +16,7 @@ export const APP_ICONS: AppIconOption[] = [
     name: "經典西裝",
     tagline: "品牌預設 · 商務日常",
     bg: "#E6F2EC",
+    cutout: "/app-icons/classic-cutout.png",
     icon180: "/app-icons/classic-180.png",
     icon512: "/app-icons/classic-512.png",
   },
@@ -23,6 +25,7 @@ export const APP_ICONS: AppIconOption[] = [
     name: "海島花襯衫",
     tagline: "熱帶度假 · 陽光沙灘",
     bg: "#E2F2F8",
+    cutout: "/app-icons/aloha-cutout.png",
     icon180: "/app-icons/aloha-180.png",
     icon512: "/app-icons/aloha-512.png",
   },
@@ -31,6 +34,7 @@ export const APP_ICONS: AppIconOption[] = [
     name: "櫻花和服",
     tagline: "日本旅遊 · 京都賞櫻",
     bg: "#F8EBF1",
+    cutout: "/app-icons/kimono-cutout.png",
     icon180: "/app-icons/kimono-180.png",
     icon512: "/app-icons/kimono-512.png",
   },
@@ -39,6 +43,7 @@ export const APP_ICONS: AppIconOption[] = [
     name: "清雅韓服",
     tagline: "韓國自由行 · 首爾釜山",
     bg: "#FAEEE6",
+    cutout: "/app-icons/hanbok-cutout.png",
     icon180: "/app-icons/hanbok-180.png",
     icon512: "/app-icons/hanbok-512.png",
   },
@@ -47,6 +52,7 @@ export const APP_ICONS: AppIconOption[] = [
     name: "機長制服",
     tagline: "起飛儀式感 · 環遊世界",
     bg: "#E6EEF7",
+    cutout: "/app-icons/captain-cutout.png",
     icon180: "/app-icons/captain-180.png",
     icon512: "/app-icons/captain-512.png",
   },
@@ -55,6 +61,7 @@ export const APP_ICONS: AppIconOption[] = [
     name: "雪地羽絨",
     tagline: "冬季滑雪 · 北海道賞雪",
     bg: "#E2EFFA",
+    cutout: "/app-icons/winter-cutout.png",
     icon180: "/app-icons/winter-180.png",
     icon512: "/app-icons/winter-512.png",
   },
@@ -63,6 +70,7 @@ export const APP_ICONS: AppIconOption[] = [
     name: "英倫風衣",
     tagline: "秋冬城市 · 歐洲賞楓",
     bg: "#F2EBE0",
+    cutout: "/app-icons/trench-cutout.png",
     icon180: "/app-icons/trench-180.png",
     icon512: "/app-icons/trench-512.png",
   },
@@ -71,6 +79,7 @@ export const APP_ICONS: AppIconOption[] = [
     name: "山系工裝",
     tagline: "露營登山 · 戶外探險",
     bg: "#E9EFE5",
+    cutout: "/app-icons/outdoor-cutout.png",
     icon180: "/app-icons/outdoor-180.png",
     icon512: "/app-icons/outdoor-512.png",
   },
@@ -79,6 +88,7 @@ export const APP_ICONS: AppIconOption[] = [
     name: "丹寧外套",
     tagline: "輕旅行 · 週末說走就走",
     bg: "#E8EFF8",
+    cutout: "/app-icons/denim-cutout.png",
     icon180: "/app-icons/denim-180.png",
     icon512: "/app-icons/denim-512.png",
   },
@@ -134,5 +144,5 @@ export function applyDocumentFavicon(id: string): void {
     link.dataset.ezpakkuDynamic = "1";
     document.head.appendChild(link);
   }
-  link.href = icon.icon180;
+  link.href = icon.cutout;
 }

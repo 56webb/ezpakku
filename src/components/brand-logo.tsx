@@ -27,21 +27,19 @@ export function BrandLogo({
     applyDocumentFavicon(icon.id);
   }, [icon.id]);
 
-  const radius = Math.max(8, Math.round(size * 0.24));
-
   return (
     <span
-      className={`inline-flex shrink-0 overflow-hidden border border-black/5 shadow-xs ${className}`}
-      style={{ width: size, height: size, borderRadius: radius, backgroundColor: icon.bg }}
+      className={`inline-flex shrink-0 items-center justify-center ${className}`}
+      style={{ width: size, height: size }}
       aria-hidden="true"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={icon.icon180}
+        src={icon.cutout}
         alt=""
         width={size}
         height={size}
-        className="h-full w-full object-cover"
+        className="h-full w-full object-contain drop-shadow-[0_1px_2px_rgba(22,43,61,0.16)]"
       />
     </span>
   );
