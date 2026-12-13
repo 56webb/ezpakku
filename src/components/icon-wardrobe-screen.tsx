@@ -101,6 +101,7 @@ export function IconWardrobeScreen({ activeId }: { activeId: string }) {
                     setStoredAppIconId(item.id);
                     if (item.id !== active.id) {
                       // 使用完整導頁讓 Safari 重新載入對應的 apple-touch-icon <head>
+                      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
                       window.location.assign(`/icons/${item.id}`);
                     }
                   }}

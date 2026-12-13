@@ -49,23 +49,27 @@ export function WeatherHint({
   const [compactOpen, setCompactOpen] = useState(false);
   const [shotHint, setShotHint] = useState("");
   const onClimateRef = useRef(onClimate);
-  onClimateRef.current = onClimate;
+
+  useEffect(() => {
+    onClimateRef.current = onClimate;
+  }, [onClimate]);
 
   useEffect(() => {
     const dayCount = Number(days);
     const hasPlace = Boolean(country.trim() || city.trim() || location.trim());
-    if (!hasPlace || !/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !Number.isInteger(dayCount) || dayCount < 1) {
-      setStatus("idle");
-      setWeather(null);
-      setError("");
-      setExpanded(false);
-      setShotHint("");
-      onClimateRef.current?.("auto");
-      return;
-    }
+    const valid = hasPlace && /^\d{4}-\d{2}-\d{2}$/.test(startDate) && Number.isInteger(dayCount) && dayCount >= 1;
 
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
+      if (!valid) {
+        setStatus("idle");
+        setWeather(null);
+        setError("");
+        setExpanded(false);
+        setShotHint("");
+        onClimateRef.current?.("auto");
+        return;
+      }
       setStatus("loading");
       setError("");
       setExpanded(false);
@@ -92,7 +96,7 @@ export function WeatherHint({
           setError(caught instanceof Error ? caught.message : "天氣查詢失敗");
           onClimateRef.current?.("auto");
         });
-    }, 400);
+    }, valid ? 400 : 0);
 
     return () => {
       controller.abort();

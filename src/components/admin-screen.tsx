@@ -47,20 +47,17 @@ export function AdminScreen() {
   const [tab, setTab] = useState<Tab>("items");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const cloudReady = isSupabaseConfigured();
   const [cloudMeta, setCloudMeta] = useState<CloudCatalogMeta | null>(null);
-  const [cloudChecked, setCloudChecked] = useState(false);
+  const [cloudChecked, setCloudChecked] = useState(!cloudReady);
   const [pulling, setPulling] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [releaseNotes, setReleaseNotes] = useState("");
   const [resetOpen, setResetOpen] = useState(false);
-  const cloudReady = isSupabaseConfigured();
 
   useEffect(() => {
-    if (!cloudReady) {
-      setCloudChecked(true);
-      return;
-    }
+    if (!cloudReady) return;
     let active = true;
     fetchAdminCloudCatalog().then((res) => {
       if (!active) return;

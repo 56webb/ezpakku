@@ -17,6 +17,8 @@ export async function startGoogleAuth(options?: { next?: string; switchAccount?:
 
   sessionStorage.setItem(OAUTH_FLAG, "1");
   const params = new URLSearchParams({ next });
+  // OAuth 導向必須使用完整瀏覽器跳轉至伺服器端 Route Handler
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   window.location.href = `/api/auth/google/login?${params.toString()}`;
   return null;
 }
@@ -34,5 +36,7 @@ export async function startLineAuth(options?: { next?: string; switchAccount?: b
   sessionStorage.setItem(OAUTH_FLAG, "1");
   const params = new URLSearchParams({ next });
   if (options?.switchAccount) params.set("switch", "1");
+  // OAuth 導向必須使用完整瀏覽器跳轉至伺服器端 Route Handler
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   window.location.href = `/api/auth/line/login?${params.toString()}`;
 }

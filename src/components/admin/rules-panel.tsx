@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useCatalog, useCatalogActions } from "@/hooks/use-catalog";
 import { PREVIEW_CLIMATES, TRAVEL_TYPES } from "@/lib/catalog/preview";
 import type { CatalogItemRule } from "@/lib/catalog/types";
-import { newId } from "@/components/admin/utils";
 
 export function RulesPanel({ onNotice }: { onNotice: (text: string) => void }) {
   const catalog = useCatalog();
