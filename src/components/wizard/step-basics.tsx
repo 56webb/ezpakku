@@ -4,7 +4,7 @@ import { useState } from "react";
 import { IconCheck, IconPin } from "@/components/icons";
 import { PowerPlugBadge } from "@/components/plug-badge";
 import { WeatherHint } from "@/components/weather-hint";
-import { findCountryByCity } from "@/lib/destinations";
+import { inferCountryFromText } from "@/lib/destinations";
 import { RULE_COUNTRIES, TRAVEL_TYPES } from "@/lib/rules/generator";
 import type { Draft } from "@/components/wizard/draft";
 import type { WizardPatch } from "@/components/wizard/types";
@@ -18,10 +18,12 @@ type Props = {
 
 export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
   const [editPlace, setEditPlace] = useState(!draft.city);
-  const inferredCountry = findCountryByCity(draft.city)?.name ?? draft.country.trim();
-  const countryInfo = RULE_COUNTRIES.find(
-    (entry) => entry.name === inferredCountry || entry.name.startsWith(inferredCountry),
-  );
+  const inferredCountry = inferCountryFromText(draft.city)?.name ?? draft.country.trim();
+  const countryInfo = inferredCountry
+    ? RULE_COUNTRIES.find(
+        (entry) => entry.name === inferredCountry || entry.name.startsWith(inferredCountry),
+      )
+    : undefined;
 
   return (
     <form
@@ -68,10 +70,10 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
                 value={draft.city}
                 onChange={(event) => {
                   const nextCity = event.target.value;
-                  const matched = findCountryByCity(nextCity);
+                  const matched = inferCountryFromText(nextCity);
                   patch({
                     city: nextCity,
-                    ...(matched ? { country: matched.name } : {}),
+                    country: matched ? matched.name : "",
                   });
                 }}
                 required

@@ -458,13 +458,24 @@ export function findCountryByCity(cityName: string): DestinationCountry | undefi
   return undefined;
 }
 
+/** 依使用者輸入文字反查所屬國家（先比對城市，再比對文字中的國家名稱）。 */
+export function inferCountryFromText(text: string): DestinationCountry | undefined {
+  const q = text.trim();
+  if (!q) return undefined;
+  const byCity = findCountryByCity(q);
+  if (byCity) return byCity;
+  return destinations.find((country) => q.includes(country.name));
+}
+
 /** 用國家／城市名稱對到地圖目錄裡的座標（天氣查詢優先用這個，避開地理編碼）。 */
 export function findDestinationCoords(
   countryName: string,
   cityName?: string,
 ): { placeName: string; latitude: number; longitude: number } | null {
   const cityQuery = cityName?.trim() ?? "";
-  const country = matchDestinationCountry(countryName) ?? (cityQuery ? findCountryByCity(cityQuery) : undefined);
+  const country =
+    (cityQuery ? findCountryByCity(cityQuery) : undefined) ??
+    matchDestinationCountry(countryName);
   if (!country) return null;
   if (cityQuery) {
     const place =
@@ -480,6 +491,8 @@ export function findDestinationCoords(
         longitude: place.longitude,
       };
     }
+    // 有明確指定城市但內建目錄未收錄時，回 null 交由 Open-Meteo 實際查詢，不要誤用舊國家代表城市。
+    return null;
   }
   const anchor = country.places[0];
   if (!anchor) return null;

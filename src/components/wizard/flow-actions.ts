@@ -1,5 +1,6 @@
 import { clearDraft } from "@/lib/browser-state";
 import { isIsoDate, todayISO } from "@/lib/dates";
+import { inferCountryFromText } from "@/lib/destinations";
 import { generatePackingList, TRAVEL_TYPES } from "@/lib/rules/generator";
 import { systemItems } from "@/lib/seed";
 import { matchCatalogItemId } from "@/lib/templates";
@@ -38,14 +39,10 @@ export function lockMode(ctx: WizardFlowCtx) {
 
 export function saveBasics(ctx: WizardFlowCtx) {
   const days = Number(ctx.draft.days);
-  const country = ctx.draft.country.trim();
   const city = ctx.draft.city.trim();
-  if (!country) {
-    ctx.patch({ error: "請填國家" });
-    return;
-  }
+  const country = inferCountryFromText(city)?.name ?? ctx.draft.country.trim();
   if (!city) {
-    ctx.patch({ error: "請填城市" });
+    ctx.patch({ error: "請填目的地城市" });
     return;
   }
   if (!Number.isInteger(days) || days < 1 || days > 365) {
@@ -98,7 +95,7 @@ export function saveBasics(ctx: WizardFlowCtx) {
     const defaultName = `${city || country} ${days} 天`;
     const result = ctx.commit({
       mode: "template",
-      location: `${country} ${city}`,
+      location: city,
       days,
       purpose: typeLabels.join("、"),
       name: defaultName,
@@ -123,7 +120,8 @@ export function saveBasics(ctx: WizardFlowCtx) {
   }
 
   ctx.patch({
-    location: `${country} ${city}`,
+    country,
+    location: city,
     step: "bags",
     error: "",
   });

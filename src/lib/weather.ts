@@ -176,17 +176,17 @@ export async function resolveWeatherPlace(input: {
 
   const queries = [
     city,
-    country && city ? city : "",
-    country,
-    location,
     city.replace(/[市縣區]$/u, ""),
     // 繁簡常見差異
-    country === "中國" ? "中国" : "",
     city === "首爾" ? "Seoul" : "",
     city === "東京" ? "Tokyo" : "",
     city === "大阪" ? "Osaka" : "",
     city === "曼谷" ? "Bangkok" : "",
     city === "台北" ? "台北市" : "",
+    // 僅在沒有填城市時，才退回用國家查詢
+    !city ? country : "",
+    !city ? location : "",
+    !city && country === "中國" ? "中国" : "",
   ].filter((query, index, list) => Boolean(query) && list.indexOf(query) === index);
 
   for (const query of queries) {
@@ -196,18 +196,20 @@ export async function resolveWeatherPlace(input: {
     return { placeName, latitude: hit.latitude, longitude: hit.longitude };
   }
 
-  // 只有國家名時，用地圖目錄第一個城市當錨點
-  const matchedCountry = matchDestinationCountry(country || location);
-  if (matchedCountry?.places[0]) {
-    const place = matchedCountry.places[0];
-    return {
-      placeName: matchedCountry.name,
-      latitude: place.latitude,
-      longitude: place.longitude,
-    };
+  // 僅在未指定城市（只有國家名）時，才用地圖目錄第一個城市當錨點
+  if (!city) {
+    const matchedCountry = matchDestinationCountry(country || location);
+    if (matchedCountry?.places[0]) {
+      const place = matchedCountry.places[0];
+      return {
+        placeName: matchedCountry.name,
+        latitude: place.latitude,
+        longitude: place.longitude,
+      };
+    }
   }
 
-  throw new Error("找不到這個地點，請改成城市或國家名稱再試");
+  throw new Error(city ? `找不到「${city}」的天氣資料，請確認城市名稱` : "找不到這個地點，請改成城市或國家名稱再試");
 }
 
 type DailyPayload = {
