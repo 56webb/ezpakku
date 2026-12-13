@@ -1,7 +1,8 @@
 "use client";
 
-import type { RuleCountry } from "@/lib/rules/generator";
-import { needsAdapter } from "@/lib/rules/generator";
+import { useState } from "react";
+import { BottomSheet } from "@/components/ui";
+import { isHighVoltage, needsAdapter, type RuleCountry } from "@/lib/rules/generator";
 
 type PlugShape = "flat2" | "flat3" | "round2" | "uk3" | "au3" | "tri3" | "inline3";
 
@@ -21,14 +22,42 @@ const PLUG_TO_SHAPE: Record<string, PlugShape> = {
   O: "inline3",
 };
 
-const SHAPE_LABEL: Record<PlugShape, string> = {
-  flat2: "兩扁孔",
-  flat3: "三孔扁頭",
-  round2: "雙圓孔",
-  uk3: "英式三方孔",
-  au3: "八字扁孔",
-  tri3: "三角圓孔",
-  inline3: "三圓孔",
+const SHAPE_INFO: Record<PlugShape, { label: string; hint: string; image: string }> = {
+  flat2: {
+    label: "兩扁腳",
+    hint: "台灣／日本／美加常見兩片平行扁腳",
+    image: "/plugs/flat2.webp",
+  },
+  flat3: {
+    label: "三腳扁頭",
+    hint: "兩扁腳＋下方圓接地腳（台灣三孔同規）",
+    image: "/plugs/flat3.webp",
+  },
+  round2: {
+    label: "歐規雙圓腳",
+    hint: "兩根細圓柱插腳（歐洲／韓國／東南亞常見）",
+    image: "/plugs/round2.webp",
+  },
+  uk3: {
+    label: "英式三方腳",
+    hint: "三根粗方扁腳呈三角形（英／港／星／馬）",
+    image: "/plugs/uk3.webp",
+  },
+  au3: {
+    label: "八字斜扁腳",
+    hint: "上方八字斜扁腳＋下方直接地腳（澳／紐／中）",
+    image: "/plugs/au3.webp",
+  },
+  tri3: {
+    label: "三角三圓腳",
+    hint: "三根粗圓腳呈三角形（印度／南非）",
+    image: "/plugs/tri3.webp",
+  },
+  inline3: {
+    label: "三圓腳",
+    hint: "三根細圓柱插腳（瑞士／義大利／丹麥）",
+    image: "/plugs/inline3.webp",
+  },
 };
 
 /** 依國家插頭清單歸納不重複的插座外型（最多顯示 2 個代表圖示，畫面清爽）。 */
@@ -48,20 +77,21 @@ export function uniquePlugShapes(plugs: string[]): PlugShape[] {
 export function describePlugsPlain(plugs: string[]): string {
   const shapes = uniquePlugShapes(plugs);
   if (shapes.length === 0) return "當地插座";
-  return shapes.map((shape) => SHAPE_LABEL[shape]).join("／");
+  return shapes.map((shape) => SHAPE_INFO[shape].label).join("／");
 }
 
 function PlugGlyph({ shape, size = 18 }: { shape: PlugShape; size?: number }) {
+  const label = SHAPE_INFO[shape].label;
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      aria-label={SHAPE_LABEL[shape]}
+      aria-label={label}
       className="shrink-0"
     >
-      <title>{SHAPE_LABEL[shape]}</title>
+      <title>{label}</title>
       <rect
         x="2"
         y="2"
@@ -140,7 +170,7 @@ function PlugGlyph({ shape, size = 18 }: { shape: PlugShape; size?: number }) {
   );
 }
 
-/** 以插座幾何圖示＋電壓取代「A/B」字母，一般旅人一眼就懂。 */
+/** 以插座幾何圖示＋電壓取代「A/B」字母，點擊可看斜 45 度手機充電頭實物示意圖。 */
 export function PowerPlugBadge({
   country,
   compact = false,
@@ -148,34 +178,92 @@ export function PowerPlugBadge({
   country: RuleCountry;
   compact?: boolean;
 }) {
+  const [open, setOpen] = useState(false);
   const shapes = uniquePlugShapes(country.plugs);
   const adapterNeeded = needsAdapter(country);
+  const highVolt = isHighVoltage(country);
   const glyphSize = compact ? 17 : 19;
 
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full border text-[11px] font-bold ${
-        compact ? "px-2 py-0.5" : "px-2.5 py-1"
-      } ${
-        adapterNeeded
-          ? "border-[#edd9b2] bg-[var(--gold-soft)] text-[var(--accent-gold)]"
-          : "border-[var(--line)] bg-[var(--paper-subtle)] text-[var(--ink)]"
-      }`}
-      title={`${describePlugsPlain(country.plugs)} · 電壓 ${country.voltage}（${
-        adapterNeeded ? "需帶轉接頭" : "台灣插頭可直插"
-      }）`}
-    >
-      <span className="inline-flex items-center gap-1" aria-hidden="true">
-        {shapes.map((shape) => (
-          <PlugGlyph key={shape} shape={shape} size={glyphSize} />
-        ))}
-      </span>
-      <span className="tabular font-extrabold">{country.voltage}</span>
-      {!compact ? (
-        <span className="text-[10.5px] font-semibold opacity-80">
-          {adapterNeeded ? "需轉接" : "可直插"}
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={`inline-flex items-center gap-1.5 rounded-full border text-[11px] font-bold transition hover:brightness-95 ${
+          compact ? "px-2 py-0.5" : "px-2.5 py-1"
+        } ${
+          adapterNeeded
+            ? "border-[#edd9b2] bg-[var(--gold-soft)] text-[var(--accent-gold)]"
+            : "border-[var(--line)] bg-[var(--paper-subtle)] text-[var(--ink)]"
+        }`}
+        title="點擊查看斜 45 度插頭示意圖與電壓說明"
+      >
+        <span className="inline-flex items-center gap-1" aria-hidden="true">
+          {shapes.map((shape) => (
+            <PlugGlyph key={shape} shape={shape} size={glyphSize} />
+          ))}
         </span>
-      ) : null}
-    </span>
+        <span className="tabular font-extrabold">{country.voltage}</span>
+        {!compact ? (
+          <span className="text-[10.5px] font-semibold opacity-80">
+            {adapterNeeded ? "需轉接" : "可直插"}
+          </span>
+        ) : null}
+      </button>
+
+      <BottomSheet
+        open={open}
+        title={`當地插頭與電壓（${country.voltage}）`}
+        onClose={() => setOpen(false)}
+      >
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${
+                adapterNeeded
+                  ? "bg-[var(--gold-soft)] text-[var(--accent-gold)]"
+                  : "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+              }`}
+            >
+              {adapterNeeded ? "需攜帶轉接頭" : "台灣插頭可直接插"}
+            </span>
+            <span className="tabular rounded-full bg-[var(--paper-subtle)] px-2.5 py-1 text-xs font-extrabold text-[var(--ink)]">
+              電壓 {country.voltage}
+            </span>
+          </div>
+
+          <div className={`grid gap-2.5 ${shapes.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+            {shapes.map((shape) => {
+              const info = SHAPE_INFO[shape];
+              return (
+                <div
+                  key={shape}
+                  className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--line)] bg-white p-3 text-center"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={info.image}
+                    alt={`${info.label}手機充電頭示意圖`}
+                    width={160}
+                    height={160}
+                    className="h-32 w-32 object-contain"
+                  />
+                  <div>
+                    <p className="text-sm font-black text-[var(--ink)]">{info.label}</p>
+                    <p className="mt-0.5 text-[11px] leading-4 text-[var(--ink-soft)]">{info.hint}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <p className="rounded-xl bg-[var(--paper)] px-3 py-2.5 text-xs leading-5 text-[var(--ink-soft)]">
+            {highVolt
+              ? `當地電壓為 ${country.voltage}（台灣為 110V）。手機與筆電充電器多數支援 100–240V 免變壓器；吹風機、離子夾等高功率電器請先確認機身標示。`
+              : `當地電壓為 ${country.voltage}，與台灣（110V）接近，一般手機充電器與電器可正常使用。`}
+          </p>
+        </div>
+      </BottomSheet>
+    </>
   );
 }
