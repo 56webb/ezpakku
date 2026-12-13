@@ -31,6 +31,18 @@ function mapAuthError(code: string | null): string {
     case "line_session_failed":
     case "line_auth_failed":
       return "LINE 登入失敗，請稍後再試。";
+    case "google_not_configured":
+      return "Google 登入尚未設定完成，請確認 GOOGLE_CLIENT_ID 與 GOOGLE_CLIENT_SECRET 環境變數。";
+    case "google_cancelled":
+      return "已取消 Google 登入。";
+    case "google_state_mismatch":
+      return "Google 登入驗證已過期，請再試一次。";
+    case "google_token_failed":
+    case "google_profile_failed":
+    case "google_account_failed":
+    case "google_session_failed":
+    case "google_auth_failed":
+      return "Google 登入失敗，請稍後再試。";
     default:
       return "";
   }

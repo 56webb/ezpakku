@@ -15,6 +15,15 @@ export function isLineLoginConfigured(): boolean {
   );
 }
 
+export function isGoogleOAuthConfigured(): boolean {
+  return Boolean(
+    process.env.GOOGLE_CLIENT_ID &&
+      process.env.GOOGLE_CLIENT_SECRET &&
+      supabaseUrl() &&
+      supabaseServiceRoleKey(),
+  );
+}
+
 /** 僅供伺服器端 Route Handler 使用的 Admin Client。 */
 export function createAdminClient() {
   const url = supabaseUrl();
