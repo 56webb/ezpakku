@@ -22,7 +22,6 @@ import {
   goBack,
   lockMode,
   saveBasics,
-  saveMap,
 } from "@/components/wizard/flow-actions";
 import { addCategory, hideCategory, moveCategory } from "@/components/wizard/category-actions";
 import { addCustom, assignBag, goItems, toggleItem } from "@/components/wizard/item-actions";
@@ -30,15 +29,14 @@ import { StepBagForm } from "@/components/wizard/step-bag-form";
 import { StepBags } from "@/components/wizard/step-bags";
 import { StepBasics } from "@/components/wizard/step-basics";
 import { StepItems } from "@/components/wizard/step-items";
-import { StepMap } from "@/components/wizard/step-map";
 import { StepMode } from "@/components/wizard/step-mode";
 import { StepName } from "@/components/wizard/step-name";
 
 function stepProgress(step: Step, mode: Draft["mode"]): { current: number; total: number } {
   const sequence: Step[] =
     mode === "template"
-      ? ["mode", "map", "basics"]
-      : ["mode", "map", "basics", "bags", "items", "name"];
+      ? ["mode", "basics"]
+      : ["mode", "basics", "bags", "items", "name"];
   const normalized = step === "bag-form" ? "bags" : step;
   const idx = sequence.indexOf(normalized);
   return { current: idx >= 0 ? idx + 1 : 1, total: sequence.length };
@@ -53,9 +51,9 @@ export function WizardScreen() {
   const storedDraft = useSyncExternalStore(subscribeDraft, getDraftSnapshot, getDraftServerSnapshot);
   const draft = useMemo(() => {
     const merged = { ...emptyDraft(), ...(storedDraft ?? {}) } as Draft;
-    // 相容舊版暫存草稿：若停在已移除的 preset 步驟，自動導回 basics。
+    // 相容舊版暫存草稿：若停在已移除的 map 或 preset 步驟，自動導回 basics。
     const rawStep = merged.step as string;
-    const step: Step = rawStep === "preset" ? "basics" : merged.step;
+    const step: Step = rawStep === "preset" || rawStep === "map" ? "basics" : merged.step;
     return { ...merged, step };
   }, [storedDraft]);
 
@@ -135,7 +133,6 @@ export function WizardScreen() {
 
   return (
     <Phone
-      fill={draft.step === "map"}
       header={
         <header className="border-b border-[var(--line)] bg-white/95 px-4 pb-3 pt-2.5 backdrop-blur-md">
           <div className="flex items-center justify-between gap-2">
@@ -178,11 +175,8 @@ export function WizardScreen() {
         </header>
       }
     >
-      <main
-        className={draft.step === "map" ? "map-screen" : "flex flex-col gap-3 p-4"}
-        style={draft.step === "map" ? { position: "relative", height: "100%" } : undefined}
-      >
-        {draft.step !== "map" && <ErrorText>{draft.error}</ErrorText>}
+      <main className="flex flex-col gap-3 p-4">
+        <ErrorText>{draft.error}</ErrorText>
         {draft.step === "mode" && (
           <StepMode
             draft={draft}
@@ -190,9 +184,6 @@ export function WizardScreen() {
             openSlotsAfter={Math.max(0, store.quote.openSlots - 1)}
             lockMode={() => lockMode(flow)}
           />
-        )}
-        {draft.step === "map" && (
-          <StepMap draft={draft} patch={patch} saveMap={() => saveMap(flow)} goBack={() => goBack(flow)} />
         )}
         {draft.step === "basics" && (
           <StepBasics

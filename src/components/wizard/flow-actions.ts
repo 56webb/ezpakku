@@ -34,7 +34,7 @@ export function lockMode(ctx: WizardFlowCtx) {
     ctx.patch({ error: "請先選一種模式" });
     return;
   }
-  ctx.patch({ modeLocked: true, step: "map", startDate: ctx.draft.startDate || todayISO(), error: "" });
+  ctx.patch({ modeLocked: true, step: "basics", startDate: ctx.draft.startDate || todayISO(), error: "" });
 }
 
 export function saveBasics(ctx: WizardFlowCtx) {
@@ -123,26 +123,6 @@ export function saveBasics(ctx: WizardFlowCtx) {
     country,
     location: city,
     step: "bags",
-    error: "",
-  });
-}
-
-export function saveMap(ctx: WizardFlowCtx) {
-  const country = ctx.draft.country.trim();
-  const city = ctx.draft.city.trim();
-  if (!country) {
-    ctx.patch({ error: "請在地圖上點一個地點，或手動填國家" });
-    return;
-  }
-  if (!city) {
-    ctx.patch({ error: "請在地圖上點一個地點，或手動填城市" });
-    return;
-  }
-  ctx.patch({
-    country,
-    city,
-    location: `${country} ${city}`,
-    step: "basics",
     error: "",
   });
 }

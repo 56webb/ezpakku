@@ -3,7 +3,7 @@ import { systemCategories } from "@/lib/seed";
 import type { BagType, Category, ListMode } from "@/lib/types";
 import type { ClimateChoice, TravelType } from "@/lib/rules/generator";
 
-export type Step = "mode" | "map" | "basics" | "bags" | "bag-form" | "items" | "name";
+export type Step = "mode" | "basics" | "bags" | "bag-form" | "items" | "name";
 
 export type DraftBag = { localId: string; name: string; type: BagType; color: string };
 export type DraftSelection = {
@@ -92,10 +92,8 @@ export function previousStep(draft: Draft): Step | null {
   switch (draft.step) {
     case "mode":
       return null;
-    case "map":
-      return "mode";
     case "basics":
-      return "map";
+      return "mode";
     case "bags":
       return "basics";
     case "bag-form":
@@ -115,8 +113,6 @@ export function stepTitle(step: Step): string {
   switch (step) {
     case "mode":
       return "選擇模式";
-    case "map":
-      return "選擇地點";
     case "basics":
       return "旅程資料";
     case "bags":

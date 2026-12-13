@@ -1,10 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import { IconCheck, IconPin } from "@/components/icons";
 import { PowerPlugBadge } from "@/components/plug-badge";
 import { WeatherHint } from "@/components/weather-hint";
-import { inferCountryFromText } from "@/lib/destinations";
+import { getPopularCityShortcuts, inferCountryFromText } from "@/lib/destinations";
 import { RULE_COUNTRIES, TRAVEL_TYPES } from "@/lib/rules/generator";
 import type { Draft } from "@/components/wizard/draft";
 import type { WizardPatch } from "@/components/wizard/types";
@@ -17,13 +16,13 @@ type Props = {
 };
 
 export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
-  const [editPlace, setEditPlace] = useState(!draft.city);
   const inferredCountry = inferCountryFromText(draft.city)?.name ?? draft.country.trim();
   const countryInfo = inferredCountry
     ? RULE_COUNTRIES.find(
         (entry) => entry.name === inferredCountry || entry.name.startsWith(inferredCountry),
       )
     : undefined;
+  const shortcuts = getPopularCityShortcuts();
 
   return (
     <form
@@ -33,57 +32,65 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
         saveBasics();
       }}
     >
-      {/* 精簡地點摘要（不再重複佔滿上半屏） */}
+      {/* 目的地城市（直接輸入或點熱門城市膠囊，不再需要額外地圖頁） */}
       <div className="wire-card flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
               <IconPin size={16} />
             </span>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-black text-[var(--ink)]">
-                {draft.city || draft.country || "未填目的地城市"}
-              </p>
-              {countryInfo ? (
-                <div className="mt-1">
-                  <PowerPlugBadge country={countryInfo} />
-                </div>
-              ) : null}
-            </div>
+            <p className="truncate text-sm font-black text-[var(--ink)]">
+              {draft.city || "想去哪個城市？"}
+            </p>
           </div>
-          <button
-            type="button"
-            className="pack-icon-btn shrink-0"
-            onClick={() => setEditPlace((open) => !open)}
-          >
-            {editPlace ? "完成" : "修改"}
-          </button>
+          {countryInfo ? <PowerPlugBadge country={countryInfo} compact /> : null}
         </div>
 
-        {editPlace ? (
-          <div className="border-t border-[var(--line-soft)] pt-2.5">
-            <label className="wire-field">
-              目的地城市
-              <input
-                data-testid="field-city"
-                placeholder="例：東京、北海道、首爾、台北"
-                value={draft.city}
-                onChange={(event) => {
-                  const nextCity = event.target.value;
-                  const matched = inferCountryFromText(nextCity);
+        <label className="wire-field">
+          目的地城市
+          <input
+            data-testid="field-city"
+            placeholder="例：東京、北海道、首爾、曼谷、台北"
+            value={draft.city}
+            onChange={(event) => {
+              const nextCity = event.target.value;
+              const matched = inferCountryFromText(nextCity);
+              patch({
+                city: nextCity,
+                country: matched ? matched.name : "",
+                error: "",
+              });
+            }}
+            required
+          />
+        </label>
+
+        <div className="destination-picks" role="group" aria-label="熱門城市快速選取">
+          {shortcuts.map((item) => {
+            const active = draft.city.trim() === item.city;
+            return (
+              <button
+                key={`${item.country}-${item.city}`}
+                type="button"
+                aria-pressed={active}
+                className="destination-pick"
+                onClick={() =>
                   patch({
-                    city: nextCity,
-                    country: matched ? matched.name : "",
-                  });
-                }}
-                required
-              />
-            </label>
-          </div>
-        ) : null}
+                    country: item.country,
+                    city: item.city,
+                    location: item.city,
+                    error: "",
+                  })
+                }
+              >
+                {item.city}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* 日期、天數與目的 */}
+      {/* 日期、天數與類型／目的 */}
       <div className="wire-card flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-2.5">
           <label className="wire-field">
@@ -154,7 +161,7 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
       </div>
 
       <WeatherHint
-        country={draft.country}
+        country={inferredCountry}
         city={draft.city}
         startDate={draft.startDate}
         days={draft.days}

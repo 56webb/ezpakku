@@ -22,9 +22,9 @@ export function StepMode({ draft, patch, openSlotsAfter, lockMode }: Props) {
         <button
           type="button"
           className="wire-btn wire-btn-primary w-full"
-          onClick={() => patch({ step: "map", error: "" })}
+          onClick={() => patch({ step: "basics", error: "" })}
         >
-          繼續選地點
+          繼續填寫旅程資料
         </button>
       </div>
     );
