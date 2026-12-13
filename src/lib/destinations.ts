@@ -438,21 +438,44 @@ export function getPopularCityShortcuts(): { country: string; city: string }[] {
   );
 }
 
+/** 依城市名反查所屬國家（輸入城市時自動同步電壓、插頭與出國規則）。 */
+export function findCountryByCity(cityName: string): DestinationCountry | undefined {
+  const q = cityName.trim();
+  if (!q) return undefined;
+  for (const country of destinations) {
+    if (country.places.some((place) => place.name === q)) return country;
+  }
+  for (const country of destinations) {
+    if (
+      country.places.some((place) => {
+        const shortName = place.name.replace(/（.*）/, "");
+        return place.name.includes(q) || (shortName.length >= 2 && q.includes(shortName));
+      })
+    ) {
+      return country;
+    }
+  }
+  return undefined;
+}
+
 /** 用國家／城市名稱對到地圖目錄裡的座標（天氣查詢優先用這個，避開地理編碼）。 */
 export function findDestinationCoords(
   countryName: string,
   cityName?: string,
 ): { placeName: string; latitude: number; longitude: number } | null {
-  const country = matchDestinationCountry(countryName);
-  if (!country) return null;
   const cityQuery = cityName?.trim() ?? "";
+  const country = matchDestinationCountry(countryName) ?? (cityQuery ? findCountryByCity(cityQuery) : undefined);
+  if (!country) return null;
   if (cityQuery) {
     const place =
       country.places.find((item) => item.name === cityQuery) ??
-      country.places.find((item) => item.name.includes(cityQuery) || cityQuery.includes(item.name));
+      country.places.find((item) => {
+        const shortName = item.name.replace(/（.*）/, "");
+        return item.name.includes(cityQuery) || (shortName.length >= 2 && cityQuery.includes(shortName));
+      });
     if (place) {
       return {
-        placeName: `${country.name} · ${place.name}`,
+        placeName: place.name,
         latitude: place.latitude,
         longitude: place.longitude,
       };

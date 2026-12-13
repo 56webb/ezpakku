@@ -4,6 +4,7 @@ import { useState } from "react";
 import { IconCheck, IconPin } from "@/components/icons";
 import { PowerPlugBadge } from "@/components/plug-badge";
 import { WeatherHint } from "@/components/weather-hint";
+import { findCountryByCity } from "@/lib/destinations";
 import { RULE_COUNTRIES, TRAVEL_TYPES } from "@/lib/rules/generator";
 import type { Draft } from "@/components/wizard/draft";
 import type { WizardPatch } from "@/components/wizard/types";
@@ -16,9 +17,10 @@ type Props = {
 };
 
 export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
-  const [editPlace, setEditPlace] = useState(!draft.country || !draft.city);
+  const [editPlace, setEditPlace] = useState(!draft.city);
+  const inferredCountry = findCountryByCity(draft.city)?.name ?? draft.country.trim();
   const countryInfo = RULE_COUNTRIES.find(
-    (entry) => entry.name === draft.country.trim() || entry.name.startsWith(draft.country.trim()),
+    (entry) => entry.name === inferredCountry || entry.name.startsWith(inferredCountry),
   );
 
   return (
@@ -38,7 +40,7 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-black text-[var(--ink)]">
-                {draft.country || "未填國家"} · {draft.city || "未填城市"}
+                {draft.city || draft.country || "未填目的地城市"}
               </p>
               {countryInfo ? (
                 <div className="mt-1">
@@ -57,22 +59,21 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
         </div>
 
         {editPlace ? (
-          <div className="grid grid-cols-2 gap-2 border-t border-[var(--line-soft)] pt-2.5">
+          <div className="border-t border-[var(--line-soft)] pt-2.5">
             <label className="wire-field">
-              國家
-              <input
-                data-testid="field-country"
-                value={draft.country}
-                onChange={(event) => patch({ country: event.target.value })}
-                required
-              />
-            </label>
-            <label className="wire-field">
-              城市
+              目的地城市
               <input
                 data-testid="field-city"
+                placeholder="例：東京、北海道、首爾、台北"
                 value={draft.city}
-                onChange={(event) => patch({ city: event.target.value })}
+                onChange={(event) => {
+                  const nextCity = event.target.value;
+                  const matched = findCountryByCity(nextCity);
+                  patch({
+                    city: nextCity,
+                    ...(matched ? { country: matched.name } : {}),
+                  });
+                }}
                 required
               />
             </label>
