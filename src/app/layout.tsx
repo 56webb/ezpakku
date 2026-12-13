@@ -26,6 +26,12 @@ export const metadata: Metadata = {
     template: "%s · EZpakku",
   },
   description: "出發前，把每件行李放進對的包包。支援托運與隨身智慧分流、當地天氣預報、民航安檢提醒與旅伴雲端共編。",
+  manifest: "/api/manifest?icon=classic",
+  appleWebApp: {
+    capable: true,
+    title: "EZpakku",
+    statusBarStyle: "default",
+  },
   openGraph: {
     title: "EZpakku — 旅行打包清單系統",
     description: "托運與隨身智慧分流 · 當地天氣預報 · 民航安檢提醒 · 旅伴即時共編",

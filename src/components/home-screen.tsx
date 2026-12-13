@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import {
+  getAppIcon,
+  getServerAppIconId,
+  getStoredAppIconId,
+  subscribeAppIcon,
+} from "@/lib/app-icons";
 import { startGoogleAuth, startLineAuth } from "@/lib/auth-client";
 import { POINTS_PER_SLOT } from "@/lib/constants";
 import { bagsFor, DEMO_USERS, itemsFor, ownedJourneyCount } from "@/lib/domain";
@@ -48,6 +54,8 @@ export function HomeScreen() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [switchingProvider, setSwitchingProvider] = useState<"google" | "line" | null>(null);
   const [switchError, setSwitchError] = useState("");
+  const currentIconId = useSyncExternalStore(subscribeAppIcon, getStoredAppIconId, getServerAppIconId);
+  const currentIcon = getAppIcon(currentIconId);
   if (!user || !store.quote) return null;
 
   const cloudReady = isSupabaseConfigured();
@@ -319,6 +327,33 @@ export function HomeScreen() {
               <p className="mt-0.5 truncate text-xs text-[var(--ink-soft)]">{user.email}</p>
             ) : null}
           </div>
+
+          <Link
+            href={`/icons/${currentIcon.id}`}
+            data-testid="open-icon-wardrobe"
+            onClick={() => setAccountOpen(false)}
+            className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-white px-3.5 py-2.5 text-left transition hover:border-[var(--accent)]"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="h-10 w-10 shrink-0 overflow-hidden rounded-[10px] border border-black/5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={currentIcon.icon180}
+                  alt={currentIcon.name}
+                  width={40}
+                  height={40}
+                  className="h-full w-full object-cover"
+                />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-black text-[var(--ink)]">更換主畫面圖示</p>
+                <p className="truncate text-[11px] font-medium text-[var(--ink-soft)]">
+                  目前：{currentIcon.name} · 共 9 款造型
+                </p>
+              </div>
+            </div>
+            <IconChevronRight size={16} className="shrink-0 text-[var(--ink-muted)]" />
+          </Link>
 
           {cloudReady ? (
             <div className="flex flex-col gap-2">
