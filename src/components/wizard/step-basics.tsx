@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { IconCheck, IconPin } from "@/components/icons";
+import { PowerPlugBadge } from "@/components/plug-badge";
 import { WeatherHint } from "@/components/weather-hint";
 import { RULE_COUNTRIES, TRAVEL_TYPES } from "@/lib/rules/generator";
 import type { Draft } from "@/components/wizard/draft";
@@ -40,9 +41,9 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
                 {draft.country || "未填國家"} · {draft.city || "未填城市"}
               </p>
               {countryInfo ? (
-                <p className="text-[11px] font-semibold text-[var(--ink-soft)]">
-                  當地電壓 {countryInfo.voltage} · 插頭 {countryInfo.plugs.join(" / ")}
-                </p>
+                <div className="mt-1">
+                  <PowerPlugBadge country={countryInfo} />
+                </div>
               ) : null}
             </div>
           </div>

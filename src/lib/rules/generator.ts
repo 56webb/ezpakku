@@ -296,7 +296,7 @@ export function generatePackingList(form: {
     const tags = (tpl.tags ?? []).filter((tag) => !(SAFETY_TAGS[tag]?.internationalOnly && !ctx.international));
     let note = tpl.note?.["zh-tw"] ?? "";
     if (tpl.id === "adapter" && country) {
-      note = `當地插頭 ${country.plugs.join("/")}、電壓 ${country.voltage}`;
+      note = `當地電壓 ${country.voltage}（需轉接頭）`;
     }
     const qty = calcQty(tpl.qty, Math.min(days, 7));
     const label = tpl.name["zh-tw"];

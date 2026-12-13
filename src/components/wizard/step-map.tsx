@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { DestinationMap } from "@/components/destination-map";
 import { IconChevronDown, IconPin } from "@/components/icons";
+import { PowerPlugBadge } from "@/components/plug-badge";
 import { ErrorText } from "@/components/ui";
 import {
   getPopularCityShortcuts,
   getPopularCountries,
   matchDestinationCountry,
 } from "@/lib/destinations";
-import { RULE_COUNTRIES } from "@/lib/rules/generator";
+import { RULE_COUNTRIES, type RuleCountry } from "@/lib/rules/generator";
 import type { Draft } from "@/components/wizard/draft";
 import type { WizardPatch } from "@/components/wizard/types";
 
@@ -20,19 +21,19 @@ type Props = {
   goBack: () => void;
 };
 
-function powerSpecFor(countryName: string): string | null {
+function countryRuleFor(countryName: string): RuleCountry | null {
   const trimmed = countryName.trim();
   if (!trimmed) return null;
-  const hit = RULE_COUNTRIES.find(
-    (entry) => entry.name === trimmed || entry.name.startsWith(trimmed) || trimmed.includes(entry.name),
+  return (
+    RULE_COUNTRIES.find(
+      (entry) => entry.name === trimmed || entry.name.startsWith(trimmed) || trimmed.includes(entry.name),
+    ) ?? null
   );
-  if (!hit) return null;
-  return `${hit.voltage} · ${hit.plugs.join("/")} 插頭`;
 }
 
 export function StepMap({ draft, patch, saveMap, goBack }: Props) {
   const [manualOpen, setManualOpen] = useState(false);
-  const powerSpec = powerSpecFor(draft.country);
+  const countryRule = countryRuleFor(draft.country);
   const cityOptions =
     matchDestinationCountry(draft.country)?.places.map((place) => ({
       country: draft.country.trim(),
@@ -74,11 +75,7 @@ export function StepMap({ draft, patch, saveMap, goBack }: Props) {
                   : "點地圖圓點或下方快速選取"}
             </p>
           </div>
-          {powerSpec ? (
-            <span className="shrink-0 rounded-full bg-[var(--paper-subtle)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--ink-soft)]">
-              {powerSpec}
-            </span>
-          ) : null}
+          {countryRule ? <PowerPlugBadge country={countryRule} compact /> : null}
         </div>
 
         <ErrorText>{draft.error}</ErrorText>
