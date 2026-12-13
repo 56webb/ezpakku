@@ -54,6 +54,10 @@ export type Bag = {
   color: string;
   sortOrder: number;
   sealed: boolean;
+  /** 若為包中包，指向所屬大包的 id；null 或未填代表獨立攜帶 */
+  parentBagId?: string | null;
+  /** 包中包是否已打勾放進所屬母包（需包內物品全數打包完畢才可打勾） */
+  packedIntoParent?: boolean;
 };
 
 export type JourneyItem = {
@@ -115,7 +119,7 @@ export type NewJourneyInput = {
   purpose: string;
   name: string;
   startDate: string;
-  bags: { name: string; type: BagType; color: string }[];
+  bags: { name: string; type: BagType; color: string; parentBagIndex?: number | null }[];
   categories: {
     id: string;
     name: string;

@@ -5,7 +5,14 @@ import type { ClimateChoice, TravelType } from "@/lib/rules/generator";
 
 export type Step = "mode" | "basics" | "bags" | "bag-form" | "items" | "name";
 
-export type DraftBag = { localId: string; name: string; type: BagType; color: string };
+export type DraftBag = {
+  localId: string;
+  name: string;
+  type: BagType;
+  color: string;
+  /** 若為包中包，指向所屬大包的 localId；null 代表獨立隨身攜帶 */
+  parentBagLocalId?: string | null;
+};
 export type DraftSelection = {
   localId: string;
   itemId: string | null;

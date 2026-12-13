@@ -15,7 +15,7 @@ import { useStore } from "@/lib/store";
 import type { Category } from "@/lib/types";
 import { IconChevronLeft, IconLock } from "@/components/icons";
 import { BottomNav, BottomSheet, ErrorText, Phone } from "@/components/ui";
-import { addWornBag, saveBag } from "@/components/wizard/bag-actions";
+import { saveBag } from "@/components/wizard/bag-actions";
 import { emptyDraft, previousStep, stepTitle, type Draft, type Step } from "@/components/wizard/draft";
 import {
   finish,
@@ -197,8 +197,6 @@ export function WizardScreen() {
           <StepBags
             draft={draft}
             patch={patch}
-            addWornBag={() => addWornBag(bags)}
-            saveBag={() => saveBag(bags)}
             requestRemoveBag={(localId) => setRemovingBagId(localId)}
             goItems={() => goItems(items)}
             goBack={() => goBack(flow)}
@@ -268,7 +266,11 @@ export function WizardScreen() {
             onClick={() => {
               if (!removingBagId) return;
               patch({
-                bags: draft.bags.filter((bag) => bag.localId !== removingBagId),
+                bags: draft.bags
+                  .filter((bag) => bag.localId !== removingBagId)
+                  .map((bag) =>
+                    bag.parentBagLocalId === removingBagId ? { ...bag, parentBagLocalId: null } : bag,
+                  ),
                 selections: draft.selections.filter((selection) => selection.bagLocalId !== removingBagId),
                 editingBagId: draft.editingBagId === removingBagId ? null : draft.editingBagId,
               });

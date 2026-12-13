@@ -20,6 +20,7 @@ import {
   quoteCreate,
   removeJourneyItem,
   restoreJourneyItem,
+  setBagPackedIntoParent,
   setBagSealed,
   setSharePermission,
   togglePacked,
@@ -72,6 +73,7 @@ type StoreValue = {
   editBag: (bagId: string, patch: Parameters<typeof updateBag>[3]) => ReturnType<typeof updateBag>;
   removeBag: (bagId: string, transferToBagId?: string) => ReturnType<typeof deleteBag>;
   sealBag: (bagId: string, sealed: boolean) => ReturnType<typeof setBagSealed>;
+  packChildBag: (bagId: string, packed: boolean) => ReturnType<typeof setBagPackedIntoParent>;
   addItem: (input: Parameters<typeof addJourneyItem>[2]) => ReturnType<typeof addJourneyItem>;
   moveItem: (journeyItemId: string, bagId: string) => ReturnType<typeof moveJourneyItem>;
   toggleItem: (journeyItemId: string) => ReturnType<typeof togglePacked>;
@@ -379,6 +381,13 @@ function createStoreValue(state: AppState): StoreValue {
       if (!bag) return { ok: false, reason: "找不到包包" };
       return applyJourneyMutation(user?.id ?? null, bag.journeyId, (current, userId) =>
         setBagSealed(current, userId, bagId, sealed),
+      );
+    },
+    packChildBag: (bagId, packed) => {
+      const bag = state.bags.find((entry) => entry.id === bagId);
+      if (!bag) return { ok: false, reason: "找不到包包" };
+      return applyJourneyMutation(user?.id ?? null, bag.journeyId, (current, userId) =>
+        setBagPackedIntoParent(current, userId, bagId, packed),
       );
     },
     addItem: (input) =>

@@ -147,7 +147,14 @@ export function finish(ctx: WizardFlowCtx) {
     purpose: ctx.draft.purpose,
     name: ctx.draft.name,
     startDate: ctx.draft.startDate,
-    bags: ctx.draft.bags.map((bag) => ({ name: bag.name, type: bag.type, color: bag.color })),
+    bags: ctx.draft.bags.map((bag) => ({
+      name: bag.name,
+      type: bag.type,
+      color: bag.color,
+      parentBagIndex: bag.parentBagLocalId
+        ? ctx.draft.bags.findIndex((candidate) => candidate.localId === bag.parentBagLocalId)
+        : null,
+    })),
     categories: ctx.categories.map((category, index) => ({
       id: category.id,
       name: category.name,

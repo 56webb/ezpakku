@@ -20,6 +20,7 @@ import { useStore } from "@/lib/store";
 import type { Bag, BagType, JourneyItem } from "@/lib/types";
 import {
   IconAlert,
+  IconCheck,
   IconChevronLeft,
   IconCopy,
   IconEdit,
@@ -662,13 +663,24 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
               {bags.map((bag) => {
                 const allBagRows = rows.filter((row) => row.bagId === bag.id);
                 const bagRows = filteredRows.filter((row) => row.bagId === bag.id);
-                const bagDone = allBagRows.filter((row) => row.isChecked).length;
-                const bagProgress =
-                  allBagRows.length === 0 ? 0 : Math.round((bagDone / allBagRows.length) * 100);
+                const childBags = bags.filter((candidate) => candidate.parentBagId === bag.id);
+                const parentBag = bag.parentBagId
+                  ? bags.find((candidate) => candidate.id === bag.parentBagId) ?? null
+                  : null;
+                const childDoneCount = childBags.filter((child) => child.packedIntoParent).length;
+                const bagDone = allBagRows.filter((row) => row.isChecked).length + childDoneCount;
+                const bagTotal = allBagRows.length + childBags.length;
+                const bagProgress = bagTotal === 0 ? 0 : Math.round((bagDone / bagTotal) * 100);
+                const visibleChildBags = childBags.filter((child) => {
+                  if (onlyUnchecked && child.packedIntoParent) return false;
+                  if (query && !child.name.toLowerCase().includes(query.toLowerCase())) return false;
+                  return true;
+                });
 
                 return (
                   <section
                     key={bag.id}
+                    id={`bag-${bag.id}`}
                     className={`pack-bag-card ${bag.sealed ? "bag-sealed" : ""}`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -677,9 +689,16 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
                           <BagGlyph type={bag.type} color={bag.color} size={28} />
                         </span>
                         <div className="min-w-0">
-                          <h2 className="truncate text-[15px] font-black text-[var(--ink)]">{bag.name}</h2>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h2 className="truncate text-[15px] font-black text-[var(--ink)]">{bag.name}</h2>
+                            {parentBag ? (
+                              <span className="rounded-full bg-[var(--paper-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--ink-soft)]">
+                                放進「{parentBag.name}」
+                              </span>
+                            ) : null}
+                          </div>
                           <p className="tabular text-xs font-semibold text-[var(--ink-soft)]">
-                            {bagLabel(bag.type)} · {bagDone}/{allBagRows.length}（{bagProgress}%）
+                            {bagLabel(bag.type)} · {bagDone}/{bagTotal}（{bagProgress}%）
                           </p>
                         </div>
                       </div>
@@ -707,13 +726,71 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
                     </div>
 
                     {!bag.sealed ? (
-                      bagRows.length > 0 ? (
+                      bagRows.length > 0 || visibleChildBags.length > 0 ? (
                         <ul className="pack-item-list">
+                          {visibleChildBags.map((child) => {
+                            const childRows = rows.filter((row) => row.bagId === child.id);
+                            const childDone = childRows.filter((row) => row.isChecked).length;
+                            const childReady = childRows.every((row) => row.isChecked);
+                            const checked = Boolean(child.packedIntoParent) && childReady;
+                            return (
+                              <li
+                                key={`child-bag-${child.id}`}
+                                className={`pack-item-row ${checked ? "is-checked" : ""}`}
+                              >
+                                <div className="flex items-center gap-2.5">
+                                  <button
+                                    type="button"
+                                    role="checkbox"
+                                    aria-checked={checked}
+                                    disabled={writeBlocked || !childReady}
+                                    data-testid={`pack-child-bag-${child.id}`}
+                                    aria-label={`把「${child.name}」放進「${bag.name}」`}
+                                    onClick={() => {
+                                      const result = store.packChildBag(child.id, !checked);
+                                      if (!result.ok) showToast(result.reason);
+                                    }}
+                                    className={`pack-check ${checked ? "checked" : ""} ${
+                                      !childReady ? "opacity-40 cursor-not-allowed" : ""
+                                    }`}
+                                  >
+                                    {checked ? <IconCheck size={13} /> : !childReady ? <IconLock size={11} /> : null}
+                                  </button>
+                                  <BagGlyph type={child.type} color={child.color} size={22} />
+                                  <div className="min-w-0 flex-1">
+                                    <p className={`pack-item-name ${checked ? "line-through opacity-60" : ""}`}>
+                                      {child.name}
+                                    </p>
+                                    <p className="text-[11px] font-semibold text-[var(--ink-soft)]">
+                                      {childReady
+                                        ? checked
+                                          ? "已打包完畢並放進此包"
+                                          : "包中包已打包完畢，可打勾放入"
+                                        : `尚未打包完畢（${childDone}/${childRows.length}），打包完才能打勾`}
+                                    </p>
+                                  </div>
+                                  {!childReady ? (
+                                    <button
+                                      type="button"
+                                      className="shrink-0 rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-1 text-[11px] font-extrabold text-[var(--accent)] hover:border-[var(--accent)]"
+                                      onClick={() => {
+                                        document
+                                          .getElementById(`bag-${child.id}`)
+                                          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                                      }}
+                                    >
+                                      去打包
+                                    </button>
+                                  ) : null}
+                                </div>
+                              </li>
+                            );
+                          })}
                           {bagRows.map((row) => renderItemRow(row, bag))}
                         </ul>
                       ) : (
                         <p className="mt-3 rounded-xl bg-[var(--paper)] py-3 text-center text-xs font-semibold text-[var(--ink-muted)]">
-                          {onlyUnchecked && allBagRows.length > 0
+                          {onlyUnchecked && bagTotal > 0
                             ? "這個包包的物品都已收拾完畢！"
                             : query
                               ? "這個包包裡沒有符合搜尋的物品"

@@ -45,7 +45,7 @@ export const BAG_ZONES: { id: BagZone; code: string; label: string; hint: string
   { id: "organizer", code: "ORGANIZER", label: "袋中袋與收納", hint: "分類收納・小物・自訂包款" },
 ];
 
-/** 現代低飽和行李箱質感 6 色 */
+/** 現代低飽和行李箱質感 10 色 */
 export const BAG_COLOR_PALETTE = [
   { id: "pine", hex: "#1F7A54", tint: "#DCF0E6", name: "松針綠" },
   { id: "navy", hex: "#234B6E", tint: "#DCE8F2", name: "深海藍" },
@@ -53,6 +53,10 @@ export const BAG_COLOR_PALETTE = [
   { id: "sand", hex: "#9A7B56", tint: "#F2EAE0", name: "暖沙褐" },
   { id: "terra", hex: "#B84A39", tint: "#F8E3DF", name: "赤陶紅" },
   { id: "ivory", hex: "#6B7C88", tint: "#EFF2F0", name: "象牙灰" },
+  { id: "mist", hex: "#4E7FA5", tint: "#E2EEF7", name: "霧霾藍" },
+  { id: "lavender", hex: "#745C8C", tint: "#ECE6F2", name: "薰衣草紫" },
+  { id: "amber", hex: "#C68B2C", tint: "#FBF1DF", name: "琥珀黃" },
+  { id: "rose", hex: "#B86B77", tint: "#F7E6E9", name: "乾燥玫瑰" },
 ] as const;
 
 export const BAG_COLORS = BAG_COLOR_PALETTE.map((c) => c.hex) as readonly string[];

@@ -19,6 +19,8 @@ export {
   updateBag,
   deleteBag,
   setBagSealed,
+  isBagFullyPacked,
+  setBagPackedIntoParent,
   addJourneyItem,
   moveJourneyItem,
   togglePacked,

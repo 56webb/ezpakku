@@ -91,6 +91,14 @@ export function commitJourney(
         color: bag.color,
         sortOrder: index,
         sealed: false,
+        parentBagId:
+          bag.parentBagIndex != null &&
+          bag.parentBagIndex >= 0 &&
+          bag.parentBagIndex < bagIds.length &&
+          bag.parentBagIndex !== index
+            ? bagIds[bag.parentBagIndex]
+            : null,
+        packedIntoParent: false,
       })),
     ],
     journeyItems: [

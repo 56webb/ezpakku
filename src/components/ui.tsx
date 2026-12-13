@@ -104,7 +104,7 @@ export function BagColorPicker({
   onChange: (hex: string) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="包包配色">
+    <div className="flex flex-wrap items-center gap-2.5" role="radiogroup" aria-label="包包配色">
       {BAG_COLOR_PALETTE.map((swatch) => {
         const active = value.toLowerCase() === swatch.hex.toLowerCase();
         return (
@@ -116,17 +116,24 @@ export function BagColorPicker({
             aria-label={swatch.name}
             title={swatch.name}
             onClick={() => onChange(swatch.hex)}
-            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold transition ${
+            className={`relative flex h-8 w-8 items-center justify-center rounded-full border transition ${
               active
-                ? "border-[var(--ink)] bg-[var(--paper-subtle)] text-[var(--ink)]"
-                : "border-[var(--line)] bg-white text-[var(--ink-soft)] hover:border-[#c3ced4]"
+                ? "scale-105 border-[var(--ink)] ring-2 ring-[var(--ink)]/25"
+                : "border-black/15 hover:scale-105"
             }`}
+            style={{ background: swatch.hex }}
           >
-            <span
-              className="h-3.5 w-3.5 rounded-full border border-black/15"
-              style={{ background: swatch.hex }}
-            />
-            <span>{swatch.name}</span>
+            {active ? (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M20 6 9 17l-5-5"
+                  stroke="#FFFFFF"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ) : null}
           </button>
         );
       })}

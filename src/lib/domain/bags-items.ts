@@ -5,7 +5,7 @@ export function addBag(
   state: AppState,
   userId: string,
   journeyId: string,
-  bag: Pick<Bag, "name" | "type" | "color">,
+  bag: Pick<Bag, "name" | "type" | "color"> & { parentBagId?: string | null },
 ): Result<{ state: AppState; id: string }> {
   if (!canEditJourney(state, userId, journeyId)) return { ok: false, reason: "你沒有編輯權限" };
   if (!bag.name.trim()) return { ok: false, reason: "包包要有名稱" };
@@ -18,7 +18,17 @@ export function addBag(
       ...state,
       bags: [
         ...state.bags,
-        { id, journeyId, name: bag.name.trim(), type: bag.type, color: bag.color, sortOrder, sealed: false },
+        {
+          id,
+          journeyId,
+          name: bag.name.trim(),
+          type: bag.type,
+          color: bag.color,
+          sortOrder,
+          sealed: false,
+          parentBagId: bag.parentBagId ?? null,
+          packedIntoParent: false,
+        },
       ],
     },
   };
@@ -28,13 +38,19 @@ export function updateBag(
   state: AppState,
   userId: string,
   bagId: string,
-  patch: Partial<Pick<Bag, "name" | "type" | "color">>,
+  patch: Partial<Pick<Bag, "name" | "type" | "color" | "parentBagId">>,
 ): Result<{ state: AppState }> {
   const bag = state.bags.find((entry) => entry.id === bagId);
   if (!bag) return { ok: false, reason: "找不到包包" };
   if (!canEditJourney(state, userId, bag.journeyId)) return { ok: false, reason: "你沒有編輯權限" };
   const nextName = patch.name !== undefined ? patch.name.trim() : bag.name;
   if (!nextName) return { ok: false, reason: "包包要有名稱" };
+  const nextParentId =
+    patch.parentBagId !== undefined
+      ? patch.parentBagId === bagId
+        ? null
+        : patch.parentBagId
+      : (bag.parentBagId ?? null);
   return {
     ok: true,
     state: {
@@ -46,6 +62,8 @@ export function updateBag(
               name: nextName,
               type: patch.type ?? entry.type,
               color: patch.color ?? entry.color,
+              parentBagId: nextParentId,
+              packedIntoParent: nextParentId !== (entry.parentBagId ?? null) ? false : entry.packedIntoParent,
             }
           : entry,
       ),
@@ -74,7 +92,12 @@ export function deleteBag(
         .filter((entry) => entry.id !== bagId)
         .map((entry) =>
           entry.journeyId === bag.journeyId
-            ? { ...entry, sortOrder: siblings.findIndex((s) => s.id === entry.id) }
+            ? {
+                ...entry,
+                sortOrder: siblings.findIndex((s) => s.id === entry.id),
+                parentBagId: entry.parentBagId === bagId ? null : entry.parentBagId,
+                packedIntoParent: entry.parentBagId === bagId ? false : entry.packedIntoParent,
+              }
             : entry,
         ),
       journeyItems: state.journeyItems.map((item) =>
@@ -98,6 +121,37 @@ export function setBagSealed(
     state: {
       ...state,
       bags: state.bags.map((entry) => (entry.id === bagId ? { ...entry, sealed } : entry)),
+    },
+  };
+}
+
+/** 判斷一個包中包是否已完成打包（包內所有物品都已打勾；若尚未放物品也視為就緒）。 */
+export function isBagFullyPacked(state: AppState, bagId: string): boolean {
+  const bag = state.bags.find((entry) => entry.id === bagId);
+  if (!bag) return false;
+  const rows = itemsFor(state, bag.journeyId).filter((item) => item.bagId === bagId);
+  return rows.every((item) => item.isChecked);
+}
+
+/** 勾選／取消勾選「包中包放進母包」；僅在包中包內物品全數打包完畢時允許打勾。 */
+export function setBagPackedIntoParent(
+  state: AppState,
+  userId: string,
+  bagId: string,
+  packed: boolean,
+): Result<{ state: AppState }> {
+  const bag = state.bags.find((entry) => entry.id === bagId);
+  if (!bag) return { ok: false, reason: "找不到包包" };
+  if (!canEditJourney(state, userId, bag.journeyId)) return { ok: false, reason: "你沒有編輯權限" };
+  if (!bag.parentBagId) return { ok: false, reason: "這個包包沒有設定放進母包" };
+  if (packed && !isBagFullyPacked(state, bagId)) {
+    return { ok: false, reason: `請先將「${bag.name}」內的物品全部打包完畢` };
+  }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      bags: state.bags.map((entry) => (entry.id === bagId ? { ...entry, packedIntoParent: packed } : entry)),
     },
   };
 }
@@ -180,12 +234,19 @@ export function togglePacked(
   if (!canEditJourney(state, userId, item.journeyId)) return { ok: false, reason: "你沒有編輯權限" };
   const bag = state.bags.find((entry) => entry.id === item.bagId);
   if (bag?.sealed) return { ok: false, reason: "這個包包已封箱，先開箱才能改勾選" };
+  const nextChecked = !item.isChecked;
   return {
     ok: true,
     state: {
       ...state,
+      bags:
+        !nextChecked && bag?.packedIntoParent
+          ? state.bags.map((entry) =>
+              entry.id === item.bagId ? { ...entry, packedIntoParent: false } : entry,
+            )
+          : state.bags,
       journeyItems: state.journeyItems.map((entry) =>
-        entry.id === journeyItemId ? { ...entry, isChecked: !entry.isChecked } : entry,
+        entry.id === journeyItemId ? { ...entry, isChecked: nextChecked } : entry,
       ),
     },
   };

@@ -1,60 +1,99 @@
 "use client";
 
 import { useState } from "react";
-import { BAG_TYPES, BAG_ZONES, type BagZone } from "@/lib/constants";
+import { BAG_COLORS, BAG_TYPES, type BagZone } from "@/lib/constants";
 import type { BagType } from "@/lib/types";
-import { IconPlus } from "@/components/icons";
-import { BagColorPicker, BagGlyph, bagLabel } from "@/components/ui";
+import { IconCheck, IconPlus, IconTrash } from "@/components/icons";
+import { BagColorPicker, BagGlyph, BottomSheet, bagLabel } from "@/components/ui";
 
 export type StudioBag = {
   localId: string;
   name: string;
   type: BagType;
   color: string;
+  parentBagLocalId?: string | null;
 };
 
-function zoneOfBagType(type: BagType): BagZone {
+export function zoneOfBagType(type: BagType): BagZone {
   return BAG_TYPES.find((entry) => entry.id === type)?.zone ?? "organizer";
 }
 
+export function isOrganizerBagType(type: BagType): boolean {
+  return zoneOfBagType(type) === "organizer";
+}
+
+const PRIMARY_BAG_TYPES = BAG_TYPES.filter((entry) => entry.zone !== "organizer");
+const ORGANIZER_BAG_TYPES = BAG_TYPES.filter((entry) => entry.zone === "organizer");
+
 /**
- * 2C 無人物・航空行李配置台（4A 徹底去 RO 化）
- * 依「托運主力 / 隨身登機 / 袋中袋收納」視覺化分區，全套 16 款現代包包可自選並支援 6 色換色
+ * 航空行李配置台：
+ * 1. 上方顯示已配置行李，點擊任一包包直接在正下方展開編輯卡（改名、10 色純色球、變更放置位置、移除）
+ * 2. 下方分「主力箱包（預設）」與「袋中袋／收納」兩頁籤，點任一款即彈出 BottomSheet 命名＋選色＋加入
  */
 export function BagStudio({
   bags,
-  bagType,
-  bagColor,
   editingBagId,
   locationSummary,
-  onSelectType,
-  onSelectColor,
-  onAdd,
-  onWear,
+  onAddBag,
+  onSelectEdit,
+  onUpdateBag,
+  onRequestRemoveBag,
 }: {
   bags: StudioBag[];
-  bagType: BagType;
-  bagColor: string;
   editingBagId: string | null;
   locationSummary?: string;
-  onSelectType: (type: BagType) => void;
-  onSelectColor: (hex: string) => void;
-  onAdd: () => void;
-  onWear: (localId: string) => void;
+  onAddBag: (bag: { name: string; type: BagType; color: string; parentBagLocalId: string | null }) => void;
+  onSelectEdit: (localId: string | null) => void;
+  onUpdateBag: (
+    localId: string,
+    patch: { name: string; color: string; parentBagLocalId: string | null },
+  ) => void;
+  onRequestRemoveBag: (localId: string) => void;
 }) {
-  const [zoneTab, setZoneTab] = useState<"all" | BagZone>("all");
+  const [catalogTab, setCatalogTab] = useState<"primary" | "organizer">("primary");
+
+  // 新增包包 BottomSheet 狀態
+  const [addingType, setAddingType] = useState<BagType | null>(null);
+  const [addName, setAddName] = useState("");
+  const [addColor, setAddColor] = useState<string>(BAG_COLORS[0]);
+  const [addParentId, setAddParentId] = useState<string | null>(null);
+
+  // 就地編輯狀態
+  const editingBag = editingBagId ? bags.find((b) => b.localId === editingBagId) ?? null : null;
+  const [editName, setEditName] = useState("");
+  const [editColor, setEditColor] = useState<string>(BAG_COLORS[0]);
+  const [editParentId, setEditParentId] = useState<string | null>(null);
+
+  const primaryBags = bags.filter((bag) => !isOrganizerBagType(bag.type));
+  const checkedBags = bags.filter((bag) => zoneOfBagType(bag.type) === "checked");
+  const carryonStandaloneBags = bags.filter(
+    (bag) => zoneOfBagType(bag.type) === "carryon" || (isOrganizerBagType(bag.type) && !bag.parentBagLocalId),
+  );
+  const childBagsOf = (parentId: string) => bags.filter((bag) => bag.parentBagLocalId === parentId);
 
   const counts = new Map<BagType, number>();
   for (const bag of bags) counts.set(bag.type, (counts.get(bag.type) ?? 0) + 1);
 
-  const checkedBags = bags.filter((bag) => zoneOfBagType(bag.type) === "checked");
-  const carryonBags = bags.filter((bag) => zoneOfBagType(bag.type) === "carryon");
-  const organizerBags = bags.filter((bag) => zoneOfBagType(bag.type) === "organizer");
+  function openAddSheet(type: BagType) {
+    setAddingType(type);
+    setAddName(bagLabel(type));
+    setAddColor(BAG_COLORS[bags.length % BAG_COLORS.length]);
+    // 袋中袋若已有主力包，預設帶入第一個主力包，也可改選「獨立隨身攜帶」
+    setAddParentId(isOrganizerBagType(type) ? (primaryBags[0]?.localId ?? null) : null);
+  }
 
-  const visibleCatalog =
-    zoneTab === "all" ? BAG_TYPES : BAG_TYPES.filter((entry) => entry.zone === zoneTab);
+  function startEdit(bag: StudioBag) {
+    if (editingBagId === bag.localId) {
+      onSelectEdit(null);
+      return;
+    }
+    setEditName(bag.name);
+    setEditColor(bag.color);
+    setEditParentId(bag.parentBagLocalId ?? null);
+    onSelectEdit(bag.localId);
+  }
 
-  function renderBagChip(bag: StudioBag) {
+  function renderBagChip(bag: StudioBag, nested = false) {
     const active = bag.localId === editingBagId;
     return (
       <button
@@ -62,25 +101,44 @@ export function BagStudio({
         type="button"
         data-testid={`owned-${bag.type}`}
         aria-pressed={active}
-        onClick={() => onWear(bag.localId)}
+        onClick={() => startEdit(bag)}
         className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
+          nested ? "bg-[var(--paper)]/90 py-1.5" : "bg-white"
+        } ${
           active
             ? "border-[var(--accent)] bg-[var(--accent-soft)] shadow-sm"
-            : "border-[var(--line)] bg-white hover:border-[#bcc9d0]"
+            : "border-[var(--line)] hover:border-[#bcc9d0]"
         }`}
       >
-        <BagGlyph type={bag.type} color={bag.color} size={24} />
+        <BagGlyph type={bag.type} color={bag.color} size={nested ? 20 : 24} />
         <div className="min-w-0">
-          <p className="max-w-[116px] truncate text-xs font-extrabold text-[var(--ink)]">{bag.name}</p>
+          <p className="max-w-[128px] truncate text-xs font-extrabold text-[var(--ink)]">
+            {nested ? `↳ ${bag.name}` : bag.name}
+          </p>
           <p className="text-[10px] font-semibold text-[var(--ink-muted)]">點擊編輯</p>
         </div>
       </button>
     );
   }
 
+  function renderBagGroup(bag: StudioBag) {
+    const children = childBagsOf(bag.localId);
+    if (children.length === 0) return renderBagChip(bag);
+    return (
+      <div key={bag.localId} className="flex flex-col gap-1.5">
+        {renderBagChip(bag)}
+        <div className="flex flex-wrap gap-1.5 pl-3">
+          {children.map((child) => renderBagChip(child, true))}
+        </div>
+      </div>
+    );
+  }
+
+  const visibleCatalog = catalogTab === "primary" ? PRIMARY_BAG_TYPES : ORGANIZER_BAG_TYPES;
+
   return (
     <div className="flex flex-col gap-3" data-testid="bag-studio">
-      {/* 航空行李配置藍圖（Checked / Carry-on / Organizer） */}
+      {/* 上方：已配置行李藍圖 */}
       <section className="wire-card flex flex-col gap-3" aria-label="已配置行李" data-testid="owned-bags">
         <div className="flex items-center justify-between gap-2 border-b border-dashed border-[var(--line)] pb-2.5">
           <div className="min-w-0">
@@ -92,7 +150,7 @@ export function BagStudio({
             ) : null}
           </div>
           <span className="tabular shrink-0 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-extrabold text-[var(--accent-strong)]">
-            {checkedBags.length} 托運 · {carryonBags.length + organizerBags.length} 隨身／收納
+            共 {bags.length} 包
           </span>
         </div>
 
@@ -104,18 +162,18 @@ export function BagStudio({
             </span>
             <span className="text-[10.5px] font-medium text-[var(--ink-muted)]">大瓶液體・剪刀・主力衣物</span>
           </div>
-          <div className="blueprint-grid flex min-h-[68px] flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] p-2.5">
+          <div className="blueprint-grid flex min-h-[60px] flex-wrap items-start gap-2 rounded-xl border border-[var(--line)] p-2.5">
             {checkedBags.length > 0 ? (
-              checkedBags.map(renderBagChip)
+              checkedBags.map(renderBagGroup)
             ) : (
-              <p className="mx-auto text-xs font-medium text-[var(--ink-muted)]">
+              <p className="m-auto text-xs font-medium text-[var(--ink-muted)]">
                 尚未配置托運箱袋（輕裝出遊可略過）
               </p>
             )}
           </div>
         </div>
 
-        {/* 隨身區 CARRY-ON */}
+        {/* 隨身區 CARRY-ON（含獨立隨身袋中袋） */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-extrabold tracking-wider text-[var(--accent-strong)]">
@@ -123,117 +181,270 @@ export function BagStudio({
             </span>
             <span className="text-[10.5px] font-semibold text-[var(--warn)]">行動電源・鋰電池・證件</span>
           </div>
-          <div className="blueprint-grid flex min-h-[68px] flex-wrap items-center gap-2 rounded-xl border border-[#cfe3d9] p-2.5">
-            {carryonBags.length > 0 ? (
-              carryonBags.map(renderBagChip)
+          <div className="blueprint-grid flex min-h-[60px] flex-wrap items-start gap-2 rounded-xl border border-[#cfe3d9] p-2.5">
+            {carryonStandaloneBags.length > 0 ? (
+              carryonStandaloneBags.map(renderBagGroup)
             ) : (
-              <p className="mx-auto text-xs font-medium text-[var(--ink-muted)]">
+              <p className="m-auto text-xs font-medium text-[var(--ink-muted)]">
                 建議至少配置 1 個隨身包包放證件與 3C
               </p>
             )}
           </div>
         </div>
 
-        {/* 袋中袋與收納區（有配置時展開） */}
-        {organizerBags.length > 0 ? (
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-extrabold tracking-wider text-[var(--accent-gold)]">
-                ORGANIZER · 袋中袋與自訂
-              </span>
-              <span className="text-[10.5px] font-medium text-[var(--ink-muted)]">小物分類收納</span>
+        {/* 編輯區：直接展開在所選包包區正下方 */}
+        {editingBag ? (
+          <form
+            className="flex flex-col gap-3 rounded-2xl border border-[var(--accent)] bg-[var(--paper)] p-3.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!editName.trim()) return;
+              onUpdateBag(editingBag.localId, {
+                name: editName.trim(),
+                color: editColor,
+                parentBagLocalId: isOrganizerBagType(editingBag.type) ? editParentId : null,
+              });
+              onSelectEdit(null);
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-extrabold text-[var(--accent-strong)]">
+                編輯「{editingBag.name}」
+              </p>
+              <button
+                type="button"
+                className="text-xs font-bold text-[var(--ink-soft)] hover:text-[var(--ink)]"
+                onClick={() => onSelectEdit(null)}
+              >
+                收合
+              </button>
             </div>
-            <div className="blueprint-grid flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] p-2.5">
-              {organizerBags.map(renderBagChip)}
+
+            <label className="wire-field">
+              包包名稱
+              <input
+                data-testid="field-bag-name"
+                value={editName}
+                onChange={(event) => setEditName(event.target.value)}
+                required
+              />
+            </label>
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-[var(--ink-soft)]">配色</p>
+              <BagColorPicker value={editColor} onChange={setEditColor} />
             </div>
-          </div>
+
+            {isOrganizerBagType(editingBag.type) ? (
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold text-[var(--ink-soft)]">放在哪裡？</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {primaryBags.map((parent) => {
+                    const chosen = editParentId === parent.localId;
+                    return (
+                      <button
+                        key={parent.localId}
+                        type="button"
+                        aria-pressed={chosen}
+                        onClick={() => setEditParentId(parent.localId)}
+                        className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                          chosen
+                            ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                            : "border-[var(--line)] bg-white text-[var(--ink)]"
+                        }`}
+                      >
+                        {chosen ? <IconCheck size={12} /> : null}
+                        <span>放進「{parent.name}」</span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    aria-pressed={editParentId === null}
+                    onClick={() => setEditParentId(null)}
+                    className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                      editParentId === null
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                        : "border-[var(--line)] bg-white text-[var(--ink)]"
+                    }`}
+                  >
+                    {editParentId === null ? <IconCheck size={12} /> : null}
+                    <span>獨立隨身攜帶</span>
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="flex gap-2 pt-0.5">
+              <button
+                type="button"
+                className="wire-btn wire-btn-danger"
+                onClick={() => onRequestRemoveBag(editingBag.localId)}
+              >
+                <IconTrash size={15} />
+                <span>移除</span>
+              </button>
+              <button type="submit" className="wire-btn wire-btn-primary flex-1">
+                儲存變更
+              </button>
+            </div>
+          </form>
         ) : null}
       </section>
 
-      {/* 全套 16 款包包自選區 + 6 色換色 */}
+      {/* 下方：主力箱包 / 袋中袋兩分頁，點任一款彈出抽屜加入 */}
       <section className="wire-card flex flex-col gap-3" aria-label="選擇包包種類">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-extrabold text-[var(--ink)]">選擇包包種類（全 16 款）</span>
-          <span className="text-[11px] font-semibold text-[var(--ink-soft)]">點選種類後按加入</span>
+          <span className="text-xs font-extrabold text-[var(--ink)]">新增包包</span>
+          <span className="text-[11px] font-semibold text-[var(--ink-soft)]">點選包款立即設定並加入</span>
         </div>
 
-        {/* 分區快篩膠囊 */}
-        <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--paper-subtle)] p-1">
           <button
             type="button"
-            onClick={() => setZoneTab("all")}
-            className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold transition ${
-              zoneTab === "all"
-                ? "bg-[var(--ink)] text-white"
-                : "border border-[var(--line)] bg-white text-[var(--ink-soft)] hover:text-[var(--ink)]"
+            onClick={() => setCatalogTab("primary")}
+            className={`rounded-lg py-2 text-xs font-extrabold transition ${
+              catalogTab === "primary"
+                ? "bg-[var(--ink)] text-white shadow-xs"
+                : "text-[var(--ink-soft)] hover:text-[var(--ink)]"
             }`}
           >
-            全部 16 款
+            主力箱包（{PRIMARY_BAG_TYPES.length}）
           </button>
-          {BAG_ZONES.map((zone) => (
-            <button
-              key={zone.id}
-              type="button"
-              onClick={() => setZoneTab(zone.id)}
-              className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold transition ${
-                zoneTab === zone.id
-                  ? "bg-[var(--accent)] text-white"
-                  : "border border-[var(--line)] bg-white text-[var(--ink-soft)] hover:text-[var(--ink)]"
-              }`}
-            >
-              {zone.label}
-            </button>
-          ))}
+          <button
+            type="button"
+            onClick={() => setCatalogTab("organizer")}
+            className={`rounded-lg py-2 text-xs font-extrabold transition ${
+              catalogTab === "organizer"
+                ? "bg-[var(--ink)] text-white shadow-xs"
+                : "text-[var(--ink-soft)] hover:text-[var(--ink)]"
+            }`}
+          >
+            袋中袋／收納（{ORGANIZER_BAG_TYPES.length}）
+          </button>
         </div>
 
-        {/* 包包格線（完整展示讓用戶自選） */}
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {visibleCatalog.map((type) => {
-            const count = counts.get(type.id) ?? 0;
-            const selected = bagType === type.id;
+        <div className="grid grid-cols-3 gap-2">
+          {visibleCatalog.map((entry) => {
+            const count = counts.get(entry.id) ?? 0;
             return (
               <button
-                key={type.id}
+                key={entry.id}
                 type="button"
-                data-testid={`bag-type-${type.id}`}
-                aria-pressed={selected}
-                onClick={() => onSelectType(type.id)}
-                className={`relative flex flex-col items-center gap-1 rounded-xl border p-2.5 text-center transition ${
-                  selected
-                    ? "border-[var(--accent)] bg-[var(--accent-soft)] shadow-sm"
-                    : "border-[var(--line)] bg-[var(--paper)] hover:border-[#c0ccd2] hover:bg-white"
-                }`}
+                data-testid={`pick-bag-${entry.id}`}
+                onClick={() => openAddSheet(entry.id)}
+                className="relative flex flex-col items-center gap-1 rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-2 py-3 text-center transition hover:border-[var(--accent)] hover:bg-white"
               >
                 {count > 0 ? (
-                  <span className="tabular absolute right-1.5 top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-extrabold text-white">
-                    {count}
+                  <span className="tabular absolute right-1.5 top-1.5 rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                    ×{count}
                   </span>
                 ) : null}
-                <BagGlyph type={type.id} color={selected ? bagColor : undefined} size={30} />
-                <span className="text-xs font-extrabold text-[var(--ink)]">{type.label}</span>
-                <span className="line-clamp-1 text-[10px] font-medium text-[var(--ink-muted)]">{type.hint}</span>
+                <BagGlyph type={entry.id} color={BAG_COLORS[0]} size={30} />
+                <span className="text-xs font-extrabold leading-tight text-[var(--ink)]">{entry.label}</span>
+                <span className="line-clamp-1 text-[10px] font-medium text-[var(--ink-muted)]">
+                  {entry.hint}
+                </span>
               </button>
             );
           })}
         </div>
-
-        {/* 6 色質感換色器 */}
-        <div className="space-y-1.5 border-t border-[var(--line-soft)] pt-2.5">
-          <p className="text-[11px] font-bold text-[var(--ink-soft)]">包包配色</p>
-          <BagColorPicker value={bagColor} onChange={onSelectColor} />
-        </div>
-
-        <button
-          type="button"
-          className="wire-btn wire-btn-soft w-full"
-          data-testid="add-bag"
-          aria-label={`加入${bagLabel(bagType)}`}
-          onClick={onAdd}
-        >
-          <IconPlus size={16} />
-          <span>加入「{bagLabel(bagType)}」</span>
-        </button>
       </section>
+
+      {/* 點選包包後彈出的加入抽屜（命名＋10色純色球＋袋中袋放置位置＋加入） */}
+      <BottomSheet
+        open={Boolean(addingType)}
+        title={addingType ? `加入「${bagLabel(addingType)}」` : "加入包包"}
+        onClose={() => setAddingType(null)}
+      >
+        {addingType ? (
+          <form
+            className="flex flex-col gap-3.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const trimmed = addName.trim() || bagLabel(addingType);
+              onAddBag({
+                name: trimmed,
+                type: addingType,
+                color: addColor,
+                parentBagLocalId: isOrganizerBagType(addingType) ? addParentId : null,
+              });
+              setAddingType(null);
+            }}
+          >
+            <div className="flex items-center gap-3 rounded-xl bg-[var(--paper)] px-3 py-2.5">
+              <BagGlyph type={addingType} color={addColor} size={36} />
+              <label className="wire-field flex-1">
+                包包名稱
+                <input
+                  data-testid="add-bag-name"
+                  value={addName}
+                  onChange={(event) => setAddName(event.target.value)}
+                  placeholder={bagLabel(addingType)}
+                  required
+                />
+              </label>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-extrabold text-[var(--ink)]">選擇顏色</p>
+              <BagColorPicker value={addColor} onChange={setAddColor} />
+            </div>
+
+            {isOrganizerBagType(addingType) ? (
+              <div className="space-y-2">
+                <p className="text-xs font-extrabold text-[var(--ink)]">這個袋中袋要放在哪裡？</p>
+                <div className="flex flex-wrap gap-2">
+                  {primaryBags.map((parent) => {
+                    const chosen = addParentId === parent.localId;
+                    return (
+                      <button
+                        key={parent.localId}
+                        type="button"
+                        aria-pressed={chosen}
+                        onClick={() => setAddParentId(parent.localId)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                          chosen
+                            ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                            : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)]"
+                        }`}
+                      >
+                        {chosen ? <IconCheck size={12} /> : null}
+                        <span>放進「{parent.name}」</span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    aria-pressed={addParentId === null}
+                    onClick={() => setAddParentId(null)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                      addParentId === null
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                        : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)]"
+                    }`}
+                  >
+                    {addParentId === null ? <IconCheck size={12} /> : null}
+                    <span>獨立隨身攜帶</span>
+                  </button>
+                </div>
+                <p className="text-[11px] leading-4 text-[var(--ink-muted)]">
+                  放進大包後，這個袋中袋會在清單中與大包同層顯示，且待裡面的物品全部打包完畢後，就能在大包清單中打勾確認已塞入。
+                </p>
+              </div>
+            ) : null}
+
+            <button
+              type="submit"
+              data-testid="wear-add-bag"
+              className="wire-btn wire-btn-primary w-full"
+            >
+              <IconPlus size={16} />
+              <span>加入「{addName.trim() || bagLabel(addingType)}」</span>
+            </button>
+          </form>
+        ) : null}
+      </BottomSheet>
     </div>
   );
 }
