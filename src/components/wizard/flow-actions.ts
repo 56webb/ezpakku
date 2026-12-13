@@ -1,15 +1,10 @@
 import { clearDraft } from "@/lib/browser-state";
 import { isIsoDate, todayISO } from "@/lib/dates";
-import { generatePackingList } from "@/lib/rules/generator";
-import { systemCategories, systemItems } from "@/lib/seed";
+import { generatePackingList, TRAVEL_TYPES } from "@/lib/rules/generator";
+import { systemItems } from "@/lib/seed";
 import { matchCatalogItemId } from "@/lib/templates";
-import type { TripPreset } from "@/lib/trip-presets";
 import type { Category, NewJourneyInput, Result } from "@/lib/types";
-import {
-  previousStep,
-  type Draft,
-  type DraftSelection,
-} from "@/components/wizard/draft";
+import { previousStep, type Draft } from "@/components/wizard/draft";
 import type { WizardPatch } from "@/components/wizard/types";
 
 export type WizardFlowCtx = {
@@ -61,9 +56,75 @@ export function saveBasics(ctx: WizardFlowCtx) {
     ctx.patch({ error: "請選出發日" });
     return;
   }
+
+  // 通用範本模式：直接依地點、天數、氣候與旅行類型自動生成並建立清單，秒進清單頁。
+  if (ctx.draft.mode === "template") {
+    if (ctx.draft.travelTypes.length === 0) {
+      ctx.patch({ error: "至少選一種旅行類型" });
+      return;
+    }
+    if (!ctx.userId) return;
+
+    const generated = generatePackingList({
+      countryName: country,
+      startDate: ctx.draft.startDate,
+      days,
+      types: ctx.draft.travelTypes,
+      luggage: "checked",
+      climate: ctx.draft.weatherClimate || "auto",
+    });
+
+    const usedItemIds = new Set<string>();
+    const items: NewJourneyInput["items"] = [];
+    for (const item of generated.items) {
+      const matchedId = matchCatalogItemId(item.customName, item.categoryId, systemItems);
+      if (matchedId && usedItemIds.has(matchedId)) continue;
+      if (matchedId) usedItemIds.add(matchedId);
+      items.push({
+        itemId: matchedId,
+        customName: matchedId ? null : item.customName,
+        categoryId: matchedId
+          ? systemItems.find((entry) => entry.id === matchedId)?.categoryId ?? item.categoryId
+          : item.categoryId,
+        bagIndex: item.bagIndex >= 0 && item.bagIndex < generated.bags.length ? item.bagIndex : 0,
+        tags: item.tags,
+        note: item.note,
+      });
+    }
+
+    const typeLabels = ctx.draft.travelTypes
+      .map((id) => TRAVEL_TYPES.find((entry) => entry.id === id)?.label)
+      .filter((label): label is string => Boolean(label));
+    const defaultName = `${city || country} ${days} 天`;
+    const result = ctx.commit({
+      mode: "template",
+      location: `${country} ${city}`,
+      days,
+      purpose: typeLabels.join("、"),
+      name: defaultName,
+      startDate: ctx.draft.startDate,
+      bags: generated.bags.map((bag) => ({ name: bag.name, type: bag.type, color: bag.color })),
+      categories: ctx.categories.map((category, index) => ({
+        id: category.id,
+        name: category.name,
+        isSystem: category.isSystem,
+        sortOrder: index,
+        collapseChecked: ctx.draft.collapsedCategoryIds.includes(category.id),
+      })),
+      items,
+    });
+    if (!result.ok) {
+      ctx.patch({ error: result.reason });
+      return;
+    }
+    clearDraft();
+    ctx.routerPush(`/journey/${result.id}`);
+    return;
+  }
+
   ctx.patch({
     location: `${country} ${city}`,
-    step: ctx.draft.mode === "template" ? "preset" : "bags",
+    step: "bags",
     error: "",
   });
 }
@@ -84,89 +145,6 @@ export function saveMap(ctx: WizardFlowCtx) {
     city,
     location: `${country} ${city}`,
     step: "basics",
-    error: "",
-  });
-}
-
-export function applyPreset(ctx: WizardFlowCtx, preset: TripPreset) {
-  const bags = preset.bags.map((bag) => ({
-    localId: crypto.randomUUID(),
-    name: bag.name,
-    type: bag.type,
-    color: bag.color,
-    itemIds: bag.itemIds,
-  }));
-  ctx.patch({
-    presetId: preset.id,
-    country: ctx.draft.country.trim() || preset.country,
-    days: String(preset.days),
-    location: `${ctx.draft.country.trim() || preset.country} ${ctx.draft.city.trim()}`,
-    bags: bags.map(({ localId, name, type, color }) => ({ localId, name, type, color })),
-    selections: bags.flatMap((bag) =>
-      bag.itemIds.map((itemId) => ({
-        localId: crypto.randomUUID(),
-        itemId,
-        customName: null,
-        categoryId: systemItems.find((item) => item.id === itemId)?.categoryId ?? systemCategories[0].id,
-        bagLocalId: bag.localId,
-      })),
-    ),
-    templateApplied: true,
-    step: "bags",
-    error: "",
-  });
-}
-
-export function applyGenerated(ctx: WizardFlowCtx) {
-  const days = Number(ctx.draft.days);
-  if (!Number.isInteger(days) || days < 1) {
-    ctx.patch({ error: "請先確認天數" });
-    return;
-  }
-  if (ctx.draft.travelTypes.length === 0) {
-    ctx.patch({ error: "至少選一種旅行類型" });
-    return;
-  }
-  const generated = generatePackingList({
-    countryName: ctx.draft.country.trim(),
-    startDate: ctx.draft.startDate,
-    days,
-    types: ctx.draft.travelTypes,
-    luggage: ctx.draft.luggage,
-    climate: ctx.draft.weatherClimate || "auto",
-  });
-  const bags = generated.bags.map((bag) => ({
-    localId: crypto.randomUUID(),
-    name: bag.name,
-    type: bag.type,
-    color: bag.color,
-  }));
-  const usedItemIds = new Set<string>();
-  const selections: DraftSelection[] = [];
-  for (const item of generated.items) {
-    const matchedId = matchCatalogItemId(item.customName, item.categoryId, systemItems);
-    if (matchedId && usedItemIds.has(matchedId)) {
-      continue;
-    }
-    if (matchedId) usedItemIds.add(matchedId);
-    selections.push({
-      localId: crypto.randomUUID(),
-      itemId: matchedId,
-      customName: matchedId ? null : item.customName,
-      categoryId: matchedId
-        ? systemItems.find((entry) => entry.id === matchedId)?.categoryId ?? item.categoryId
-        : item.categoryId,
-      bagLocalId: bags[item.bagIndex]?.localId ?? bags[0].localId,
-      tags: item.tags,
-      note: item.note,
-    });
-  }
-  ctx.patch({
-    presetId: "rules-engine",
-    bags,
-    selections,
-    templateApplied: true,
-    step: "bags",
     error: "",
   });
 }

@@ -74,7 +74,9 @@ function mapRuleRow(row: Record<string, unknown>): CatalogItemRule {
     international: typeof row.international === "boolean" ? row.international : null,
     climates: Array.isArray(row.climates) ? (row.climates as ClimateChoice[]) : [],
     travelTypes: Array.isArray(row.travel_types) ? (row.travel_types as TravelType[]) : [],
-    luggage: Array.isArray(row.luggage) ? (row.luggage as LuggagePlan[]) : [],
+    luggage: Array.isArray(row.luggage)
+      ? (row.luggage.filter((entry) => entry === "checked") as LuggagePlan[])
+      : [],
     needsAdapter: typeof row.needs_adapter === "boolean" ? row.needs_adapter : null,
     highVoltage: typeof row.high_voltage === "boolean" ? row.high_voltage : null,
     minDays: typeof row.min_days === "number" ? row.min_days : null,
@@ -115,7 +117,7 @@ function mapPresetRows(
     key: preset.key as string,
     name: preset.name as string,
     summary: (preset.summary as string) ?? "",
-    luggagePlan: (preset.luggage_plan as LuggagePlan | null) ?? null,
+    luggagePlan: preset.luggage_plan === "checked" ? "checked" : null,
     isActive: Boolean(preset.is_active),
     sortOrder: Number(preset.sort_order ?? index),
     bags: (bagsByPreset.get(preset.id as string) ?? []).sort((a, b) => a.sortOrder - b.sortOrder),

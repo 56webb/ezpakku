@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useCatalog, useCatalogActions } from "@/hooks/use-catalog";
-import { LUGGAGE_PLANS, PREVIEW_CLIMATES, TRAVEL_TYPES } from "@/lib/catalog/preview";
+import { PREVIEW_CLIMATES, TRAVEL_TYPES } from "@/lib/catalog/preview";
 import type { CatalogItemRule } from "@/lib/catalog/types";
 import { newId } from "@/components/admin/utils";
 
@@ -147,19 +147,6 @@ function RuleForm({
               onChange={() => setDraft({ ...draft, travelTypes: toggle(draft.travelTypes, type.id) })}
             />
             {type.label}
-          </label>
-        ))}
-      </fieldset>
-      <fieldset className="flex flex-col gap-1">
-        <legend className="text-sm font-bold">行李</legend>
-        {LUGGAGE_PLANS.map((plan) => (
-          <label key={plan.id} className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={draft.luggage.includes(plan.id)}
-              onChange={() => setDraft({ ...draft, luggage: toggle(draft.luggage, plan.id) })}
-            />
-            {plan.label}
           </label>
         ))}
       </fieldset>

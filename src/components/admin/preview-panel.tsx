@@ -3,9 +3,9 @@
 import { useMemo, useState } from "react";
 import { useCatalog } from "@/hooks/use-catalog";
 import { categoryName } from "@/lib/catalog/local";
-import { LUGGAGE_PLANS, PREVIEW_CLIMATES, previewCatalog, TRAVEL_TYPES } from "@/lib/catalog/preview";
+import { PREVIEW_CLIMATES, previewCatalog, TRAVEL_TYPES } from "@/lib/catalog/preview";
 import type { CatalogPreviewInput } from "@/lib/catalog/types";
-import type { ClimateChoice, LuggagePlan, TravelType } from "@/lib/rules/generator";
+import type { ClimateChoice, TravelType } from "@/lib/rules/generator";
 
 export function PreviewPanel() {
   const catalog = useCatalog();
@@ -50,19 +50,6 @@ export function PreviewPanel() {
           {TRAVEL_TYPES.map((type) => (
             <option key={type.id} value={type.id}>
               {type.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="wire-field">
-        行李
-        <select
-          value={input.luggage}
-          onChange={(event) => setInput({ ...input, luggage: event.target.value as LuggagePlan })}
-        >
-          {LUGGAGE_PLANS.map((plan) => (
-            <option key={plan.id} value={plan.id}>
-              {plan.label}
             </option>
           ))}
         </select>

@@ -652,38 +652,6 @@
    "bag": "personal"
   },
   {
-   "id": "scale",
-   "name": {
-    "zh-tw": "行李秤（廉航 7kg 要秤）"
-   },
-   "category": "misc",
-   "qty": 1,
-   "bag": "main",
-   "when": {
-    "luggage": [
-     "carryon7"
-    ]
-   }
-  },
-  {
-   "id": "ziplock",
-   "name": {
-    "zh-tw": "1 公升透明夾鏈袋（裝液體）"
-   },
-   "category": "misc",
-   "qty": 1,
-   "bag": "personal",
-   "when": {
-    "international": true,
-    "luggage": [
-     "carryon7"
-    ]
-   },
-   "tags": [
-    "liquids"
-   ]
-  },
-  {
    "id": "pillow",
    "name": {
     "zh-tw": "頸枕"

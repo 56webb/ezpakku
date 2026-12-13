@@ -120,20 +120,6 @@ function defaultPresets(): CatalogBagPreset[] {
         { id: "41000000-0000-4000-8000-000000000003", name: "托運行李箱", type: "suitcase", color: BAG_COLORS[0], kind: "checked", sortOrder: 2 },
       ],
     },
-    {
-      id: "40000000-0000-4000-8000-000000000002",
-      key: "carryon7",
-      name: "廉航登機組",
-      summary: "隨身包＋後揹包＋7kg 登機箱",
-      luggagePlan: "carryon7",
-      isActive: true,
-      sortOrder: 1,
-      bags: [
-        { id: "41000000-0000-4000-8000-000000000004", name: "隨身包", type: "sling", color: BAG_COLORS[3], kind: "personal", sortOrder: 0 },
-        { id: "41000000-0000-4000-8000-000000000005", name: "後揹包", type: "backpack", color: BAG_COLORS[1], kind: "other", sortOrder: 1 },
-        { id: "41000000-0000-4000-8000-000000000006", name: "登機箱", type: "carryon_case", color: BAG_COLORS[0], kind: "carryon", sortOrder: 2 },
-      ],
-    },
   ];
 }
 

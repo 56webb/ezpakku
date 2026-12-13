@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { IconPin } from "@/components/icons";
+import { IconCheck, IconPin } from "@/components/icons";
 import { WeatherHint } from "@/components/weather-hint";
-import { RULE_COUNTRIES } from "@/lib/rules/generator";
+import { RULE_COUNTRIES, TRAVEL_TYPES } from "@/lib/rules/generator";
 import type { Draft } from "@/components/wizard/draft";
 import type { WizardPatch } from "@/components/wizard/types";
 
@@ -104,15 +104,49 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
           </label>
         </div>
 
-        <label className="wire-field">
-          旅程目的（選填）
-          <input
-            data-testid="field-purpose"
-            placeholder="例：賞楓、出差、親子自由行"
-            value={draft.purpose}
-            onChange={(event) => patch({ purpose: event.target.value })}
-          />
-        </label>
+        {draft.mode === "template" ? (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="text-xs font-extrabold tracking-wide text-[var(--ink)]">
+              旅行類型（可複選）
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {TRAVEL_TYPES.map((type) => {
+                const pressed = draft.travelTypes.includes(type.id);
+                return (
+                  <button
+                    key={type.id}
+                    type="button"
+                    aria-pressed={pressed}
+                    onClick={() => {
+                      const travelTypes = pressed
+                        ? draft.travelTypes.filter((entry) => entry !== type.id)
+                        : [...draft.travelTypes, type.id];
+                      patch({ travelTypes, error: "" });
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition ${
+                      pressed
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                        : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[#c2cdd3]"
+                    }`}
+                  >
+                    {pressed ? <IconCheck size={13} /> : null}
+                    <span>{type.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        ) : (
+          <label className="wire-field">
+            旅程目的（選填）
+            <input
+              data-testid="field-purpose"
+              placeholder="例：賞楓、出差、親子自由行"
+              value={draft.purpose}
+              onChange={(event) => patch({ purpose: event.target.value })}
+            />
+          </label>
+        )}
       </div>
 
       <WeatherHint
@@ -127,8 +161,12 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
         <button type="button" className="wire-btn w-[30%]" data-testid="wizard-back" onClick={goBack}>
           上一步
         </button>
-        <button type="submit" className="wire-btn wire-btn-primary flex-1">
-          {draft.mode === "template" ? "下一步：選擇行程類型" : "下一步：配置包包"}
+        <button
+          type="submit"
+          data-testid={draft.mode === "template" ? "generate-template" : undefined}
+          className="wire-btn wire-btn-primary flex-1"
+        >
+          {draft.mode === "template" ? "產生打包清單" : "下一步：配置包包"}
         </button>
       </div>
     </form>

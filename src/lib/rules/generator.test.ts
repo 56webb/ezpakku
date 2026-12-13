@@ -54,11 +54,10 @@ describe("generatePackingList", () => {
       startDate: "2026-07-01",
       days: 3,
       types: ["city"],
-      luggage: "carryon7",
       climate: "hot",
     });
     expect(packing.meta.international).toBe(false);
-    expect(packing.bags[2].kind).toBe("carryon");
+    expect(packing.bags[2].kind).toBe("checked");
     expect(packing.items.some((item) => item.templateId === "passport")).toBe(false);
   });
 

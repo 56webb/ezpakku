@@ -7,7 +7,7 @@ import { categoryIds } from "@/lib/seed";
 import type { BagType } from "@/lib/types";
 
 export type TravelType = "city" | "beach" | "ski" | "business" | "kids";
-export type LuggagePlan = "carryon7" | "checked";
+export type LuggagePlan = "checked";
 export type ClimateChoice = "auto" | "hot" | "warm" | "cool" | "cold";
 
 export type RuleCountry = {
@@ -142,7 +142,6 @@ export const TRAVEL_TYPES: { id: TravelType; label: string }[] = [
 ];
 
 export const LUGGAGE_PLANS: { id: LuggagePlan; label: string }[] = [
-  { id: "carryon7", label: "廉航 7kg 登機" },
   { id: "checked", label: "有托運行李箱" },
 ];
 
@@ -258,33 +257,30 @@ export function generatePackingList(form: {
   startDate: string;
   days: number;
   types: TravelType[];
-  luggage: LuggagePlan;
+  luggage?: LuggagePlan;
   climate?: ClimateChoice;
 }): GeneratedPacking {
   const countryCode = countryCodeFromName(form.countryName);
   const country = getCountry(countryCode);
   const days = Math.max(1, Math.min(90, Number(form.days) || 1));
   const climate = form.climate ?? "auto";
+  const luggage: LuggagePlan = form.luggage ?? "checked";
   const { climates } = tripClimate({ startDate: form.startDate, days, climate, countryCode });
   const ctx = {
     international: country ? country.international : true,
     climates,
     types: form.types.length ? form.types : (["city"] as TravelType[]),
-    luggage: form.luggage,
+    luggage,
     needsAdapter: needsAdapter(country),
     highVoltage: isHighVoltage(country),
     days,
   };
 
-  const carry =
-    form.luggage === "carryon7"
-      ? { name: "登機箱", type: "suitcase" as BagType, color: BAG_COLORS[0], kind: "carryon" as const }
-      : { name: "托運行李箱", type: "suitcase" as BagType, color: BAG_COLORS[0], kind: "checked" as const };
   // 預設三包，讓志願序（行李箱 > 後揹包 > 隨身包）有地方可選。
   const bags = [
     { name: "隨身包", type: "sling" as BagType, color: BAG_COLORS[3], kind: "personal" as const },
     { name: "後揹包", type: "backpack" as BagType, color: BAG_COLORS[5], kind: "other" as const },
-    carry,
+    { name: "托運行李箱", type: "suitcase" as BagType, color: BAG_COLORS[0], kind: "checked" as const },
   ];
 
   const items: GeneratedPacking["items"] = [];

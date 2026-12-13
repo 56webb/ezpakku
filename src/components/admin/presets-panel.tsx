@@ -70,7 +70,7 @@ export function PresetsPanel({ onNotice }: { onNotice: (text: string) => void })
                   {!preset.isActive ? <span className="ml-2 text-xs text-[var(--warn)]">停用</span> : null}
                 </p>
                 <p className="text-xs text-[var(--ink-soft)]">
-                  {preset.key} · {preset.luggagePlan ?? "不限行李"} · {preset.bags.length} 個包
+                  {preset.key} · {preset.bags.length} 個包
                 </p>
                 <p className="text-sm">{preset.summary}</p>
               </div>

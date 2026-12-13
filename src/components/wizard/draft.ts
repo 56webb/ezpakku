@@ -1,9 +1,9 @@
 import { BAG_COLORS } from "@/lib/constants";
 import { systemCategories } from "@/lib/seed";
 import type { BagType, Category, ListMode } from "@/lib/types";
-import type { ClimateChoice, LuggagePlan, TravelType } from "@/lib/rules/generator";
+import type { ClimateChoice, TravelType } from "@/lib/rules/generator";
 
-export type Step = "mode" | "map" | "basics" | "preset" | "bags" | "bag-form" | "items" | "name";
+export type Step = "mode" | "map" | "basics" | "bags" | "bag-form" | "items" | "name";
 
 export type DraftBag = { localId: string; name: string; type: BagType; color: string };
 export type DraftSelection = {
@@ -35,7 +35,6 @@ export type Draft = {
   templateApplied: boolean;
   presetId: string | null;
   travelTypes: TravelType[];
-  luggage: LuggagePlan;
   categoryOrder: string[];
   hiddenCategoryIds: string[];
   collapsedCategoryIds: string[];
@@ -72,7 +71,6 @@ export function emptyDraft(): Draft {
     templateApplied: false,
     presetId: null,
     travelTypes: ["city"],
-    luggage: "checked",
     categoryOrder: systemCategories.map((category) => category.id),
     hiddenCategoryIds: [],
     collapsedCategoryIds: [],
@@ -98,10 +96,8 @@ export function previousStep(draft: Draft): Step | null {
       return "mode";
     case "basics":
       return "map";
-    case "preset":
-      return "basics";
     case "bags":
-      return draft.mode === "template" ? "preset" : "basics";
+      return "basics";
     case "bag-form":
       return "bags";
     case "items":
@@ -123,8 +119,6 @@ export function stepTitle(step: Step): string {
       return "選擇地點";
     case "basics":
       return "旅程資料";
-    case "preset":
-      return "預設行程";
     case "bags":
       return "包包";
     case "bag-form":

@@ -3,10 +3,8 @@
 import { useState } from "react";
 import { newId } from "@/components/admin/utils";
 import { BagColorPicker, BagGlyph } from "@/components/ui";
-import { LUGGAGE_PLANS } from "@/lib/catalog/preview";
 import type { CatalogBagPreset } from "@/lib/catalog/types";
 import { BAG_COLORS, BAG_TYPES } from "@/lib/constants";
-import type { LuggagePlan } from "@/lib/rules/generator";
 import type { BagType } from "@/lib/types";
 
 export function PresetForm({
@@ -43,25 +41,6 @@ export function PresetForm({
       <label className="wire-field">
         摘要
         <input value={draft.summary} onChange={(event) => setDraft({ ...draft, summary: event.target.value })} />
-      </label>
-      <label className="wire-field">
-        行李方案
-        <select
-          value={draft.luggagePlan ?? ""}
-          onChange={(event) =>
-            setDraft({
-              ...draft,
-              luggagePlan: (event.target.value || null) as LuggagePlan | null,
-            })
-          }
-        >
-          <option value="">不限</option>
-          {LUGGAGE_PLANS.map((plan) => (
-            <option key={plan.id} value={plan.id}>
-              {plan.label}
-            </option>
-          ))}
-        </select>
       </label>
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">

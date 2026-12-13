@@ -18,8 +18,6 @@ import { BottomNav, BottomSheet, ErrorText, Phone } from "@/components/ui";
 import { addWornBag, saveBag } from "@/components/wizard/bag-actions";
 import { emptyDraft, previousStep, stepTitle, type Draft, type Step } from "@/components/wizard/draft";
 import {
-  applyGenerated,
-  applyPreset,
   finish,
   goBack,
   lockMode,
@@ -35,12 +33,11 @@ import { StepItems } from "@/components/wizard/step-items";
 import { StepMap } from "@/components/wizard/step-map";
 import { StepMode } from "@/components/wizard/step-mode";
 import { StepName } from "@/components/wizard/step-name";
-import { StepPreset } from "@/components/wizard/step-preset";
 
 function stepProgress(step: Step, mode: Draft["mode"]): { current: number; total: number } {
   const sequence: Step[] =
     mode === "template"
-      ? ["mode", "map", "basics", "preset", "bags", "items", "name"]
+      ? ["mode", "map", "basics"]
       : ["mode", "map", "basics", "bags", "items", "name"];
   const normalized = step === "bag-form" ? "bags" : step;
   const idx = sequence.indexOf(normalized);
@@ -54,7 +51,13 @@ export function WizardScreen() {
   const [abandonOpen, setAbandonOpen] = useState(false);
   const [removingBagId, setRemovingBagId] = useState<string | null>(null);
   const storedDraft = useSyncExternalStore(subscribeDraft, getDraftSnapshot, getDraftServerSnapshot);
-  const draft = useMemo(() => ({ ...emptyDraft(), ...(storedDraft ?? {}) }) as Draft, [storedDraft]);
+  const draft = useMemo(() => {
+    const merged = { ...emptyDraft(), ...(storedDraft ?? {}) } as Draft;
+    // 相容舊版暫存草稿：若停在已移除的 preset 步驟，自動導回 basics。
+    const rawStep = merged.step as string;
+    const step: Step = rawStep === "preset" ? "basics" : merged.step;
+    return { ...merged, step };
+  }, [storedDraft]);
 
   const categories = useMemo(
     () =>
@@ -196,15 +199,6 @@ export function WizardScreen() {
             draft={draft}
             patch={patch}
             saveBasics={() => saveBasics(flow)}
-            goBack={() => goBack(flow)}
-          />
-        )}
-        {draft.step === "preset" && (
-          <StepPreset
-            draft={draft}
-            patch={patch}
-            applyGenerated={() => applyGenerated(flow)}
-            applyPreset={(preset) => applyPreset(flow, preset)}
             goBack={() => goBack(flow)}
           />
         )}
