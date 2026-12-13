@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { LOGIN_DISCLAIMER, OAUTH_FLAG } from "@/lib/constants";
+import { startGoogleAuth, startLineAuth } from "@/lib/auth-client";
+import { LOGIN_DISCLAIMER } from "@/lib/constants";
 import { DEMO_USERS } from "@/lib/domain";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { useStore } from "@/lib/store";
 import { BrandLogo } from "@/components/brand-logo";
-import { IconAlert, IconBolt, IconGoogle, IconUsers } from "@/components/icons";
+import { IconAlert, IconBolt, IconGoogle, IconLine, IconUsers } from "@/components/icons";
 import { ErrorText, Phone } from "@/components/ui";
 
 function safeNext(value: string | null): string {
@@ -16,36 +17,56 @@ function safeNext(value: string | null): string {
   return value;
 }
 
+function mapAuthError(code: string | null): string {
+  switch (code) {
+    case "line_not_configured":
+      return "LINE 登入尚未設定完成，請先在環境變數填入 LINE_CHANNEL_ID、LINE_CHANNEL_SECRET 與 SUPABASE_SERVICE_ROLE_KEY。";
+    case "line_cancelled":
+      return "已取消 LINE 登入。";
+    case "line_state_mismatch":
+      return "LINE 登入驗證已過期，請再試一次。";
+    case "line_token_failed":
+    case "line_profile_failed":
+    case "line_account_failed":
+    case "line_session_failed":
+    case "line_auth_failed":
+      return "LINE 登入失敗，請稍後再試。";
+    default:
+      return "";
+  }
+}
+
 export function LoginScreen() {
   const store = useStore();
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
-  const [error, setError] = useState("");
-  const [signingIn, setSigningIn] = useState(false);
-  const googleReady = isSupabaseConfigured();
+  const urlError = mapAuthError(params.get("error"));
+  const [localError, setLocalError] = useState("");
+  const [signingInProvider, setSigningInProvider] = useState<"google" | "line" | null>(null);
+  const cloudReady = isSupabaseConfigured();
   /** 正式站且 Supabase 就緒時隱藏示範帳；本機開發或尚未接雲端時保留測試帳 */
-  const showDemoLogin = !googleReady || process.env.NODE_ENV !== "production";
+  const showDemoLogin = !cloudReady || process.env.NODE_ENV !== "production";
+  const error = localError || urlError;
 
   useEffect(() => {
     if (store.user) router.replace(next);
   }, [store.user, next, router]);
 
   async function signInWithGoogle() {
-    setError("");
-    setSigningIn(true);
-    sessionStorage.setItem(OAUTH_FLAG, "1");
-    const { createClient } = await import("@/lib/supabase/client");
-    const supabase = createClient();
-    const { error: authError } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
-    });
+    setLocalError("");
+    setSigningInProvider("google");
+    const authError = await startGoogleAuth({ next });
     if (authError) {
-      sessionStorage.removeItem(OAUTH_FLAG);
-      setSigningIn(false);
-      setError("Google 登入無法啟動，請稍後再試。");
+      setSigningInProvider(null);
+      setLocalError(authError);
     }
+  }
+
+  async function signInWithLine() {
+    setLocalError("");
+    setSigningInProvider("line");
+    await startLineAuth({ next });
   }
 
   return (
@@ -67,7 +88,7 @@ export function LoginScreen() {
               放進對的包包
             </h1>
             <p className="text-sm leading-6 text-[var(--ink-soft)]">
-              使用 Google 帳號登入，清單將自動同步到雲端，跨手機與電腦隨時接著打包。
+              使用 Google 或 LINE 帳號登入，清單將自動同步到雲端，跨手機與電腦隨時接著打包。
             </p>
           </div>
 
@@ -92,18 +113,30 @@ export function LoginScreen() {
             </div>
           </div>
 
-          {googleReady ? (
-            <button
-              type="button"
-              disabled={signingIn}
-              className="wire-btn wire-btn-primary !min-h-[50px] !text-[15px]"
-              onClick={() => void signInWithGoogle()}
-            >
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white">
-                <IconGoogle size={15} />
-              </span>
-              <span>{signingIn ? "前往 Google 驗證…" : "使用 Google 帳號登入"}</span>
-            </button>
+          {cloudReady ? (
+            <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                disabled={signingInProvider !== null}
+                className="wire-btn wire-btn-primary !min-h-[50px] !text-[15px]"
+                onClick={() => void signInWithGoogle()}
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white">
+                  <IconGoogle size={15} />
+                </span>
+                <span>{signingInProvider === "google" ? "前往 Google 驗證…" : "使用 Google 帳號登入"}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="login-line"
+                disabled={signingInProvider !== null}
+                className="wire-btn !min-h-[50px] !border-[#06C755] !bg-[#06C755] !text-[15px] !text-white hover:!bg-[#05b34c]"
+                onClick={() => void signInWithLine()}
+              >
+                <IconLine size={19} />
+                <span>{signingInProvider === "line" ? "前往 LINE 驗證…" : "使用 LINE 帳號登入"}</span>
+              </button>
+            </div>
           ) : (
             <p className="rounded-xl border border-[var(--line)] bg-white px-3.5 py-2.5 text-xs leading-5 text-[var(--ink-soft)]">
               目前為離線／開發模式，可使用下方本機示範身份體驗完整流程。

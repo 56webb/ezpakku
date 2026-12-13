@@ -2,20 +2,26 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { startGoogleAuth, startLineAuth } from "@/lib/auth-client";
 import { POINTS_PER_SLOT } from "@/lib/constants";
-import { bagsFor, itemsFor, ownedJourneyCount } from "@/lib/domain";
+import { bagsFor, DEMO_USERS, itemsFor, ownedJourneyCount } from "@/lib/domain";
 import { formatRange, todayISO } from "@/lib/dates";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { zhTW } from "@/i18n/zh-TW";
 import { useStore } from "@/lib/store";
 import { useSyncNotice } from "@/lib/sync/status";
 import { BrandLockup } from "@/components/brand-logo";
 import {
   IconCalendar,
+  IconChevronDown,
   IconChevronRight,
+  IconGoogle,
+  IconLine,
   IconLock,
   IconPin,
   IconPlus,
   IconSignOut,
+  IconSwitchUser,
 } from "@/components/icons";
 import { BagGlyph, BottomNav, BottomSheet, ErrorText, Phone } from "@/components/ui";
 
@@ -39,8 +45,15 @@ export function HomeScreen() {
   const sync = useSyncNotice();
   const [error, setError] = useState("");
   const [buying, setBuying] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [switchingProvider, setSwitchingProvider] = useState<"google" | "line" | null>(null);
+  const [switchError, setSwitchError] = useState("");
   if (!user || !store.quote) return null;
 
+  const cloudReady = isSupabaseConfigured();
+  const isLineUser = user.email.endsWith("@line.ezpakku.local");
+  const isDemoUser = user.id.startsWith("demo-");
+  const accountBadge = isDemoUser ? "本機示範" : isLineUser ? "LINE 帳號" : "Google 帳號";
   const owned = ownedJourneyCount(store.state, user.id);
   const emptySlots = Math.max(0, user.slotCapacity - owned);
   const slotsFull = owned >= user.slotCapacity;
@@ -53,7 +66,16 @@ export function HomeScreen() {
         <header className="pack-header">
           <BrandLockup size={34} subtitle="我的打包清單" />
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 py-1.5 text-xs">
+            <button
+              type="button"
+              data-testid="account-menu-trigger"
+              onClick={() => {
+                setSwitchError("");
+                setAccountOpen(true);
+              }}
+              className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 py-1.5 text-xs transition hover:border-[var(--accent)] hover:bg-white"
+              title="切換使用者或登出"
+            >
               <span data-testid="account-name" className="max-w-[96px] truncate font-extrabold text-[var(--ink)]">
                 {user.name}
               </span>
@@ -61,7 +83,8 @@ export function HomeScreen() {
               <span data-testid="points-balance" className="tabular font-extrabold text-[var(--accent)]">
                 {user.points} {zhTW.points}
               </span>
-            </div>
+              <IconChevronDown size={13} className="text-[var(--ink-muted)]" />
+            </button>
             <button
               type="button"
               data-testid="sign-out"
@@ -275,6 +298,107 @@ export function HomeScreen() {
           ) : null}
         </section>
       </main>
+
+      <BottomSheet
+        open={accountOpen}
+        title="帳號與切換使用者"
+        onClose={() => {
+          if (switchingProvider) return;
+          setAccountOpen(false);
+        }}
+      >
+        <div className="flex flex-col gap-3">
+          <div className="rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3.5 py-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="truncate text-sm font-black text-[var(--ink)]">{user.name}</p>
+              <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-strong)]">
+                {accountBadge}
+              </span>
+            </div>
+            {!isLineUser && user.email ? (
+              <p className="mt-0.5 truncate text-xs text-[var(--ink-soft)]">{user.email}</p>
+            ) : null}
+          </div>
+
+          {cloudReady ? (
+            <div className="flex flex-col gap-2">
+              <p className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--ink-soft)]">
+                <IconSwitchUser size={14} />
+                <span>切換其他帳號登入</span>
+              </p>
+              <button
+                type="button"
+                data-testid="switch-google"
+                disabled={switchingProvider !== null}
+                className="wire-btn wire-btn-primary w-full"
+                onClick={async () => {
+                  setSwitchError("");
+                  setSwitchingProvider("google");
+                  const err = await startGoogleAuth({ next: "/", switchAccount: true });
+                  if (err) {
+                    setSwitchingProvider(null);
+                    setSwitchError(err);
+                  }
+                }}
+              >
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white">
+                  <IconGoogle size={13} />
+                </span>
+                <span>{switchingProvider === "google" ? "前往 Google 選擇帳號…" : "切換 Google 帳號"}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="switch-line"
+                disabled={switchingProvider !== null}
+                className="wire-btn w-full !border-[#06C755] !bg-[#06C755] !text-white hover:!bg-[#05b34c]"
+                onClick={async () => {
+                  setSwitchError("");
+                  setSwitchingProvider("line");
+                  await startLineAuth({ next: "/", switchAccount: true });
+                }}
+              >
+                <IconLine size={17} />
+                <span>{switchingProvider === "line" ? "前往 LINE 驗證…" : "切換 LINE 帳號"}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <p className="text-xs font-extrabold text-[var(--ink-soft)]">切換本機測試身份</p>
+              <div className="grid grid-cols-2 gap-2">
+                {DEMO_USERS.map((demo) => (
+                  <button
+                    key={demo.id}
+                    type="button"
+                    disabled={demo.id === user.id}
+                    className="wire-btn !min-h-[40px] !text-xs"
+                    onClick={() => {
+                      store.signInDemo(demo.id);
+                      setAccountOpen(false);
+                    }}
+                  >
+                    {demo.id === user.id ? `${demo.name}（目前）` : `切換至${demo.name}`}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <ErrorText>{switchError}</ErrorText>
+
+          <button
+            type="button"
+            disabled={switchingProvider !== null}
+            className="wire-btn w-full text-[var(--ink-soft)]"
+            onClick={() => {
+              setAccountOpen(false);
+              store.signOut();
+            }}
+          >
+            <IconSignOut size={15} />
+            <span>{zhTW.signOut}</span>
+          </button>
+        </div>
+      </BottomSheet>
 
       <BottomSheet open={buying} title="永久增加旅程欄位" onClose={() => setBuying(false)}>
         <p className="text-sm leading-6 text-[var(--ink-soft)]">
