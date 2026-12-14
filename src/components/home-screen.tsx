@@ -26,9 +26,12 @@ import {
   IconLock,
   IconPin,
   IconPlus,
+  IconSettings,
   IconSignOut,
   IconSwitchUser,
+  IconTrash,
 } from "@/components/icons";
+import type { Journey } from "@/lib/types";
 import { BagGlyph, BottomNav, BottomSheet, ErrorText, Phone } from "@/components/ui";
 
 function countdownBadge(startDate: string, endDate: string): { label: string; tone: "soon" | "active" | "past" } | null {
@@ -54,6 +57,16 @@ export function HomeScreen() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [switchingProvider, setSwitchingProvider] = useState<"google" | "line" | null>(null);
   const [switchError, setSwitchError] = useState("");
+  const [editingJourney, setEditingJourney] = useState<Journey | null>(null);
+  const [metaDraft, setMetaDraft] = useState({
+    name: "",
+    location: "",
+    startDate: "",
+    days: "3",
+    purpose: "",
+  });
+  const [metaError, setMetaError] = useState("");
+  const [deletingJourney, setDeletingJourney] = useState<Journey | null>(null);
   const currentIconId = useSyncExternalStore(subscribeAppIcon, getStoredAppIconId, getServerAppIconId);
   const currentIcon = getAppIcon(currentIconId);
   if (!user || !store.quote) return null;
@@ -193,14 +206,16 @@ export function HomeScreen() {
             const badge = countdownBadge(journey.startDate, journey.endDate);
 
             return (
-              <Link
+              <article
                 key={journey.id}
-                href={`/journey/${journey.id}`}
-                data-testid="journey-card"
-                className="wire-card group block transition hover:border-[#bdd0c7] hover:shadow-md"
+                className="wire-card group transition hover:border-[#bdd0c7] hover:shadow-md"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
+                  <Link
+                    href={`/journey/${journey.id}`}
+                    data-testid="journey-card"
+                    className="min-w-0 flex-1"
+                  >
                     <div className="flex items-center gap-2">
                       <span className="truncate text-base font-black text-[var(--ink)]">{journey.name}</span>
                       {shared ? (
@@ -219,49 +234,73 @@ export function HomeScreen() {
                         {formatRange(journey.startDate, journey.endDate)} · {journey.days} 天
                       </span>
                     </div>
-                  </div>
+                  </Link>
 
-                  {badge ? (
-                    <span
-                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
-                        badge.tone === "active"
-                          ? "bg-[var(--accent)] text-white"
-                          : "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
-                      }`}
-                    >
-                      {badge.label}
-                    </span>
-                  ) : null}
-                </div>
-
-                {/* 現代幾何包包預覽列 */}
-                {bags.length > 0 ? (
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    {bags.map((bag) => (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {badge ? (
                       <span
-                        key={bag.id}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-2.5 py-1 text-xs font-bold text-[var(--ink)]"
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                          badge.tone === "active"
+                            ? "bg-[var(--accent)] text-white"
+                            : "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                        }`}
                       >
-                        <BagGlyph type={bag.type} color={bag.color} size={20} />
-                        <span className="max-w-[96px] truncate">{bag.name}</span>
+                        {badge.label}
                       </span>
-                    ))}
-                  </div>
-                ) : null}
-
-                {/* 打包進度條 */}
-                <div className="mt-3.5 border-t border-[var(--line-soft)] pt-3">
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="text-[var(--ink-soft)]">打包進度</span>
-                    <span className="tabular text-[var(--accent-strong)]">
-                      {pct}% · {done}/{rows.length} 件
-                    </span>
-                  </div>
-                  <div className="progress-track mt-1.5" aria-hidden="true">
-                    <div className="progress-fill" style={{ width: `${pct}%` }} />
+                    ) : null}
+                    <button
+                      type="button"
+                      data-testid={`journey-settings-${journey.id}`}
+                      aria-label={`設定或刪除「${journey.name}」`}
+                      title="旅程設定與刪除"
+                      onClick={() => {
+                        setMetaError("");
+                        setEditingJourney(journey);
+                        setMetaDraft({
+                          name: journey.name,
+                          location: journey.location,
+                          startDate: journey.startDate,
+                          days: String(journey.days),
+                          purpose: journey.purpose,
+                        });
+                      }}
+                      className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line-soft)] bg-[var(--paper)] text-[var(--ink-soft)] transition hover:border-[var(--accent)] hover:bg-white hover:text-[var(--ink)]"
+                    >
+                      <IconSettings size={15} />
+                    </button>
                   </div>
                 </div>
-              </Link>
+
+                <Link href={`/journey/${journey.id}`} className="block">
+                  {/* 現代幾何包包預覽列 */}
+                  {bags.length > 0 ? (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {bags.map((bag) => (
+                        <span
+                          key={bag.id}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-2.5 py-1 text-xs font-bold text-[var(--ink)]"
+                        >
+                          <BagGlyph type={bag.type} color={bag.color} size={20} />
+                          <span className="max-w-[96px] truncate">{bag.name}</span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {/* 打包進度條 */}
+                  <div className="mt-3.5 border-t border-[var(--line-soft)] pt-3">
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span className="text-[var(--ink-soft)]">打包進度</span>
+                      <span className="tabular text-[var(--accent-strong)]">
+                        {pct}% · {done}/{rows.length} 件
+                      </span>
+                    </div>
+                    <div className="progress-track mt-1.5" aria-hidden="true">
+                      <div className="progress-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                </Link>
+              </article>
             );
           })}
 
@@ -433,6 +472,132 @@ export function HomeScreen() {
             <span>{zhTW.signOut}</span>
           </button>
         </div>
+      </BottomSheet>
+
+      <BottomSheet
+        open={editingJourney !== null}
+        title="旅程設定與管理"
+        onClose={() => {
+          setEditingJourney(null);
+          setMetaError("");
+        }}
+      >
+        {editingJourney ? (
+          <div className="flex flex-col gap-3">
+            <form
+              className="flex flex-col gap-2.5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const result = store.updateMeta(editingJourney.id, {
+                  name: metaDraft.name,
+                  location: metaDraft.location,
+                  startDate: metaDraft.startDate,
+                  days: Number(metaDraft.days),
+                  purpose: metaDraft.purpose,
+                });
+                if (!result.ok) {
+                  setMetaError(result.reason);
+                  return;
+                }
+                setMetaError("");
+                setEditingJourney(null);
+              }}
+            >
+              <label className="wire-field">
+                清單名稱
+                <input
+                  value={metaDraft.name}
+                  onChange={(event) => setMetaDraft({ ...metaDraft, name: event.target.value })}
+                />
+              </label>
+              <label className="wire-field">
+                目的地
+                <input
+                  value={metaDraft.location}
+                  onChange={(event) => setMetaDraft({ ...metaDraft, location: event.target.value })}
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="wire-field">
+                  出發日
+                  <input
+                    type="date"
+                    value={metaDraft.startDate}
+                    onChange={(event) => setMetaDraft({ ...metaDraft, startDate: event.target.value })}
+                  />
+                </label>
+                <label className="wire-field">
+                  天數
+                  <input
+                    inputMode="numeric"
+                    value={metaDraft.days}
+                    onChange={(event) => setMetaDraft({ ...metaDraft, days: event.target.value })}
+                  />
+                </label>
+              </div>
+              <label className="wire-field">
+                目的
+                <input
+                  value={metaDraft.purpose}
+                  onChange={(event) => setMetaDraft({ ...metaDraft, purpose: event.target.value })}
+                />
+              </label>
+              <ErrorText>{metaError}</ErrorText>
+              <button type="submit" className="wire-btn wire-btn-primary mt-1">
+                儲存旅程資料
+              </button>
+            </form>
+
+            {editingJourney.ownerId === user.id ? (
+              <div className="border-t border-[var(--line-soft)] pt-3">
+                <button
+                  type="button"
+                  data-testid="home-delete-journey"
+                  className="wire-btn wire-btn-danger w-full"
+                  onClick={() => {
+                    const target = editingJourney;
+                    setEditingJourney(null);
+                    setDeletingJourney(target);
+                  }}
+                >
+                  <IconTrash size={15} />
+                  <span>刪除這份清單</span>
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </BottomSheet>
+
+      <BottomSheet
+        open={deletingJourney !== null}
+        title="確定刪除這份清單？"
+        onClose={() => setDeletingJourney(null)}
+      >
+        {deletingJourney ? (
+          <>
+            <p className="text-sm leading-6 text-[var(--ink-soft)]">
+              即將刪除「<strong className="text-[var(--ink)]">{deletingJourney.name}</strong>」。刪除後會釋出這個旅程欄位（用點數加的欄位不會消失，累計天數也不再計入這份）。
+            </p>
+            <div className="mt-4 flex gap-2">
+              <button type="button" className="wire-btn flex-1" onClick={() => setDeletingJourney(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-home-delete-journey"
+                className="wire-btn wire-btn-danger flex-1"
+                onClick={() => {
+                  const result = store.remove(deletingJourney.id);
+                  setDeletingJourney(null);
+                  setError(result.ok ? "" : result.reason);
+                }}
+              >
+                確定刪除
+              </button>
+            </div>
+          </>
+        ) : null}
       </BottomSheet>
 
       <BottomSheet open={buying} title="永久增加旅程欄位" onClose={() => setBuying(false)}>
