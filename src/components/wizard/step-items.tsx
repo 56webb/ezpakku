@@ -1,16 +1,22 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { IconBolt, IconCheck, IconChevronDown, IconPlus, IconSearch } from "@/components/icons";
+import {
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconPlus,
+  IconSearch,
+} from "@/components/icons";
 import { BagGlyph, BottomSheet } from "@/components/ui";
-import { preferredBagLocalId, recommendedCatalogItems } from "@/components/wizard/item-actions";
-import { TRAVEL_TYPES } from "@/lib/rules/generator";
+import { recommendedCatalogItems } from "@/components/wizard/item-actions";
+import { TRAVEL_TYPES, type TravelType } from "@/lib/rules/generator";
 import { systemItems } from "@/lib/seed";
 import type { Category } from "@/lib/types";
 import type { Draft, DraftSelection } from "@/components/wizard/draft";
 import type { WizardPatch } from "@/components/wizard/types";
 
-const GUIDE_DISMISSED_KEY = "ezpakku:step-items-guide-dismissed-v1";
+const GUIDE_DISMISSED_KEY = "ezpakku:step-items-guide-dismissed-v2";
 const guideListeners = new Set<() => void>();
 
 function subscribeGuide(listener: () => void): () => void {
@@ -65,11 +71,10 @@ export function StepItems({
   goBack,
 }: Props) {
   const [query, setQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<string>("recommended");
-  /** null = 智慧分袋；有值 = 接下來勾選的物品直接放進該包包 */
-  const [targetBagId, setTargetBagId] = useState<string | null>(null);
+  const [selectedBagId, setSelectedBagId] = useState<string>(draft.bags[0]?.localId ?? "");
   const [rebindSelectionId, setRebindSelectionId] = useState<string | null>(null);
   const [customSheetOpen, setCustomSheetOpen] = useState(false);
+
   const guideDismissed = useSyncExternalStore(
     subscribeGuide,
     getGuideDismissedSnapshot,
@@ -78,6 +83,33 @@ export function StepItems({
   const [guideOpenOverride, setGuideOpenOverride] = useState<boolean | null>(null);
   const [dontShowAgain, setDontShowAgain] = useState(true);
   const showGuide = guideOpenOverride ?? !guideDismissed;
+
+  // 目前正在提問「您想在這個箱放什麼？」的目標包包
+  const activeBag =
+    draft.bags.find((b) => b.localId === selectedBagId) ?? draft.bags[0] ?? null;
+  const activeBagIndex = activeBag
+    ? draft.bags.findIndex((b) => b.localId === activeBag.localId)
+    : 0;
+  const activeBagParent = activeBag?.parentBagLocalId
+    ? draft.bags.find((p) => p.localId === activeBag.parentBagLocalId) ?? null
+    : null;
+
+  // 步驟 2 選的特殊情境（排除一般城市觀光）
+  const specialTypes: TravelType[] = useMemo(
+    () => draft.travelTypes.filter((type) => type !== "city"),
+    [draft.travelTypes],
+  );
+  const specialTypeLabels = useMemo(
+    () =>
+      specialTypes
+        .map((id) => TRAVEL_TYPES.find((entry) => entry.id === id)?.label)
+        .filter((label): label is string => Boolean(label)),
+    [specialTypes],
+  );
+
+  const [activeTab, setActiveTab] = useState<string>(() =>
+    draft.travelTypes.some((type) => type !== "city") ? "special" : "all",
+  );
 
   const q = query.trim().toLowerCase();
 
@@ -89,25 +121,25 @@ export function StepItems({
     return map;
   }, [draft.selections]);
 
-  const activeTargetBag = targetBagId
-    ? draft.bags.find((b) => b.localId === targetBagId) ?? null
-    : null;
-
-  const recommendedItems = useMemo(() => recommendedCatalogItems(draft), [draft]);
-
   const categoryNameMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const cat of categories) map.set(cat.id, cat.name);
     return map;
   }, [categories]);
 
-  const recommendedRows: ItemRow[] = useMemo(() => {
-    return recommendedItems.map((entry) => {
+  // 特殊情境專屬物品（對照僅含 city 的基礎清單，抽出海島、出差、滑雪、自駕、泡湯等專屬必帶物品）
+  const specialRows: ItemRow[] = useMemo(() => {
+    if (specialTypes.length === 0) return [];
+    const baseItems = recommendedCatalogItems({ ...draft, travelTypes: ["city"] });
+    const baseKeys = new Set(baseItems.map((e) => (e.itemId ? `id:${e.itemId}` : `name:${e.name}`)));
+    const fullItems = recommendedCatalogItems(draft);
+    const extras = fullItems.filter((e) => !baseKeys.has(e.itemId ? `id:${e.itemId}` : `name:${e.name}`));
+    return extras.map((entry) => {
       const selection = entry.itemId
         ? draft.selections.find((sel) => sel.itemId === entry.itemId) ?? null
         : draft.selections.find((sel) => !sel.itemId && sel.customName === entry.name) ?? null;
       return {
-        key: entry.itemId ? `rec:${entry.itemId}` : `rec-custom:${entry.name}`,
+        key: entry.itemId ? `sp:${entry.itemId}` : `sp-custom:${entry.name}`,
         label: entry.name,
         categoryId: entry.categoryId,
         categoryName: categoryNameMap.get(entry.categoryId) ?? "其他",
@@ -117,7 +149,7 @@ export function StepItems({
         selection,
       };
     });
-  }, [recommendedItems, draft.selections, categoryNameMap]);
+  }, [draft, specialTypes, categoryNameMap]);
 
   const allCategoryRowsMap = useMemo(() => {
     const map = new Map<string, ItemRow[]>();
@@ -149,22 +181,24 @@ export function StepItems({
     return map;
   }, [categories, draft.selections]);
 
+  const allFlatRows: ItemRow[] = useMemo(() => {
+    const list: ItemRow[] = [];
+    for (const category of categories) {
+      list.push(...(allCategoryRowsMap.get(category.id) ?? []));
+    }
+    return list;
+  }, [categories, allCategoryRowsMap]);
+
   const displayedRows: ItemRow[] = useMemo(() => {
     if (q) {
-      const hits: ItemRow[] = [];
-      for (const category of categories) {
-        const list = allCategoryRowsMap.get(category.id) ?? [];
-        for (const row of list) {
-          if (row.label.toLowerCase().includes(q) || category.name.toLowerCase().includes(q)) {
-            hits.push(row);
-          }
-        }
-      }
-      return hits;
+      return allFlatRows.filter(
+        (row) => row.label.toLowerCase().includes(q) || row.categoryName.toLowerCase().includes(q),
+      );
     }
-    if (activeTab === "recommended") return recommendedRows;
+    if (activeTab === "special") return specialRows;
+    if (activeTab === "all") return allFlatRows;
     return allCategoryRowsMap.get(activeTab) ?? [];
-  }, [q, activeTab, categories, allCategoryRowsMap, recommendedRows]);
+  }, [q, activeTab, allFlatRows, allCategoryRowsMap, specialRows]);
 
   const rebindSelection = rebindSelectionId
     ? draft.selections.find((sel) => sel.localId === rebindSelectionId) ?? null
@@ -176,25 +210,38 @@ export function StepItems({
       "物品"
     : "";
 
-  const activeContextLabels = draft.travelTypes
-    .map((id) => TRAVEL_TYPES.find((t) => t.id === id)?.label)
-    .filter((label): label is string => Boolean(label));
-
+  /** 點擊任一物品：若尚未放入 → 直接放進目前這個包；若已在目前這個包 → 移出；若在別的包 → 改移進目前這個包 */
   function handleRowToggle(row: ItemRow) {
-    if (row.itemId) {
-      toggleItem(row.itemId, targetBagId);
-      return;
-    }
+    if (!activeBag) return;
+
     if (row.selection) {
+      if (row.selection.bagLocalId === activeBag.localId) {
+        // 已在目前這個包 → 取消勾選（移出）
+        if (row.itemId) {
+          toggleItem(row.itemId, activeBag.localId);
+        } else {
+          patch({
+            selections: draft.selections.filter((sel) => sel.localId !== row.selection?.localId),
+            error: "",
+          });
+        }
+        return;
+      }
+      // 已在其他包 → 直接移進目前這個包
       patch({
-        selections: draft.selections.filter((sel) => sel.localId !== row.selection?.localId),
+        selections: draft.selections.map((sel) =>
+          sel.localId === row.selection?.localId ? { ...sel, bagLocalId: activeBag.localId } : sel,
+        ),
         error: "",
       });
       return;
     }
-    // 情境推薦裡的非系統物品，直接加入目標包包或智慧分袋
-    const bagLocalId = targetBagId ?? preferredBagLocalId(draft, row.label, row.categoryId);
-    if (!bagLocalId) return;
+
+    // 尚未選擇 → 直接放進目前這個包
+    if (row.itemId) {
+      toggleItem(row.itemId, activeBag.localId);
+      return;
+    }
     patch({
       selections: [
         ...draft.selections,
@@ -203,7 +250,7 @@ export function StepItems({
           itemId: null,
           customName: row.label,
           categoryId: row.categoryId,
-          bagLocalId,
+          bagLocalId: activeBag.localId,
           note: row.note,
           tags: row.tags,
         },
@@ -212,9 +259,15 @@ export function StepItems({
     });
   }
 
+  function nextBag() {
+    if (draft.bags.length <= 1) return;
+    const next = draft.bags[(activeBagIndex + 1) % draft.bags.length];
+    if (next) setSelectedBagId(next.localId);
+  }
+
   return (
     <div className="flex flex-col gap-3">
-      {/* 0. 首次操作逐步說明卡（可勾選了解後不再顯示，日後仍可隨時重開） */}
+      {/* 0. 首次操作逐步說明卡（可勾選了解後不再顯示） */}
       {showGuide ? (
         <section
           className="rounded-2xl border border-[#cfe3d9] bg-[var(--accent-soft)]/55 p-3.5"
@@ -223,7 +276,7 @@ export function StepItems({
         >
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-black text-[var(--accent-strong)]">
-              3 步驟快速上手：物品與分袋原理
+              3 步驟快速上手：一箱一箱輕鬆裝
             </p>
             <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-extrabold text-[var(--accent-strong)]">
               新手導覽
@@ -235,7 +288,7 @@ export function StepItems({
                 1
               </span>
               <span>
-                <strong>先選「放入哪個包包」</strong>：選「✨ 智慧分袋」系統會自動分配；想集中裝某個包（例如盥洗包），先點那個包名，接下來勾的都會直接塞進去。
+                <strong>先看上方正在裝哪個包</strong>：直接勾選下方想放進這個包的物品，就會立刻裝進去。
               </span>
             </li>
             <li className="flex items-start gap-2">
@@ -243,7 +296,7 @@ export function StepItems({
                 2
               </span>
               <span>
-                <strong>切換分類頁籤勾選物品</strong>：先看「✨ 情境推薦」最快，再依需要切換其他分類或點「＋ 自訂」補東西。
+                <strong>切換分類或「✨ 特殊情境」</strong>：若有選海島、出差、自駕等情境，系統會獨立一區提醒必帶物品；找不到東西點「＋ 新增物品」。
               </span>
             </li>
             <li className="flex items-start gap-2">
@@ -251,7 +304,7 @@ export function StepItems({
                 3
               </span>
               <span>
-                <strong>想改放別的包？</strong>：點已勾選物品右側的<strong>包包小標籤</strong>，就能立刻換到其他包包。
+                <strong>裝完切下一個包</strong>：點上方其他包包名稱或「下一個包」，逐一裝完就完成！
               </span>
             </li>
           </ol>
@@ -275,88 +328,94 @@ export function StepItems({
               }}
               className="wire-btn wire-btn-primary !min-h-[34px] !px-3.5 !text-xs"
             >
-              開始挑選
+              開始裝箱
             </button>
           </div>
         </section>
       ) : null}
 
-      {/* 1. 頂部「目標包包切換列」：隨時看到每個包已裝幾件，點選哪個包就直接塞進那個包 */}
-      <section className="wire-card flex flex-col gap-2 !p-3" aria-label="目標包包選擇">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-extrabold tracking-wide text-[var(--ink-soft)]">
-            勾選時放入哪個包包？
-          </span>
-          <div className="flex items-center gap-2">
-            {!showGuide ? (
-              <button
-                type="button"
-                onClick={() => setGuideOpenOverride(true)}
-                className="text-[11px] font-bold text-[var(--ink-muted)] underline hover:text-[var(--accent)]"
-              >
-                操作說明
-              </button>
-            ) : null}
-            <span className="tabular text-[11px] font-bold text-[var(--accent-strong)]">
-              共 {draft.selections.length} 件
-            </span>
+      {/* 1. 主提問卡：您想在「XXX」放什麼？ */}
+      {activeBag ? (
+        <section
+          className="wire-card flex flex-col gap-3 !border-[var(--accent)]/60 !p-3.5"
+          aria-label="目前裝箱目標"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--line-soft)] bg-[var(--paper)]">
+                <BagGlyph type={activeBag.type} color={activeBag.color} size={28} />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-[15px] font-black leading-snug text-[var(--ink)]">
+                  您想在「{activeBag.name}」放什麼？
+                </h2>
+                <p className="text-[11px] font-semibold text-[var(--ink-soft)]">
+                  此包已放入 {bagCountMap.get(activeBag.localId) ?? 0} 件
+                  {activeBagParent ? ` · 放在「${activeBagParent.name}」內` : ""}
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {!showGuide ? (
+                <button
+                  type="button"
+                  onClick={() => setGuideOpenOverride(true)}
+                  className="rounded-lg px-2 py-1 text-[11px] font-bold text-[var(--ink-muted)] hover:bg-[var(--paper-subtle)] hover:text-[var(--accent)]"
+                >
+                  說明
+                </button>
+              ) : null}
+              {draft.bags.length > 1 ? (
+                <button
+                  type="button"
+                  onClick={nextBag}
+                  className="inline-flex items-center gap-0.5 rounded-full border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[#d5ece2]"
+                >
+                  <span>下一個包</span>
+                  <IconChevronRight size={13} />
+                </button>
+              ) : null}
+            </div>
           </div>
-        </div>
-        <div className="destination-picks" role="radiogroup" aria-label="放入目標包包">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={targetBagId === null}
-            onClick={() => setTargetBagId(null)}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-extrabold transition ${
-              targetBagId === null
-                ? "border-[var(--accent)] bg-[var(--accent)] text-white"
-                : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)]"
-            }`}
-          >
-            <IconBolt size={13} />
-            <span>智慧分袋</span>
-          </button>
-          {draft.bags.map((bag) => {
-            const active = targetBagId === bag.localId;
-            const count = bagCountMap.get(bag.localId) ?? 0;
-            return (
-              <button
-                key={bag.localId}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => setTargetBagId(bag.localId)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-bold transition ${
-                  active
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-white"
-                    : "border-[var(--line)] bg-white text-[var(--ink)]"
-                }`}
-              >
-                <span
-                  className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/15"
-                  style={{ background: bag.color }}
-                />
-                <span className="max-w-[96px] truncate">{bag.name}</span>
-                <span
-                  className={`tabular rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                    active ? "bg-white/20 text-white" : "bg-[var(--paper-subtle)] text-[var(--ink-soft)]"
+
+          {/* 全部包包切換列 */}
+          <div className="destination-picks" role="radiogroup" aria-label="切換要裝的包包">
+            {draft.bags.map((bag) => {
+              const active = bag.localId === activeBag.localId;
+              const count = bagCountMap.get(bag.localId) ?? 0;
+              return (
+                <button
+                  key={bag.localId}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setSelectedBagId(bag.localId)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-bold transition ${
+                    active
+                      ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                      : "border-[var(--line)] bg-white text-[var(--ink)]"
                   }`}
                 >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-[11px] font-medium text-[var(--ink-muted)]">
-          {activeTargetBag
-            ? `接下來勾選的物品會直接放進「${activeTargetBag.name}」；點右側標籤可隨時換包。`
-            : "目前為智慧分袋：勾選即依物品屬性自動放入最適合的包；想集中塞某包請先點上方包名。"}
-        </p>
-      </section>
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/15"
+                    style={{ background: bag.color }}
+                  />
+                  <span className="max-w-[96px] truncate">{bag.name}</span>
+                  <span
+                    className={`tabular rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                      active ? "bg-white/20 text-white" : "bg-[var(--paper-subtle)] text-[var(--ink-soft)]"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
-      {/* 2. 搜尋 ＋ 快速自訂物品按鈕 */}
+      {/* 2. 搜尋 ＋ 新增物品按鈕 */}
       <div className="flex items-center gap-2">
         <label className="flex flex-1 items-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3 py-2">
           <span className="text-[var(--ink-soft)]">
@@ -365,14 +424,15 @@ export function StepItems({
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜尋任何物品或分類…"
+            placeholder="搜尋想放的物品…"
             className="w-full bg-transparent text-sm outline-none placeholder:text-[var(--ink-muted)]"
           />
         </label>
         <button
           type="button"
+          data-testid="open-add-custom-item"
           onClick={() => {
-            if (activeTab !== "recommended" && categories.some((c) => c.id === activeTab)) {
+            if (activeTab !== "special" && activeTab !== "all" && categories.some((c) => c.id === activeTab)) {
               patch({ customItemCategoryId: activeTab });
             }
             setCustomSheetOpen(true);
@@ -380,29 +440,46 @@ export function StepItems({
           className="wire-btn !min-h-[42px] shrink-0 gap-1 !px-3 !text-xs"
         >
           <IconPlus size={14} />
-          <span>自訂</span>
+          <span>新增物品</span>
         </button>
       </div>
 
-      {/* 3. 分類頁籤（一次專心看一個分類，不用無限往下滑） */}
+      {/* 3. 分類頁籤：特殊情境（若有）＋ 全部物品 ＋ 各分類 */}
       {!q ? (
         <div className="destination-picks" role="tablist" aria-label="物品分類">
+          {specialRows.length > 0 ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "special"}
+              onClick={() => setActiveTab("special")}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-extrabold transition ${
+                activeTab === "special"
+                  ? "border-[#8a6508] bg-[#8a6508] text-white"
+                  : "border-[#e6c98e] bg-[var(--gold-soft)] text-[var(--accent-gold)]"
+              }`}
+            >
+              <span>✨ 特殊情境（{specialTypeLabels.slice(0, 2).join("・")}{specialTypeLabels.length > 2 ? "…" : ""}）</span>
+              <span className="tabular text-[10.5px] opacity-85">
+                {specialRows.filter((r) => r.selection).length}/{specialRows.length}
+              </span>
+            </button>
+          ) : null}
+
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "recommended"}
-            onClick={() => setActiveTab("recommended")}
+            aria-selected={activeTab === "all"}
+            onClick={() => setActiveTab("all")}
             className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-extrabold transition ${
-              activeTab === "recommended"
+              activeTab === "all"
                 ? "border-[var(--ink)] bg-[var(--ink)] text-white"
                 : "border-[var(--line)] bg-white text-[var(--ink-soft)]"
             }`}
           >
-            <span>✨ 情境推薦</span>
-            <span className="tabular text-[10.5px] opacity-80">
-              {recommendedRows.filter((r) => r.selection).length}/{recommendedRows.length}
-            </span>
+            <span>全部物品</span>
           </button>
+
           {categories.map((category) => {
             const list = allCategoryRowsMap.get(category.id) ?? [];
             const selectedCount = list.filter((row) => Boolean(row.selection)).length;
@@ -436,18 +513,19 @@ export function StepItems({
         </div>
       ) : null}
 
-      {/* 4. 當前分類物品清單 */}
+      {/* 4. 物品清單區 */}
       <section className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
-        {!q && activeTab === "recommended" && activeContextLabels.length > 0 ? (
-          <div className="border-b border-[var(--line-soft)] bg-[var(--paper)] px-3.5 py-2 text-[11px] font-semibold text-[var(--ink-soft)]">
-            已依「{draft.city || "目的地"} · {activeContextLabels.join("、")}」挑出建議必帶物品
+        {!q && activeTab === "special" && specialRows.length > 0 ? (
+          <div className="border-b border-[#f0dfb9] bg-[var(--gold-soft)]/70 px-3.5 py-2 text-[11px] font-bold text-[var(--accent-gold)]">
+            依你選的「{specialTypeLabels.join("、")}」額外整理的專屬物品，點選即可放進「{activeBag?.name}」
           </div>
         ) : null}
 
         {displayedRows.length > 0 ? (
           <ul className="divide-y divide-[var(--line-soft)] px-3">
             {displayedRows.map((row) => {
-              const checked = Boolean(row.selection);
+              const inActiveBag = Boolean(row.selection && activeBag && row.selection.bagLocalId === activeBag.localId);
+              const inOtherBag = Boolean(row.selection && activeBag && row.selection.bagLocalId !== activeBag.localId);
               const assignedBag = row.selection
                 ? draft.bags.find((bag) => bag.localId === row.selection?.bagLocalId) ?? null
                 : null;
@@ -459,12 +537,14 @@ export function StepItems({
                         type="checkbox"
                         className="h-4 w-4 shrink-0 rounded accent-[var(--accent)]"
                         data-testid={row.itemId ? `item-${row.itemId}` : undefined}
-                        checked={checked}
+                        checked={inActiveBag}
                         onChange={() => handleRowToggle(row)}
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate">{row.label}</span>
-                        {q || activeTab === "recommended" ? (
+                        <span className={`block truncate ${inOtherBag ? "text-[var(--ink-soft)]" : ""}`}>
+                          {row.label}
+                        </span>
+                        {q || activeTab === "special" || activeTab === "all" ? (
                           <span className="block text-[10.5px] font-medium text-[var(--ink-muted)]">
                             {row.categoryName}
                             {row.note ? ` · ${row.note}` : ""}
@@ -477,14 +557,20 @@ export function StepItems({
                       <button
                         type="button"
                         onClick={() => setRebindSelectionId(row.selection!.localId)}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-1 text-[11px] font-extrabold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-extrabold transition ${
+                          inActiveBag
+                            ? "border-[#cfe3d9] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                            : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink-soft)]"
+                        }`}
                       >
                         <span
                           className="h-2 w-2 shrink-0 rounded-full"
                           style={{ background: assignedBag.color }}
                         />
-                        <span className="max-w-[84px] truncate">{assignedBag.name}</span>
-                        <IconChevronDown size={11} className="text-[var(--ink-muted)]" />
+                        <span className="max-w-[84px] truncate">
+                          {inActiveBag ? "已放入此包" : `已在 ${assignedBag.name}`}
+                        </span>
+                        <IconChevronDown size={11} className="opacity-70" />
                       </button>
                     ) : null}
                   </div>
@@ -494,7 +580,7 @@ export function StepItems({
           </ul>
         ) : (
           <p className="px-4 py-8 text-center text-xs font-semibold text-[var(--ink-muted)]">
-            {q ? `找不到「${query}」，點右上角「＋ 自訂」即可直接加入` : "這個分類目前沒有物品"}
+            {q ? `找不到「${query}」，點右上角「＋ 新增物品」即可直接放進「${activeBag?.name}」` : "這個分類目前沒有物品"}
           </p>
         )}
       </section>
@@ -519,7 +605,7 @@ export function StepItems({
         </button>
       </div>
 
-      {/* 換包 BottomSheet（不讓列表上下跳動） */}
+      {/* 換包 BottomSheet */}
       <BottomSheet
         open={Boolean(rebindSelection)}
         title={`把「${rebindLabel}」放到哪個包？`}
@@ -577,10 +663,10 @@ export function StepItems({
         ) : null}
       </BottomSheet>
 
-      {/* 自訂物品／新增分類 BottomSheet */}
+      {/* 新增自訂物品／分類 BottomSheet */}
       <BottomSheet
         open={customSheetOpen}
-        title="新增自訂物品或分類"
+        title={activeBag ? `新增物品放進「${activeBag.name}」` : "新增自訂物品"}
         onClose={() => setCustomSheetOpen(false)}
       >
         <div className="flex flex-col gap-4">
@@ -589,22 +675,22 @@ export function StepItems({
             onSubmit={(event) => {
               event.preventDefault();
               if (!draft.customItemName.trim()) return;
-              addCustom(targetBagId);
+              addCustom(activeBag?.localId ?? null);
               setCustomSheetOpen(false);
             }}
           >
             <label className="wire-field">
-              自訂物品名稱
+              物品名稱
               <input
                 data-testid="field-custom-item"
-                placeholder="例：隱形眼鏡日拋、頸枕"
+                placeholder="例：隱形眼鏡日拋、頸枕、伴手禮清單"
                 value={draft.customItemName}
                 onChange={(event) => patch({ customItemName: event.target.value })}
                 required
               />
             </label>
             <label className="wire-field">
-              所屬分類
+              歸類於
               <select
                 value={draft.customItemCategoryId}
                 onChange={(event) => patch({ customItemCategoryId: event.target.value })}
@@ -618,9 +704,7 @@ export function StepItems({
             </label>
             <button type="submit" className="wire-btn wire-btn-primary w-full">
               <IconCheck size={15} />
-              <span>
-                {activeTargetBag ? `加入並放進「${activeTargetBag.name}」` : "加入清單（智慧分袋）"}
-              </span>
+              <span>{activeBag ? `加入並放進「${activeBag.name}」` : "加入清單"}</span>
             </button>
           </form>
 

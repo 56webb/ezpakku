@@ -4,22 +4,22 @@ import type { BagType } from "@/lib/types";
 export type BagPref = BagType | "personal" | "main";
 
 export const CATEGORY_BAG_PREFS: Record<string, BagPref[]> = {
-  clothes: ["suitcase", "backpack", "sling"],
-  toiletries: ["pouch", "suitcase", "backpack", "sling"],
-  toiletry: ["pouch", "suitcase", "backpack", "sling"],
-  skincare: ["pouch", "suitcase", "backpack"],
-  makeup: ["pouch", "suitcase", "backpack"],
-  electronics: ["backpack", "anti_theft", "sling", "suitcase"],
-  docs: ["anti_theft", "wallet", "backpack", "sling"],
-  health: ["backpack", "pouch", "anti_theft", "suitcase"],
-  misc: ["suitcase", "backpack", "sling"],
-  outdoor: ["backpack", "suitcase", "sling"],
-  event: ["suitcase", "backpack", "sling"],
-  beach: ["suitcase", "backpack", "sling"],
-  ski: ["suitcase", "backpack", "sling"],
-  business: ["suitcase", "backpack", "sling"],
-  kids: ["suitcase", "backpack", "sling"],
-  custom: ["suitcase", "backpack", "sling"],
+  clothes: ["packing_cube", "suitcase", "carryon_case", "duffel", "backpack", "sling"],
+  toiletries: ["pouch", "suitcase", "carryon_case", "backpack", "sling"],
+  toiletry: ["pouch", "suitcase", "carryon_case", "backpack", "sling"],
+  skincare: ["pouch", "suitcase", "carryon_case", "backpack"],
+  makeup: ["pouch", "suitcase", "carryon_case", "backpack"],
+  electronics: ["tech_pouch", "backpack", "briefcase", "anti_theft", "sling", "suitcase"],
+  docs: ["wallet", "anti_theft", "sling", "backpack"],
+  health: ["pouch", "backpack", "anti_theft", "suitcase"],
+  misc: ["suitcase", "carryon_case", "backpack", "tote", "sling"],
+  outdoor: ["gear_bag", "backpack", "duffel", "suitcase", "sling"],
+  event: ["backpack", "tote", "sling", "suitcase"],
+  beach: ["suitcase", "duffel", "tote", "backpack", "sling"],
+  ski: ["gear_bag", "suitcase", "duffel", "backpack"],
+  business: ["briefcase", "backpack", "carryon_case", "suitcase"],
+  kids: ["diaper_bag", "backpack", "suitcase", "tote"],
+  custom: ["suitcase", "carryon_case", "backpack", "sling"],
 };
 
 /** 隨身優先：斜背／防盜／錢包，再退到後揹包與其他隨身包。 */
