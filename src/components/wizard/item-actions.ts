@@ -1,7 +1,8 @@
 import { resolveBagIndex } from "@/lib/bag-prefs";
 import { bagPrefsForItem } from "@/lib/catalog/local";
+import { generatePackingList } from "@/lib/rules/generator";
 import { systemItems } from "@/lib/seed";
-import { templateItemIds } from "@/lib/templates";
+import { matchCatalogItemId, templateItemIds } from "@/lib/templates";
 import {
   selectionKey,
   type Draft,
@@ -19,7 +20,74 @@ export function preferredBagLocalId(draft: Draft, name: string, categoryId: stri
   return draft.bags[index]?.localId ?? draft.bags[0]?.localId ?? null;
 }
 
+/** 依步驟 2 的地點、天數、氣候與 10 種旅行情境產出推薦物品（供細節控預勾與情境推薦頁籤使用）。 */
+export function recommendedCatalogItems(draft: Draft): {
+  itemId: string | null;
+  name: string;
+  categoryId: string;
+  note: string;
+  tags: string[];
+}[] {
+  const days = Math.max(1, Number(draft.days) || 1);
+  const generated = generatePackingList({
+    countryName: draft.country.trim() || draft.location.trim(),
+    startDate: draft.startDate,
+    days,
+    types: draft.travelTypes.length > 0 ? draft.travelTypes : ["city"],
+    luggage: "checked",
+    climate: draft.weatherClimate || "auto",
+  });
+  const seenItemIds = new Set<string>();
+  const seenNames = new Set<string>();
+  const list: { itemId: string | null; name: string; categoryId: string; note: string; tags: string[] }[] = [];
+  for (const item of generated.items) {
+    const matchedId = matchCatalogItemId(item.customName, item.categoryId, systemItems);
+    if (matchedId) {
+      if (seenItemIds.has(matchedId)) continue;
+      seenItemIds.add(matchedId);
+      const catalogItem = systemItems.find((entry) => entry.id === matchedId);
+      list.push({
+        itemId: matchedId,
+        name: catalogItem?.name ?? item.customName,
+        categoryId: catalogItem?.categoryId ?? item.categoryId,
+        note: item.note,
+        tags: item.tags,
+      });
+    } else {
+      if (seenNames.has(item.customName)) continue;
+      seenNames.add(item.customName);
+      list.push({
+        itemId: null,
+        name: item.customName,
+        categoryId: item.categoryId,
+        note: item.note,
+        tags: item.tags,
+      });
+    }
+  }
+  return list;
+}
+
 export function autoCheckRecommended(draft: Draft): DraftSelection[] {
+  const recommended = recommendedCatalogItems(draft);
+  if (recommended.length > 0) {
+    const selections: DraftSelection[] = [];
+    for (const entry of recommended) {
+      const bagLocalId = preferredBagLocalId(draft, entry.name, entry.categoryId);
+      if (!bagLocalId) continue;
+      selections.push({
+        localId: crypto.randomUUID(),
+        itemId: entry.itemId,
+        customName: entry.itemId ? null : entry.name,
+        categoryId: entry.categoryId,
+        bagLocalId,
+        note: entry.note,
+        tags: entry.tags,
+      });
+    }
+    return selections;
+  }
+
   const ids = templateItemIds({
     location: draft.location || `${draft.country} ${draft.city}`,
     days: Number(draft.days) || 1,
@@ -145,20 +213,8 @@ export function assignBag(ctx: WizardItemCtx, bagLocalId: string) {
   }
 }
 
-export function toggleItem(ctx: WizardItemCtx, itemId: string) {
+export function toggleItem(ctx: WizardItemCtx, itemId: string, targetBagLocalId?: string | null) {
   const { draft, patch } = ctx;
-  if (draft.pendingKey) {
-    patch({ error: "請先把正在分配的物品放進包包" });
-    return;
-  }
-  const key = `item:${itemId}`;
-  if (draft.batch) {
-    const batchSelected = draft.batchSelected.includes(key)
-      ? draft.batchSelected.filter((entry) => entry !== key)
-      : [...draft.batchSelected, key];
-    patch({ batchSelected, error: "" });
-    return;
-  }
   const existing = draft.selections.find((selection) => selection.itemId === itemId);
   if (existing) {
     patch({
@@ -170,7 +226,9 @@ export function toggleItem(ctx: WizardItemCtx, itemId: string) {
   }
   const item = systemItems.find((entry) => entry.id === itemId);
   if (!item) return;
-  const bagLocalId = preferredBagLocalId(draft, item.name, item.categoryId);
+  const validTarget =
+    targetBagLocalId && draft.bags.some((b) => b.localId === targetBagLocalId) ? targetBagLocalId : null;
+  const bagLocalId = validTarget ?? preferredBagLocalId(draft, item.name, item.categoryId);
   if (!bagLocalId) {
     patch({ error: "請先新增至少一個包包" });
     return;
@@ -192,18 +250,16 @@ export function toggleItem(ctx: WizardItemCtx, itemId: string) {
   });
 }
 
-export function addCustom(ctx: WizardItemCtx) {
+export function addCustom(ctx: WizardItemCtx, targetBagLocalId?: string | null) {
   const { draft, patch } = ctx;
   const name = draft.customItemName.trim();
   if (!name) {
     patch({ error: "請填自訂物品名稱" });
     return;
   }
-  if (draft.pendingKey) {
-    patch({ error: "請先把正在分配的物品放進包包" });
-    return;
-  }
-  const bagLocalId = preferredBagLocalId(draft, name, draft.customItemCategoryId);
+  const validTarget =
+    targetBagLocalId && draft.bags.some((b) => b.localId === targetBagLocalId) ? targetBagLocalId : null;
+  const bagLocalId = validTarget ?? preferredBagLocalId(draft, name, draft.customItemCategoryId);
   if (!bagLocalId) {
     patch({ error: "請先新增至少一個包包" });
     return;

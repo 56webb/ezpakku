@@ -23,8 +23,8 @@ import {
   lockMode,
   saveBasics,
 } from "@/components/wizard/flow-actions";
-import { addCategory, hideCategory, moveCategory } from "@/components/wizard/category-actions";
-import { addCustom, assignBag, goItems, toggleItem } from "@/components/wizard/item-actions";
+import { addCategory } from "@/components/wizard/category-actions";
+import { addCustom, goItems, toggleItem } from "@/components/wizard/item-actions";
 import { StepBagForm } from "@/components/wizard/step-bag-form";
 import { StepBags } from "@/components/wizard/step-bags";
 import { StepBasics } from "@/components/wizard/step-basics";
@@ -211,12 +211,9 @@ export function WizardScreen() {
             draft={draft}
             patch={patch}
             categories={categories}
-            toggleItem={(itemId) => toggleItem(items, itemId)}
-            assignBag={(bagLocalId) => assignBag(items, bagLocalId)}
-            moveCategory={(categoryId, direction) => moveCategory(items, categoryId, direction)}
-            hideCategory={(categoryId) => hideCategory(items, categoryId)}
+            toggleItem={(itemId, targetBagLocalId) => toggleItem(items, itemId, targetBagLocalId)}
             addCategory={() => addCategory(items)}
-            addCustom={() => addCustom(items)}
+            addCustom={(targetBagLocalId) => addCustom(items, targetBagLocalId)}
             goBack={() => goBack(flow)}
           />
         )}
