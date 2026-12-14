@@ -64,9 +64,15 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
 
   const parsedDays = Number(draft.days);
   const validDays = Number.isInteger(parsedDays) && parsedDays >= 1 && parsedDays <= 365;
+  const formatWithWeekday = (iso: string) => {
+    const weekdays = ["日", "一", "二", "三", "四", "五", "六"];
+    const date = new Date(`${iso}T00:00:00`);
+    const wd = Number.isNaN(date.getTime()) ? "" : `（${weekdays[date.getDay()]}）`;
+    return `${iso.replaceAll("-", "/")}${wd}`;
+  };
   const dateRangeSummary =
     isIsoDate(draft.startDate) && validDays
-      ? `${draft.startDate.replaceAll("-", "/")} ～ ${addDays(draft.startDate, parsedDays - 1).replaceAll("-", "/")}，共 ${parsedDays} 天${parsedDays > 1 ? ` ${parsedDays - 1} 夜` : ""}`
+      ? `${formatWithWeekday(draft.startDate)} ～ ${formatWithWeekday(addDays(draft.startDate, parsedDays - 1))}，共 ${parsedDays} 天${parsedDays > 1 ? ` ${parsedDays - 1} 夜` : ""}`
       : "";
 
   return (

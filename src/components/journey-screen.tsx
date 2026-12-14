@@ -274,7 +274,11 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
 
   function handleSealClick(bag: Bag, bagRows: JourneyItem[]) {
     if (!bag.sealed) {
-      const openCount = bagRows.filter((row) => !row.isChecked).length;
+      const openItemCount = bagRows.filter((row) => !row.isChecked).length;
+      const openChildBagCount = bags.filter(
+        (child) => child.parentBagId === bag.id && !child.packedIntoParent,
+      ).length;
+      const openCount = openItemCount + openChildBagCount;
       if (openCount > 0) {
         setSealConfirm({ bag, openCount });
         return;
@@ -1138,12 +1142,19 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
             <BagColorPicker value={bagColor} onChange={setBagColor} />
           </div>
 
+          {bagSheetMode === "edit" && editingBagId && bags.length <= 1 ? (
+            <p className="text-[11px] font-semibold text-[var(--ink-muted)]">
+              至少需保留 1 個包包，無法刪除最後一個包包。
+            </p>
+          ) : null}
+
           <div className="mt-2 flex gap-2">
             {bagSheetMode === "edit" && editingBagId ? (
               <button
                 type="button"
                 data-testid="request-delete-bag"
-                className="wire-btn wire-btn-danger"
+                disabled={bags.length <= 1}
+                className="wire-btn wire-btn-danger disabled:cursor-not-allowed disabled:opacity-45"
                 onClick={() => {
                   const target = bags.find((entry) => entry.id === editingBagId) ?? null;
                   setBagSheetMode(null);

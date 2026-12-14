@@ -163,7 +163,7 @@ export function IconWardrobeScreen({ activeId }: { activeId: string }) {
           <ol className="space-y-1.5 text-xs leading-5 text-[var(--ink-soft)]">
             <li>
               <strong className="text-[var(--ink)]">iPhone（Safari）</strong>：確認上方已選好喜歡的造型 →
-              點瀏覽器底部「<strong>分享</strong>」按鈕 → 選「<strong>加入主畫面</strong>」→ 點「新增」。
+              點瀏覽器底部「<strong>分享 ⍐</strong>」按鈕 → 選「<strong>加入主畫面</strong>」→ 點「新增」。
             </li>
             <li>
               <strong className="text-[var(--ink)]">Android（Chrome）</strong>：點右上角「<strong>⋮</strong>」選單 →

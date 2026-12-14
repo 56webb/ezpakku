@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   IconCheck,
   IconChevronDown,
@@ -8,7 +8,7 @@ import {
   IconPlus,
   IconSearch,
 } from "@/components/icons";
-import { BagGlyph, BottomSheet } from "@/components/ui";
+import { BagGlyph, BottomSheet, ToastBar } from "@/components/ui";
 import { recommendedCatalogItems } from "@/components/wizard/item-actions";
 import { TRAVEL_TYPES, type TravelType } from "@/lib/rules/generator";
 import { clampQuantity, defaultQuantityForItem } from "@/lib/quantity";
@@ -77,6 +77,20 @@ export function StepItems({
   const [rebindSelectionId, setRebindSelectionId] = useState<string | null>(null);
   const [qtyEditingSelectionId, setQtyEditingSelectionId] = useState<string | null>(null);
   const [customSheetOpen, setCustomSheetOpen] = useState(false);
+  const [moveToast, setMoveToast] = useState("");
+  const moveToastTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (moveToastTimer.current) window.clearTimeout(moveToastTimer.current);
+    };
+  }, []);
+
+  function showMoveToast(message: string) {
+    if (moveToastTimer.current) window.clearTimeout(moveToastTimer.current);
+    setMoveToast(message);
+    moveToastTimer.current = window.setTimeout(() => setMoveToast(""), 2400);
+  }
 
   const guideDismissed = useSyncExternalStore(
     subscribeGuide,
@@ -231,13 +245,17 @@ export function StepItems({
         }
         return;
       }
-      // 已在其他包 → 直接移進目前這個包
+      // 已在其他包 → 直接移進目前這個包，並跳輕量提示避免無聲轉移
+      const fromBag = draft.bags.find((b) => b.localId === row.selection?.bagLocalId);
       patch({
         selections: draft.selections.map((sel) =>
           sel.localId === row.selection?.localId ? { ...sel, bagLocalId: activeBag.localId } : sel,
         ),
         error: "",
       });
+      if (fromBag) {
+        showMoveToast(`已從「${fromBag.name}」移至「${activeBag.name}」`);
+      }
       return;
     }
 
@@ -803,6 +821,7 @@ export function StepItems({
           </form>
         </div>
       </BottomSheet>
+      <ToastBar message={moveToast} />
     </div>
   );
 }
