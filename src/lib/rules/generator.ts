@@ -6,7 +6,17 @@ import { BAG_COLORS } from "@/lib/constants";
 import { categoryIds } from "@/lib/seed";
 import type { BagType } from "@/lib/types";
 
-export type TravelType = "city" | "beach" | "ski" | "business" | "kids";
+export type TravelType =
+  | "city"
+  | "beach"
+  | "ski"
+  | "business"
+  | "kids"
+  | "roadtrip"
+  | "onsen"
+  | "camping"
+  | "photo"
+  | "concert";
 export type LuggagePlan = "checked";
 export type ClimateChoice = "auto" | "hot" | "warm" | "cool" | "cold";
 
@@ -134,11 +144,16 @@ export const SAFETY_TAGS: Record<string, SafetyTag> = Object.fromEntries(
 );
 
 export const TRAVEL_TYPES: { id: TravelType; label: string }[] = [
-  { id: "city", label: "城市" },
-  { id: "beach", label: "海島" },
-  { id: "ski", label: "滑雪" },
-  { id: "business", label: "出差" },
-  { id: "kids", label: "帶小孩" },
+  { id: "city", label: "城市觀光" },
+  { id: "beach", label: "海島玩水" },
+  { id: "ski", label: "滑雪賞雪" },
+  { id: "business", label: "商務出差" },
+  { id: "kids", label: "親子帶小孩" },
+  { id: "roadtrip", label: "自駕租車" },
+  { id: "onsen", label: "泡湯溫泉" },
+  { id: "camping", label: "露營山系" },
+  { id: "photo", label: "攝影追景" },
+  { id: "concert", label: "演唱會／追星" },
 ];
 
 export const LUGGAGE_PLANS: { id: LuggagePlan; label: string }[] = [

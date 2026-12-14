@@ -1190,6 +1190,116 @@
    "when": {
     "luggage": ["checked"]
    }
+  },
+  {
+   "id": "roadtrip-license",
+   "name": { "zh-tw": "駕照＋譯本／國際駕照" },
+   "category": "docs",
+   "qty": 1,
+   "bag": "personal",
+   "bagPrefs": ["wallet", "sling", "anti_theft", "backpack"],
+   "when": { "types": ["roadtrip"] },
+   "note": { "zh-tw": "日本自駕需台灣駕照正本＋日文譯本；歐美需國際駕照" }
+  },
+  {
+   "id": "roadtrip-car-mount",
+   "name": { "zh-tw": "車用手機架與車充" },
+   "category": "electronics",
+   "qty": 1,
+   "bag": "personal",
+   "bagPrefs": ["backpack", "sling", "suitcase"],
+   "when": { "types": ["roadtrip"] }
+  },
+  {
+   "id": "onsen-hair-tie",
+   "name": { "zh-tw": "髮圈／浴帽" },
+   "category": "toiletries",
+   "qty": 1,
+   "bag": "main",
+   "bagPrefs": ["pouch", "suitcase", "backpack"],
+   "when": { "types": ["onsen"] }
+  },
+  {
+   "id": "onsen-wet-bag",
+   "name": { "zh-tw": "泡湯防水收納袋" },
+   "category": "misc",
+   "qty": 1,
+   "bag": "main",
+   "bagPrefs": ["pouch", "suitcase", "backpack"],
+   "when": { "types": ["onsen"] }
+  },
+  {
+   "id": "camping-repellent",
+   "name": { "zh-tw": "防蚊液" },
+   "category": "outdoor",
+   "qty": 1,
+   "bag": "main",
+   "bagPrefs": ["backpack", "pouch", "suitcase"],
+   "when": { "types": ["camping"] }
+  },
+  {
+   "id": "camping-headlamp",
+   "name": { "zh-tw": "頭燈／手電筒" },
+   "category": "outdoor",
+   "qty": 1,
+   "bag": "personal",
+   "bagPrefs": ["backpack", "sling", "suitcase"],
+   "when": { "types": ["camping"] }
+  },
+  {
+   "id": "camping-windbreaker",
+   "name": { "zh-tw": "防風防水外套" },
+   "category": "clothes",
+   "qty": 1,
+   "bag": "main",
+   "bagPrefs": ["suitcase", "backpack"],
+   "when": { "types": ["camping"] }
+  },
+  {
+   "id": "photo-camera",
+   "name": { "zh-tw": "相機與備用電池" },
+   "category": "electronics",
+   "qty": 1,
+   "bag": "personal",
+   "bagPrefs": ["backpack", "sling"],
+   "when": { "types": ["photo"] },
+   "tags": ["lithium"]
+  },
+  {
+   "id": "photo-sd-card",
+   "name": { "zh-tw": "記憶卡與拭鏡布" },
+   "category": "electronics",
+   "qty": 1,
+   "bag": "personal",
+   "bagPrefs": ["backpack", "pouch", "sling"],
+   "when": { "types": ["photo"] }
+  },
+  {
+   "id": "concert-tickets",
+   "name": { "zh-tw": "演唱會門票／會員證件" },
+   "category": "event",
+   "qty": 1,
+   "bag": "personal",
+   "bagPrefs": ["wallet", "sling", "anti_theft", "backpack"],
+   "when": { "types": ["concert"] }
+  },
+  {
+   "id": "concert-lightstick",
+   "name": { "zh-tw": "應援手燈與備用電池" },
+   "category": "event",
+   "qty": 1,
+   "bag": "personal",
+   "bagPrefs": ["backpack", "sling", "suitcase"],
+   "when": { "types": ["concert"] }
+  },
+  {
+   "id": "concert-binoculars",
+   "name": { "zh-tw": "輕量望遠鏡" },
+   "category": "event",
+   "qty": 1,
+   "bag": "personal",
+   "bagPrefs": ["sling", "backpack"],
+   "when": { "types": ["concert"] }
   }
  ]
 }

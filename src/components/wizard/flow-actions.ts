@@ -119,9 +119,14 @@ export function saveBasics(ctx: WizardFlowCtx) {
     return;
   }
 
+  const detailTypeLabels = ctx.draft.travelTypes
+    .map((id) => TRAVEL_TYPES.find((entry) => entry.id === id)?.label)
+    .filter((label): label is string => Boolean(label));
+
   ctx.patch({
     country,
     location: city,
+    purpose: detailTypeLabels.join("、"),
     step: "bags",
     error: "",
   });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { IconChevronRight } from "@/components/icons";
 import { BottomSheet } from "@/components/ui";
 import { isHighVoltage, needsAdapter, type RuleCountry } from "@/lib/rules/generator";
 
@@ -189,12 +190,12 @@ export function PowerPlugBadge({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`inline-flex items-center gap-1.5 rounded-full border text-[11px] font-bold transition hover:brightness-95 ${
-          compact ? "px-2 py-0.5" : "px-2.5 py-1"
+        className={`inline-flex items-center gap-1.5 rounded-full border text-[11px] font-bold shadow-xs transition hover:brightness-95 active:scale-[0.98] ${
+          compact ? "px-2.5 py-1" : "px-3 py-1"
         } ${
           adapterNeeded
-            ? "border-[#edd9b2] bg-[var(--gold-soft)] text-[var(--accent-gold)]"
-            : "border-[var(--line)] bg-[var(--paper-subtle)] text-[var(--ink)]"
+            ? "border-[#e6c98e] bg-[var(--gold-soft)] text-[var(--accent-gold)]"
+            : "border-[var(--line)] bg-white text-[var(--ink)] hover:border-[var(--accent)]"
         }`}
         title="點擊查看斜 45 度插頭示意圖與電壓說明"
       >
@@ -209,6 +210,7 @@ export function PowerPlugBadge({
             {adapterNeeded ? "需轉接" : "可直插"}
           </span>
         ) : null}
+        <IconChevronRight size={13} className="opacity-70" />
       </button>
 
       <BottomSheet

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ClimateChoice } from "@/lib/rules/generator";
-import { precipLabel, type WeatherDay, type WeatherResult } from "@/lib/weather";
+import type { WeatherDay, WeatherResult } from "@/lib/weather";
 import { IconChevronDown, WeatherIcon, type WeatherVisualKind } from "@/components/icons";
 
 /** 預設先列這麼多天；超過可展開看完整列表。 */
@@ -17,6 +17,15 @@ type Props = {
   compact?: boolean;
   onClimate?: (climate: ClimateChoice) => void;
 };
+
+function formatPrecipDetail(day: Pick<WeatherDay, "precip" | "precipChance">): string {
+  const hasChance = day.precipChance != null && day.precipChance >= 40;
+  if (day.precip === "snow") return hasChance ? `降雪 ${day.precipChance}%` : "下雪";
+  if (day.precip === "mix") return hasChance ? `雨雪 ${day.precipChance}%` : "雨雪";
+  if (day.precip === "rain") return hasChance ? `降雨 ${day.precipChance}%` : "下雨";
+  if (hasChance) return `降雨 ${day.precipChance}%`;
+  return "";
+}
 
 function dayVisualKind(day: Pick<WeatherDay, "tMax" | "tMin" | "precip" | "precipChance">): WeatherVisualKind {
   if (day.precip === "snow" || day.precip === "mix") return "snow";
@@ -160,17 +169,17 @@ export function WeatherHint({
                 <p className="text-xs leading-5 text-[var(--ink-soft)]">{weather.summary}</p>
                 <ul className="max-h-48 divide-y divide-[var(--line-soft)] overflow-y-auto text-xs">
                   {visibleDays.map((day) => {
-                    const label = precipLabel(day.precip);
-                    const chance =
-                      day.precipChance != null && day.precipChance >= 40 ? `${day.precipChance}%` : "";
-                    const detail = [label, chance].filter(Boolean).join(" ");
+                    const detail = formatPrecipDetail(day);
                     return (
-                      <li key={day.date} className="flex items-center justify-between gap-2 py-1.5">
-                        <span className="flex items-center gap-2 font-semibold text-[var(--ink)]">
-                          <WeatherIcon kind={dayVisualKind(day)} size={16} />
-                          <span className="tabular">{day.date}</span>
+                      <li
+                        key={day.date}
+                        className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.25fr)] items-center gap-2 py-1.5"
+                      >
+                        <span className="tabular font-semibold text-[var(--ink)]">{day.date}</span>
+                        <span className="flex justify-center">
+                          <WeatherIcon kind={dayVisualKind(day)} size={22} />
                         </span>
-                        <span className="tabular font-bold text-[var(--ink-soft)]">
+                        <span className="tabular text-right font-bold text-[var(--ink-soft)]">
                           {Math.round(day.tMin)}–{Math.round(day.tMax)}°C
                           {detail ? <span className="ml-1.5 text-[var(--accent)]">{detail}</span> : null}
                         </span>
@@ -221,19 +230,19 @@ export function WeatherHint({
               ? `共 ${totalDays} 天；畫面先列 ${WEATHER_PREVIEW_DAYS} 天，可展開看完整列表。`
               : `共 ${totalDays} 天每日溫度與降雨參考`}
           </p>
-          <ul className="max-h-52 divide-y divide-[var(--line-soft)] overflow-y-auto rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-1 text-xs">
+          <ul className="max-h-56 divide-y divide-[var(--line-soft)] overflow-y-auto rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-1 text-xs">
             {visibleDays.map((day) => {
-              const label = precipLabel(day.precip);
-              const chance =
-                day.precipChance != null && day.precipChance >= 40 ? `降水 ${day.precipChance}%` : "";
-              const detail = [label, chance].filter(Boolean).join(" · ");
+              const detail = formatPrecipDetail(day);
               return (
-                <li key={day.date} className="flex items-center justify-between gap-2 py-1.5">
-                  <span className="flex items-center gap-2 font-semibold text-[var(--ink)]">
-                    <WeatherIcon kind={dayVisualKind(day)} size={16} />
-                    <span className="tabular">{day.date}</span>
+                <li
+                  key={day.date}
+                  className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.3fr)] items-center gap-2 py-2"
+                >
+                  <span className="tabular font-semibold text-[var(--ink)]">{day.date}</span>
+                  <span className="flex justify-center">
+                    <WeatherIcon kind={dayVisualKind(day)} size={24} />
                   </span>
-                  <span className="tabular font-bold text-[var(--ink-soft)]">
+                  <span className="tabular text-right font-bold text-[var(--ink-soft)]">
                     {Math.round(day.tMin)}～{Math.round(day.tMax)}°C
                     {detail ? <span className="ml-1.5 font-semibold text-[#3b82b8]">{detail}</span> : null}
                   </span>
