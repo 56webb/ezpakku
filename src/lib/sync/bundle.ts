@@ -30,6 +30,8 @@ export function journeyBundlePayload(state: AppState, journeyId: string) {
       color: bag.color,
       sort_order: bag.sortOrder,
       sealed: bag.sealed,
+      parent_bag_id: bag.parentBagId ?? null,
+      packed_into_parent: Boolean(bag.packedIntoParent),
     })),
     categories: categories.map((row) => ({
       category_id: row.categoryId,

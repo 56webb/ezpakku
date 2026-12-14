@@ -28,6 +28,8 @@ type DbBag = {
   color: string;
   sort_order: number;
   sealed: boolean;
+  parent_bag_id?: string | null;
+  packed_into_parent?: boolean | null;
 };
 
 type DbJourneyItem = {
@@ -156,15 +158,23 @@ export async function pullCloudIntoState(state: AppState, userId: string): Promi
     bags: [
       ...state.bags.filter((bag) => demoJourneyIds.has(bag.journeyId)),
       ...((bagsData as DbBag[] | null) ?? []).map(
-        (bag): Bag => ({
-          id: bag.id,
-          journeyId: bag.journey_id,
-          name: bag.name,
-          type: bag.type,
-          color: bag.color,
-          sortOrder: bag.sort_order,
-          sealed: bag.sealed,
-        }),
+        (bag): Bag => {
+          const prevLocal = state.bags.find((entry) => entry.id === bag.id);
+          return {
+            id: bag.id,
+            journeyId: bag.journey_id,
+            name: bag.name,
+            type: bag.type,
+            color: bag.color,
+            sortOrder: bag.sort_order,
+            sealed: bag.sealed,
+            parentBagId: bag.parent_bag_id ?? prevLocal?.parentBagId ?? null,
+            packedIntoParent:
+              typeof bag.packed_into_parent === "boolean"
+                ? bag.packed_into_parent
+                : (prevLocal?.packedIntoParent ?? false),
+          };
+        },
       ),
     ],
     journeyItems: [
@@ -251,6 +261,7 @@ export async function createJourneyOnCloud(
       type: fallbackEnum ? (LEGACY_BAG_TYPE_FALLBACK[bag.type] ?? "custom") : bag.type,
       color: bag.color,
       sort_order: bag.sortOrder,
+      parent_bag_key: bag.parentBagId ? (bagKeyById.get(bag.parentBagId) ?? null) : null,
     })),
     p_categories: categories.map((row) => {
       const category = state.categories.find((entry) => entry.id === row.categoryId);

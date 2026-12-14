@@ -5,7 +5,7 @@ import { RequireUser } from "@/components/ui";
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "新建清單 · EZpakku",
+  title: "新建清單",
   description: "建立旅行打包清單",
 };
 

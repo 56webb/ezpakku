@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "Catalog 後台 · EZpakku",
+  title: "Catalog 後台",
   robots: { index: false, follow: false },
 };
 

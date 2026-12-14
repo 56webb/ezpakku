@@ -6,7 +6,7 @@ import { Phone } from "@/components/ui";
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "登入 · EZpakku",
+  title: "登入",
   robots: { index: false, follow: false },
 };
 

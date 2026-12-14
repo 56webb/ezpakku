@@ -4,7 +4,7 @@ import { ShareScreen } from "@/components/share-screen";
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "分享清單 · EZpakku",
+  title: "分享清單",
   robots: { index: false, follow: false },
 };
 

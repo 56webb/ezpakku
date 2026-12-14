@@ -85,6 +85,7 @@ type StoreValue = {
   share: (journeyId: string, permission: SharePermission) => ReturnType<typeof setSharePermission>;
   acceptShare: (token: string) => ReturnType<typeof openShare>;
   journeys: ReturnType<typeof visibleJourneys>;
+  resolveJourneyId: (id: string) => string;
   syncNow: () => Promise<void>;
 };
 
@@ -158,6 +159,19 @@ export function useStore() {
   return value;
 }
 
+const replacedJourneyIds = new Map<string, string>();
+
+function formatFriendlySyncError(raw?: string): string {
+  if (!raw) return "稍後會自動重試同步";
+  if (/permission denied|42501|42P17|infinite recursion/i.test(raw)) {
+    return "雲端同步暫時受限，變更已先存於本機";
+  }
+  if (/network|fetch|offline/i.test(raw)) {
+    return "網路不穩，變更已先存於本機";
+  }
+  return raw.length > 36 ? "雲端同步暫時異常，已先存於本機" : raw;
+}
+
 function guardEditLock(journeyId: string): string | null {
   const status = getLockSnapshot()[journeyId];
   if (status?.status === "blocked") return status.reason ?? "其他人正在編輯這份清單";
@@ -197,7 +211,7 @@ function scheduleJourneyPush(journeyId: string) {
       }
       return;
     }
-    setSyncNotice({ kind: "pending", message: result.reason ?? "稍後會再試著同步" });
+    setSyncNotice({ kind: "pending", message: formatFriendlySyncError(result.reason) });
   })();
 }
 
@@ -206,24 +220,53 @@ async function uploadNewJourney(localId: string) {
   setSyncNotice({ kind: "syncing", message: "上傳新清單…" });
   const current = getAppSnapshot();
   if (!current) return localId;
+
+  // 先記下本機包包的排序與包中包索引對照，確保雲端拉回後 parentBagId 絕對不遺失
+  const localBags = current.bags
+    .filter((bag) => bag.journeyId === localId)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const localBagIndexById = new Map(localBags.map((bag, idx) => [bag.id, idx]));
+  const localParentIndexByIdx = localBags.map((bag) =>
+    bag.parentBagId ? (localBagIndexById.get(bag.parentBagId) ?? null) : null,
+  );
+
   const created = await createJourneyOnCloud(current, localId);
   if (!created.ok) {
-    setSyncNotice({ kind: "error", message: created.reason });
+    setSyncNotice({ kind: "error", message: formatFriendlySyncError(created.reason) });
     return localId;
   }
+  replacedJourneyIds.set(localId, created.cloudId);
   const userId = current.sessionUserId;
   if (userId) {
-    // 清掉本機這份，改拉雲端（id／包包 id 以雲為準）
-    updateAppState((state) => ({
-      ...state,
-      journeys: state.journeys.filter((journey) => journey.id !== localId),
-      bags: state.bags.filter((bag) => bag.journeyId !== localId),
-      journeyItems: state.journeyItems.filter((item) => item.journeyId !== localId),
-      journeyCategories: state.journeyCategories.filter((row) => row.journeyId !== localId),
-    }));
+    // 先拉雲端資料再一次性替換，避免畫面出現找不到清單的空窗期
     const after = getAppSnapshot() ?? current;
-    const merged = await pullCloudIntoState(after, userId);
-    updateAppState(() => merged);
+    const pulled = await pullCloudIntoState(after, userId);
+
+    const cloudBags = pulled.bags
+      .filter((bag) => bag.journeyId === created.cloudId)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    const parentPatchByCloudBagId = new Map<string, string>();
+    cloudBags.forEach((cloudBag, idx) => {
+      if (cloudBag.parentBagId) return;
+      const parentIdx = localParentIndexByIdx[idx];
+      if (parentIdx != null && cloudBags[parentIdx] && cloudBags[parentIdx].id !== cloudBag.id) {
+        parentPatchByCloudBagId.set(cloudBag.id, cloudBags[parentIdx].id);
+      }
+    });
+
+    updateAppState(() => ({
+      ...pulled,
+      journeys: pulled.journeys.filter((journey) => journey.id !== localId),
+      bags: pulled.bags
+        .filter((bag) => bag.journeyId !== localId)
+        .map((bag) =>
+          parentPatchByCloudBagId.has(bag.id)
+            ? { ...bag, parentBagId: parentPatchByCloudBagId.get(bag.id) ?? null }
+            : bag,
+        ),
+      journeyItems: pulled.journeyItems.filter((item) => item.journeyId !== localId),
+      journeyCategories: pulled.journeyCategories.filter((row) => row.journeyId !== localId),
+    }));
   }
   setSyncNotice({ kind: "ok", message: "新清單已上雲" });
   return created.cloudId;
@@ -268,6 +311,7 @@ function createStoreValue(state: AppState): StoreValue {
     travelDayCount: user ? travelDays(state, user.id) : 0,
     quote: user ? quoteCreate(user, ownedJourneyCount(state, user.id)) : null,
     journeys: user ? visibleJourneys(state, user.id) : [],
+    resolveJourneyId: (id) => replacedJourneyIds.get(id) ?? id,
     syncNow: async () => {
       if (!user || !isSupabaseConfigured()) return;
       const current = getAppSnapshot();

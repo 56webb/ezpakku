@@ -125,18 +125,26 @@ export function HomeScreen() {
         {/* 左側總覽欄（手機在上，桌機固定左側） */}
         <aside className="workspace-aside flex flex-col gap-3">
           <section className="wire-card flex flex-col gap-3">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="brand-mark">OVERVIEW</p>
-                <h1 className="mt-0.5 text-xl font-black tracking-tight text-[var(--ink)]">{zhTW.myLists}</h1>
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="shrink-0">
+                  <p className="brand-mark">OVERVIEW</p>
+                  <h1 className="mt-0.5 whitespace-nowrap text-xl font-black tracking-tight text-[var(--ink)]">
+                    {zhTW.myLists}
+                  </h1>
+                </div>
               </div>
               {sync.kind !== "idle" && sync.message ? (
-                <span
+                <p
                   role="status"
-                  className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--accent-strong)]"
+                  className={`self-start rounded-full px-2.5 py-1 text-[11px] font-bold leading-snug ${
+                    sync.kind === "error" || sync.kind === "pending"
+                      ? "bg-[var(--gold-soft)] text-[var(--accent-gold)]"
+                      : "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                  }`}
                 >
                   {sync.message}
-                </span>
+                </p>
               ) : null}
             </div>
 

@@ -49,14 +49,21 @@ import { WeatherHint } from "@/components/weather-hint";
 
 type ViewMode = "bags" | "all";
 
-export function JourneyScreen({ journeyId }: { journeyId: string }) {
+export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }) {
   const store = useStore();
   const router = useRouter();
+  const journeyId = store.resolveJourneyId(rawJourneyId);
   const journey = store.state.journeys.find((entry) => entry.id === journeyId);
   const user = store.user;
   const mayEdit = Boolean(user && journey && canEditJourney(store.state, user.id, journey.id));
   const editLock = useEditLock(journeyId, user?.id ?? null, mayEdit);
   const writeBlocked = editLock.status === "blocked" || editLock.status === "acquiring";
+
+  useEffect(() => {
+    if (journeyId !== rawJourneyId) {
+      router.replace(`/journey/${journeyId}`);
+    }
+  }, [journeyId, rawJourneyId, router]);
 
   const [error, setError] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("bags");
