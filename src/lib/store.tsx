@@ -181,6 +181,11 @@ function guardEditLock(journeyId: string): string | null {
 
 function scheduleJourneyPush(journeyId: string) {
   if (!isSupabaseConfigured()) return;
+  const snapshot = getAppSnapshot();
+  const targetJourney = snapshot?.journeys.find((entry) => entry.id === journeyId);
+  if (snapshot?.sessionUserId?.startsWith("demo-") || targetJourney?.ownerId.startsWith("demo-")) {
+    return;
+  }
   enqueueJourneySync(journeyId);
   setSyncNotice({ kind: "syncing", message: "同步中…" });
   void (async () => {
@@ -217,9 +222,13 @@ function scheduleJourneyPush(journeyId: string) {
 
 async function uploadNewJourney(localId: string) {
   if (!isSupabaseConfigured()) return localId;
-  setSyncNotice({ kind: "syncing", message: "上傳新清單…" });
   const current = getAppSnapshot();
   if (!current) return localId;
+  const localJourney = current.journeys.find((entry) => entry.id === localId);
+  if (current.sessionUserId?.startsWith("demo-") || localJourney?.ownerId.startsWith("demo-")) {
+    return localId;
+  }
+  setSyncNotice({ kind: "syncing", message: "上傳新清單…" });
 
   // 先記下本機包包的排序與包中包索引對照，確保雲端拉回後 parentBagId 絕對不遺失
   const localBags = current.bags
@@ -233,6 +242,9 @@ async function uploadNewJourney(localId: string) {
   const created = await createJourneyOnCloud(current, localId);
   if (!created.ok) {
     setSyncNotice({ kind: "error", message: formatFriendlySyncError(created.reason) });
+    return localId;
+  }
+  if (created.cloudId === localId) {
     return localId;
   }
   replacedJourneyIds.set(localId, created.cloudId);
