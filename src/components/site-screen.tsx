@@ -123,6 +123,16 @@ export function SiteScreen() {
             <span>旅伴分享給你的可編輯清單不佔用自己的欄位，隨時一起打包。</span>
           </p>
         </section>
+
+        <footer className="flex items-center justify-center gap-3 pt-1 text-xs text-[var(--ink-muted)]">
+          <Link href="/privacy" className="hover:text-[var(--ink)] hover:underline">
+            隱私權政策
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/terms" className="hover:text-[var(--ink)] hover:underline">
+            服務條款
+          </Link>
+        </footer>
       </main>
     </Phone>
   );

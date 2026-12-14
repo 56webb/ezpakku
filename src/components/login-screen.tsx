@@ -13,7 +13,7 @@ import { IconAlert, IconBolt, IconGoogle, IconLine, IconUsers } from "@/componen
 import { ErrorText, Phone } from "@/components/ui";
 
 function safeNext(value: string | null): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
   return value;
 }
 
@@ -189,8 +189,16 @@ export function LoginScreen() {
           ) : null}
         </div>
 
-        <footer className="flex items-center justify-between border-t border-[var(--line-soft)] pt-3 text-xs text-[var(--ink-muted)]">
-          <span>EZpakku</span>
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line-soft)] pt-3 text-xs text-[var(--ink-muted)]">
+          <div className="flex items-center gap-2.5">
+            <Link href="/privacy" className="hover:text-[var(--ink)] hover:underline">
+              隱私權政策
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link href="/terms" className="hover:text-[var(--ink)] hover:underline">
+              服務條款
+            </Link>
+          </div>
           <Link href="/site" className="font-semibold text-[var(--accent)] hover:underline">
             認識 EZpakku 特色 ›
           </Link>

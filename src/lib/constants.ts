@@ -10,7 +10,7 @@ export const LOCK_TTL_MS = 90_000;
 export const LOCK_HEARTBEAT_MS = 20_000;
 
 export const LOGIN_DISCLAIMER =
-  "使用 Google 帳號僅用於同步與分享清單，不會寄送廣告信，也不會將資料用於其他用途。";
+  "使用 Google 或 LINE 帳號僅用於同步與分享清單，不會寄送廣告信，也不會將資料用於其他用途。";
 
 export type BagZone = "checked" | "carryon" | "organizer";
 

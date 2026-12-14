@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { ShareScreen } from "@/components/share-screen";
-import { RequireUser } from "@/components/ui";
 
 export const instant = false;
 
@@ -11,9 +10,5 @@ export const metadata: Metadata = {
 
 export default async function Page({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  return (
-    <RequireUser>
-      <ShareScreen key={token} token={token} />
-    </RequireUser>
-  );
+  return <ShareScreen key={token} token={token} />;
 }

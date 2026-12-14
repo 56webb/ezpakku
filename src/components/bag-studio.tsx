@@ -301,13 +301,8 @@ export function BagStudio({
         ) : null}
       </section>
 
-      {/* 下方：主力箱包 / 袋中袋兩分頁，點任一款彈出抽屜加入 */}
+      {/* 下方：大箱 / 小包兩分頁，點任一款彈出抽屜加入 */}
       <section className="wire-card flex flex-col gap-3" aria-label="選擇包包種類">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-extrabold text-[var(--ink)]">新增包包</span>
-          <span className="text-[11px] font-semibold text-[var(--ink-soft)]">點選包款立即設定並加入</span>
-        </div>
-
         <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--paper-subtle)] p-1">
           <button
             type="button"

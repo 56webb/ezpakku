@@ -23,14 +23,19 @@ type Props = {
   goBack: () => void;
 };
 
-/** 4 個日本都市 + 2 個韓國都市直接呈現，其餘透過「其他國家」彈出式選單挑選 */
+/** 熱門 11 都市直接呈現，其餘透過「其他國家」彈出式選單挑選 */
 const FEATURED_CITIES: { country: string; city: string }[] = [
   { country: "日本", city: "東京" },
   { country: "日本", city: "大阪" },
   { country: "日本", city: "沖繩" },
   { country: "日本", city: "福岡" },
+  { country: "日本", city: "北海道" },
+  { country: "日本", city: "京都" },
   { country: "韓國", city: "首爾" },
-  { country: "韓國", city: "濟州島" },
+  { country: "韓國", city: "釜山" },
+  { country: "泰國", city: "曼谷" },
+  { country: "香港", city: "香港" },
+  { country: "新加坡", city: "新加坡" },
 ];
 
 const COUNTRY_REGIONS: { label: string; ids: string[] }[] = [

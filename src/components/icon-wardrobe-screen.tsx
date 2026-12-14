@@ -8,12 +8,15 @@ import {
   getAppIcon,
   setStoredAppIconId,
 } from "@/lib/app-icons";
+import { useStore } from "@/lib/store";
 import { IconCheck, IconChevronLeft } from "@/components/icons";
 import { Phone } from "@/components/ui";
 
 export function IconWardrobeScreen({ activeId }: { activeId: string }) {
   const router = useRouter();
+  const store = useStore();
   const active = getAppIcon(activeId);
+  const backHref = store.user ? "/" : "/site";
 
   // 若使用者是從手機桌面捷徑打開此安裝頁，直接無縫導回首頁。
   useEffect(() => {
@@ -39,7 +42,7 @@ export function IconWardrobeScreen({ activeId }: { activeId: string }) {
       header={
         <header className="pack-header">
           <div className="flex items-center gap-2">
-            <Link href="/" className="icon-btn !h-8 !w-8 !rounded-full" aria-label="返回首頁">
+            <Link href={backHref} className="icon-btn !h-8 !w-8 !rounded-full" aria-label="返回">
               <IconChevronLeft size={18} />
             </Link>
             <div>
@@ -49,7 +52,7 @@ export function IconWardrobeScreen({ activeId }: { activeId: string }) {
               </p>
             </div>
           </div>
-          <Link href="/" className="text-xs font-extrabold text-[var(--accent)] hover:underline">
+          <Link href={backHref} className="text-xs font-extrabold text-[var(--accent)] hover:underline">
             完成
           </Link>
         </header>

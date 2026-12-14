@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import type { PublicSharePayload } from "@/app/api/share/[token]/route";
 import { isIsoDate, todayISO } from "@/lib/dates";
 import { bagsFor, itemsFor, journeyItemName, ownedJourneyCount, quoteCreate } from "@/lib/domain";
 import { useStore } from "@/lib/store";
@@ -16,29 +17,107 @@ export function ShareScreen({ token }: { token: string }) {
   const [copyError, setCopyError] = useState("");
   const [copyOpen, setCopyOpen] = useState(false);
   const [copyDate, setCopyDate] = useState(todayISO());
-  const share = store.state.shares.find((entry) => entry.token === token);
-  const journey = share
-    ? store.state.journeys.find((entry) => entry.id === share.journeyId)
+  const [remote, setRemote] = useState<PublicSharePayload | null>(null);
+  const [remoteError, setRemoteError] = useState("");
+  const [remoteSettled, setRemoteSettled] = useState(false);
+
+  const localShare = store.state.shares.find((entry) => entry.token === token);
+  const localJourney = localShare
+    ? store.state.journeys.find((entry) => entry.id === localShare.journeyId)
     : undefined;
   const joined = Boolean(
-    share &&
+    localShare &&
       store.user &&
-      (share.createdBy === store.user.id ||
+      (localShare.createdBy === store.user.id ||
         store.state.shareMembers.some(
-          (member) => member.shareId === share.id && member.userId === store.user?.id,
+          (member) => member.shareId === localShare.id && member.userId === store.user?.id,
         )),
   );
 
+  // 已登入且是可編輯分享：自動加入並導向共編清單
   useEffect(() => {
-    if (!share || share.permission !== "editable") return;
+    if (!store.user || !localShare || localShare.permission !== "editable") return;
     if (!joined) {
       store.acceptShare(token);
       return;
     }
-    router.replace(`/journey/${share.journeyId}`);
-  }, [joined, router, share, store, token]);
+    router.replace(`/journey/${localShare.journeyId}`);
+  }, [joined, localShare, router, store, token]);
 
-  if (!store.user) return null;
+  // 若本地 store 尚未有此分享（例如未登入訪客、或尚未同步的公開連結），向唯讀公開 API 載入
+  useEffect(() => {
+    if (localShare && localJourney) return;
+    let cancelled = false;
+    fetch(`/api/share/${encodeURIComponent(token)}`, { cache: "no-store" })
+      .then(async (res) => {
+        const json = (await res.json()) as PublicSharePayload | { ok: false; reason?: string };
+        if (cancelled) return;
+        if (!res.ok || !json.ok) {
+          setRemote(null);
+          setRemoteError(("reason" in json && json.reason) || "找不到這份分享，可能已被擁有者移除。");
+        } else {
+          setRemote(json);
+          setRemoteError("");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRemote(null);
+          setRemoteError("暫時無法讀取這份分享，請稍後再試。");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRemoteSettled(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [localJourney, localShare, token]);
+
+  const loadingRemote = !(localShare && localJourney) && !remoteSettled;
+
+  const backHref = store.user ? "/" : "/site";
+  const loginHref = `/login?next=${encodeURIComponent(`/share/${token}`)}`;
+
+  // 統一組裝唯讀展示資料（本地優先，其次公開 API）
+  const readOnlyView =
+    localShare?.permission === "read_only" && localJourney
+      ? {
+          journeyId: localJourney.id,
+          name: localJourney.name,
+          location: localJourney.location,
+          days: localJourney.days,
+          canDirectCopy: Boolean(store.user),
+          bags: bagsFor(store.state, localJourney.id).map((bag) => ({
+            id: bag.id,
+            name: bag.name,
+            type: bag.type,
+            color: bag.color,
+            items: itemsFor(store.state, localJourney.id)
+              .filter((item) => item.bagId === bag.id)
+              .map((item) => ({
+                id: item.id,
+                name: journeyItemName(store.state, item),
+              })),
+          })),
+        }
+      : remote?.permission === "read_only"
+        ? {
+            journeyId: remote.journey.id,
+            name: remote.journey.name,
+            location: remote.journey.location,
+            days: remote.journey.days,
+            canDirectCopy: false,
+            bags: remote.bags,
+          }
+        : null;
+
+  const isEditableShare = localShare?.permission === "editable" || remote?.permission === "editable";
+  const headerTitle =
+    readOnlyView?.name ??
+    localJourney?.name ??
+    (remote?.permission === "editable" ? remote.journeyName : undefined) ??
+    "分享清單";
 
   return (
     <Phone
@@ -46,87 +125,118 @@ export function ShareScreen({ token }: { token: string }) {
       header={
         <header className="pack-header">
           <div className="flex items-center gap-2.5">
-            <Link href="/" className="icon-btn" aria-label="回主頁">
+            <Link href={backHref} className="icon-btn" aria-label="返回">
               <IconChevronLeft size={19} />
             </Link>
             <BrandLockup size={30} subtitle="分享打包清單" />
           </div>
+          {!store.user ? (
+            <Link href={loginHref} className="text-xs font-extrabold text-[var(--accent)] hover:underline">
+              登入
+            </Link>
+          ) : null}
         </header>
       }
     >
       <main className="mx-auto flex max-w-[780px] flex-col gap-3 p-4 pb-10">
         <div className="wire-card flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
-            <h1 className="text-lg font-black text-[var(--ink)]">{journey?.name ?? "分享清單"}</h1>
-            {share?.permission === "read_only" ? (
+            <h1 className="text-lg font-black text-[var(--ink)]">{headerTitle}</h1>
+            {readOnlyView ? (
               <span className="rounded-full bg-[var(--paper-subtle)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--ink-soft)]">
                 唯讀檢視
               </span>
             ) : null}
           </div>
-          {journey ? (
+          {readOnlyView ? (
             <p className="text-xs font-semibold text-[var(--ink-soft)]">
-              {journey.location} · {journey.days} 天 · 複製一份即可變成你的專屬清單並自由調整。
+              {readOnlyView.location ? `${readOnlyView.location} · ` : ""}
+              {readOnlyView.days} 天 · 複製一份即可變成你的專屬清單並自由調整。
             </p>
           ) : null}
         </div>
 
-        {!share ? <ErrorText>找不到這份分享，可能已被擁有者移除。</ErrorText> : null}
+        {loadingRemote && !readOnlyView && !isEditableShare ? (
+          <p className="wire-card text-center text-sm font-semibold text-[var(--ink-soft)]">
+            正在載入分享清單…
+          </p>
+        ) : null}
+
+        {!loadingRemote && !readOnlyView && !isEditableShare ? (
+          <ErrorText>{remoteError || "找不到這份分享，可能已被擁有者移除。"}</ErrorText>
+        ) : null}
+
         <ErrorText>{copyError}</ErrorText>
 
-        {share?.permission === "read_only" && journey ? (
+        {readOnlyView ? (
           <>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {bagsFor(store.state, journey.id).map((bag) => {
-                const bagItems = itemsFor(store.state, journey.id).filter(
-                  (item) => item.bagId === bag.id,
-                );
-                return (
-                  <section key={bag.id} className="wire-card flex flex-col gap-2">
-                    <h2 className="flex items-center gap-2 text-sm font-black text-[var(--ink)]">
-                      <BagGlyph type={bag.type} color={bag.color} size={26} />
-                      <span>{bag.name}</span>
-                      <span className="tabular ml-auto text-xs font-bold text-[var(--ink-muted)]">
-                        {bagItems.length} 件
-                      </span>
-                    </h2>
-                    <ul className="divide-y divide-[var(--line-soft)] text-sm">
-                      {bagItems.map((item) => (
-                        <li key={item.id} className="py-1.5 font-medium text-[var(--ink)]">
-                          {journeyItemName(store.state, item)}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                );
-              })}
+              {readOnlyView.bags.map((bag) => (
+                <section key={bag.id} className="wire-card flex flex-col gap-2">
+                  <h2 className="flex items-center gap-2 text-sm font-black text-[var(--ink)]">
+                    <BagGlyph type={bag.type} color={bag.color} size={26} />
+                    <span>{bag.name}</span>
+                    <span className="tabular ml-auto text-xs font-bold text-[var(--ink-muted)]">
+                      {bag.items.length} 件
+                    </span>
+                  </h2>
+                  <ul className="divide-y divide-[var(--line-soft)] text-sm">
+                    {bag.items.map((item) => (
+                      <li key={item.id} className="py-1.5 font-medium text-[var(--ink)]">
+                        {item.name}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
             </div>
 
-            <button
-              type="button"
-              data-testid="copy-shared"
-              className="wire-btn wire-btn-primary w-full"
-              onClick={() => {
-                if (!store.user) return;
-                const quote = quoteCreate(store.user, ownedJourneyCount(store.state, store.user.id));
-                if (!quote.allowed) {
-                  setCopyError(quote.reason ?? "沒有空的旅程欄位");
-                  return;
-                }
-                setCopyOpen(true);
-                setCopyError("");
-              }}
-            >
-              <IconCopy size={16} />
-              <span>複製成我的打包清單</span>
-            </button>
+            {readOnlyView.canDirectCopy ? (
+              <button
+                type="button"
+                data-testid="copy-shared"
+                className="wire-btn wire-btn-primary w-full"
+                onClick={() => {
+                  if (!store.user) return;
+                  const quote = quoteCreate(store.user, ownedJourneyCount(store.state, store.user.id));
+                  if (!quote.allowed) {
+                    setCopyError(quote.reason ?? "沒有空的旅程欄位");
+                    return;
+                  }
+                  setCopyOpen(true);
+                  setCopyError("");
+                }}
+              >
+                <IconCopy size={16} />
+                <span>複製成我的打包清單</span>
+              </button>
+            ) : (
+              <Link href={loginHref} data-testid="login-to-copy" className="wire-btn wire-btn-primary w-full">
+                <IconCopy size={16} />
+                <span>{store.user ? "登入同步並複製這份清單" : "免費登入並複製成我的清單"}</span>
+              </Link>
+            )}
           </>
         ) : null}
 
-        {share?.permission === "editable" ? (
-          <p className="wire-card text-center text-sm font-semibold text-[var(--ink-soft)]">
-            正在進入可編輯共用清單…
-          </p>
+        {isEditableShare ? (
+          store.user ? (
+            <p className="wire-card text-center text-sm font-semibold text-[var(--ink-soft)]">
+              正在進入可編輯共用清單…
+            </p>
+          ) : (
+            <div className="wire-card flex flex-col items-center gap-3 py-6 text-center">
+              <p className="text-sm font-extrabold text-[var(--ink)]">
+                旅伴邀請你共同編輯這份打包清單
+              </p>
+              <p className="text-xs leading-5 text-[var(--ink-soft)]">
+                使用 Google 或 LINE 免費登入後，即可即時一起勾選與整理行李（不佔用你的免費旅程欄位）。
+              </p>
+              <Link href={loginHref} className="wire-btn wire-btn-primary w-full max-w-xs">
+                登入加入共編
+              </Link>
+            </div>
+          )
         ) : null}
       </main>
 
@@ -135,12 +245,12 @@ export function ShareScreen({ token }: { token: string }) {
           className="flex flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!journey) return;
+            if (!localJourney) return;
             if (!isIsoDate(copyDate)) {
               setCopyError("請選出發日");
               return;
             }
-            const result = store.copy(journey.id, copyDate, token);
+            const result = store.copy(localJourney.id, copyDate, token);
             if (!result.ok) {
               setCopyError(result.reason);
               return;

@@ -20,7 +20,9 @@ type GoogleUserInfo = {
 };
 
 function safeNext(value: unknown): string {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return "/";
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
+    return "/";
+  }
   return value;
 }
 
@@ -86,7 +88,7 @@ export async function GET(request: Request) {
       cache: "no-store",
     });
     const profile = (await infoRes.json()) as GoogleUserInfo;
-    if (!infoRes.ok || !profile.email || profile.email_verified === false) {
+    if (!infoRes.ok || !profile.email || profile.email_verified !== true) {
       return redirectLoginError(url.origin, "google_profile_failed");
     }
 
