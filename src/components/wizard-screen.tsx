@@ -159,7 +159,7 @@ export function WizardScreen() {
             </div>
             <button
               type="button"
-              className="rounded-lg px-2 py-1 text-xs font-bold text-[var(--ink-soft)] hover:bg-[var(--paper-subtle)] hover:text-[var(--ink)]"
+              className="inline-flex min-h-[38px] items-center rounded-lg px-3 text-xs font-bold text-[var(--ink-soft)] hover:bg-[var(--paper-subtle)] hover:text-[var(--ink)]"
               onClick={() => setAbandonOpen(true)}
             >
               放棄
