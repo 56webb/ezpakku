@@ -66,6 +66,7 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
   const [movingId, setMovingId] = useState<string | null>(null);
   const [noteEditingId, setNoteEditingId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
+  const [qtyEditingId, setQtyEditingId] = useState<string | null>(null);
 
   // 各種優雅 Bottom Sheet 狀態
   const [addingBagId, setAddingBagId] = useState<string | null>(null);
@@ -306,6 +307,8 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
   function renderItemRow(row: JourneyItem, bag: Bag | undefined) {
     const sealed = Boolean(bag?.sealed);
     const menuOpen = openMenuId === row.id;
+    const qty = row.quantity && row.quantity > 1 ? row.quantity : 1;
+    const qtyOpen = qtyEditingId === row.id;
     return (
       <li key={row.id} className={`pack-item ${row.isChecked ? "is-checked" : ""}`}>
         <div className="flex items-start justify-between gap-2">
@@ -326,6 +329,22 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
                 <span className="pack-item-name text-sm font-bold text-[var(--ink)]">
                   {journeyItemName(store.state, row)}
                 </span>
+                {qty > 1 ? (
+                  <button
+                    type="button"
+                    disabled={sealed || writeBlocked}
+                    aria-label="調整數量"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setQtyEditingId(qtyOpen ? null : row.id);
+                      setOpenMenuId(null);
+                    }}
+                    className="tabular rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[#cde8dc] disabled:opacity-60"
+                  >
+                    ×{qty}
+                  </button>
+                ) : null}
                 {(row.tags ?? []).map((tagId) => {
                   const tag = SAFETY_TAGS[tagId];
                   return (
@@ -378,6 +397,17 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
               type="button"
               className="pack-icon-btn"
               onClick={() => {
+                setQtyEditingId(qtyOpen ? null : row.id);
+                setOpenMenuId(null);
+              }}
+            >
+              <span className="tabular font-extrabold">×{qty}</span>
+              <span>數量</span>
+            </button>
+            <button
+              type="button"
+              className="pack-icon-btn"
+              onClick={() => {
                 setNoteEditingId(row.id);
                 setNoteDraft(row.note);
                 setOpenMenuId(null);
@@ -405,6 +435,48 @@ export function JourneyScreen({ journeyId }: { journeyId: string }) {
               <IconTrash size={13} />
               <span>移出</span>
             </button>
+          </div>
+        ) : null}
+
+        {qtyOpen && !sealed && !writeBlocked ? (
+          <div className="mt-2 flex items-center justify-between rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 pl-7">
+            <span className="text-xs font-bold text-[var(--ink-soft)]">攜帶數量</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="減少數量"
+                disabled={qty <= 1}
+                onClick={() => {
+                  const result = store.updateItemQuantity(row.id, qty - 1);
+                  if (!result.ok) setError(result.reason);
+                }}
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--line)] bg-white text-sm font-black text-[var(--ink)] transition hover:border-[var(--accent)] disabled:opacity-40"
+              >
+                −
+              </button>
+              <span className="tabular min-w-[26px] text-center text-sm font-black text-[var(--ink)]">
+                {qty}
+              </span>
+              <button
+                type="button"
+                aria-label="增加數量"
+                disabled={qty >= 99}
+                onClick={() => {
+                  const result = store.updateItemQuantity(row.id, qty + 1);
+                  if (!result.ok) setError(result.reason);
+                }}
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--line)] bg-white text-sm font-black text-[var(--ink)] transition hover:border-[var(--accent)] disabled:opacity-40"
+              >
+                ＋
+              </button>
+              <button
+                type="button"
+                className="ml-1 text-xs font-bold text-[var(--accent)] hover:underline"
+                onClick={() => setQtyEditingId(null)}
+              >
+                完成
+              </button>
+            </div>
           </div>
         ) : null}
 

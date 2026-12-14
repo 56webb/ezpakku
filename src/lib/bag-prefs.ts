@@ -12,6 +12,7 @@ export const CATEGORY_BAG_PREFS: Record<string, BagPref[]> = {
   electronics: ["tech_pouch", "backpack", "briefcase", "anti_theft", "sling", "suitcase"],
   docs: ["wallet", "anti_theft", "sling", "backpack"],
   health: ["pouch", "backpack", "anti_theft", "suitcase"],
+  medicine: ["pouch", "backpack", "anti_theft", "suitcase"],
   misc: ["suitcase", "carryon_case", "duffel", "large_backpack", "backpack", "tote", "sling"],
   outdoor: ["large_backpack", "gear_bag", "duffel", "backpack", "suitcase", "sling"],
   event: ["backpack", "tote", "sling", "suitcase"],

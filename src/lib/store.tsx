@@ -26,6 +26,7 @@ import {
   togglePacked,
   travelDays,
   updateItemNote,
+  updateItemQuantity,
   updateJourneyMeta,
   visibleJourneys,
 } from "@/lib/domain";
@@ -78,6 +79,7 @@ type StoreValue = {
   moveItem: (journeyItemId: string, bagId: string) => ReturnType<typeof moveJourneyItem>;
   toggleItem: (journeyItemId: string) => ReturnType<typeof togglePacked>;
   updateItemNote: (journeyItemId: string, note: string) => ReturnType<typeof updateItemNote>;
+  updateItemQuantity: (journeyItemId: string, quantity: number) => ReturnType<typeof updateItemQuantity>;
   removeItem: (journeyItemId: string) => ReturnType<typeof removeJourneyItem>;
   restoreItem: (item: Parameters<typeof restoreJourneyItem>[2]) => ReturnType<typeof restoreJourneyItem>;
   share: (journeyId: string, permission: SharePermission) => ReturnType<typeof setSharePermission>;
@@ -413,6 +415,13 @@ function createStoreValue(state: AppState): StoreValue {
       if (!item) return { ok: false, reason: "找不到物品" };
       return applyJourneyMutation(user?.id ?? null, item.journeyId, (current, userId) =>
         updateItemNote(current, userId, journeyItemId, note),
+      );
+    },
+    updateItemQuantity: (journeyItemId, quantity) => {
+      const item = state.journeyItems.find((entry) => entry.id === journeyItemId);
+      if (!item) return { ok: false, reason: "找不到物品" };
+      return applyJourneyMutation(user?.id ?? null, item.journeyId, (current, userId) =>
+        updateItemQuantity(current, userId, journeyItemId, quantity),
       );
     },
     removeItem: (journeyItemId) => {

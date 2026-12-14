@@ -72,6 +72,8 @@ export type JourneyItem = {
   sortOrder: number;
   tags: string[];
   note: string;
+  /** 物品數量（預設 1，消耗型衣物可依天數自動預設並自由增減） */
+  quantity?: number;
 };
 
 export type JourneyCategory = {
@@ -135,6 +137,7 @@ export type NewJourneyInput = {
     bagIndex: number;
     tags?: string[];
     note?: string;
+    quantity?: number;
   }[];
 };
 

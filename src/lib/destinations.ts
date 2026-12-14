@@ -116,7 +116,7 @@ export const destinations: DestinationCountry[] = [
     id: "mo",
     name: "澳門",
     places: [
-      { id: "cotai", name: "路氹金光大道豪華酒店度假村", longitude: 113.565, latitude: 22.1404 },
+      { id: "cotai", name: "路氹城", longitude: 113.565, latitude: 22.1404 },
       { id: "ruins-of-st-paul", name: "大三巴牌坊", longitude: 113.5408, latitude: 22.1975 },
       { id: "portuguese-food", name: "葡式美食", longitude: 113.5396, latitude: 22.1933 },
     ],

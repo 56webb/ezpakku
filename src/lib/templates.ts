@@ -17,14 +17,14 @@ export function templateItemIds(input: TemplateInput): string[] {
     itemIds.charger,
     itemIds.powerbank,
     itemIds.extensionCord,
-    itemIds.meds,
+    itemIds.coldMed,
+    itemIds.painMed,
     itemIds.thermometer,
     itemIds.masks,
     itemIds.quickDryTowel,
     itemIds.facewash,
     itemIds.bathScrub,
     itemIds.pajamas,
-    itemIds.dailyClothes,
     itemIds.shirt,
     itemIds.underwear,
     itemIds.pants,
@@ -46,7 +46,6 @@ export function templateItemIds(input: TemplateInput): string[] {
     ids.add(itemIds.laundry);
   }
   if (input.days >= 5) {
-    ids.add(itemIds.shirtExtra);
     ids.add(itemIds.dirtyLaundryBag);
   }
   if (input.days >= 7) {
@@ -54,7 +53,8 @@ export function templateItemIds(input: TemplateInput): string[] {
   }
   if (/海|灘|島|沖繩|墾丁/.test(place)) {
     ids.add(itemIds.swimsuit);
-    ids.add(itemIds.sunscreen);
+    ids.add(itemIds.faceSunscreen);
+    ids.add(itemIds.bodySunscreen);
   }
   if (/山|露營|登山/.test(place)) {
     ids.add(itemIds.fleece);

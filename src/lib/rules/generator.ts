@@ -72,6 +72,7 @@ const CATEGORY_MAP: Record<string, string> = {
   toiletries: categoryIds.toiletry,
   electronics: categoryIds.electronics,
   health: categoryIds.health,
+  medicine: categoryIds.medicine,
   misc: categoryIds.misc,
   skincare: categoryIds.skincare,
   makeup: categoryIds.makeup,

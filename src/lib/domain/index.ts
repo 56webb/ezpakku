@@ -27,5 +27,6 @@ export {
   removeJourneyItem,
   restoreJourneyItem,
   updateItemNote,
+  updateItemQuantity,
 } from "@/lib/domain/bags-items";
 export { setSharePermission, openShare } from "@/lib/domain/share";

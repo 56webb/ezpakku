@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { decodeNoteWithQuantity } from "@/lib/quantity";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { systemItems } from "@/lib/seed";
 import type { BagType } from "@/lib/types";
@@ -85,7 +86,7 @@ export async function GET(
       .order("sort_order", { ascending: true }),
     admin
       .from("journey_items")
-      .select("id, bag_id, item_id, custom_name, sort_order")
+      .select("id, bag_id, item_id, custom_name, note, sort_order")
       .eq("journey_id", share.journey_id)
       .order("sort_order", { ascending: true }),
   ]);
@@ -120,13 +121,17 @@ export async function GET(
     color: (bag.color as string) || "#168F5A",
     items: (journeyItems ?? [])
       .filter((item) => item.bag_id === bag.id)
-      .map((item) => ({
-        id: item.id as string,
-        name:
+      .map((item) => {
+        const baseName =
           (item.custom_name as string | null)?.trim() ||
           (item.item_id ? nameMap.get(item.item_id as string) : undefined) ||
-          "未命名物品",
-      })),
+          "未命名物品";
+        const { quantity } = decodeNoteWithQuantity(item.note as string | null | undefined);
+        return {
+          id: item.id as string,
+          name: quantity > 1 ? `${baseName} ×${quantity}` : baseName,
+        };
+      }),
   }));
 
   return NextResponse.json<PublicSharePayload>(

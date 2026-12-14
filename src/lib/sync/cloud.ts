@@ -1,3 +1,4 @@
+import { decodeNoteWithQuantity, encodeNoteWithQuantity } from "@/lib/quantity";
 import { FREE_JOURNEY_LIMIT, LEGACY_BAG_TYPE_FALLBACK } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { journeyBundlePayload } from "@/lib/sync/bundle";
@@ -169,18 +170,22 @@ export async function pullCloudIntoState(state: AppState, userId: string): Promi
     journeyItems: [
       ...state.journeyItems.filter((item) => demoJourneyIds.has(item.journeyId)),
       ...((itemsData as DbJourneyItem[] | null) ?? []).map(
-        (item): JourneyItem => ({
-          id: item.id,
-          journeyId: item.journey_id,
-          itemId: item.item_id,
-          customName: item.custom_name,
-          categoryId: item.category_id ?? fallbackCategory,
-          bagId: item.bag_id ?? "",
-          isChecked: item.is_checked,
-          sortOrder: item.sort_order,
-          tags: item.tags ?? [],
-          note: item.note ?? "",
-        }),
+        (item): JourneyItem => {
+          const decoded = decodeNoteWithQuantity(item.note);
+          return {
+            id: item.id,
+            journeyId: item.journey_id,
+            itemId: item.item_id,
+            customName: item.custom_name,
+            categoryId: item.category_id ?? fallbackCategory,
+            bagId: item.bag_id ?? "",
+            isChecked: item.is_checked,
+            sortOrder: item.sort_order,
+            tags: item.tags ?? [],
+            note: decoded.note,
+            quantity: decoded.quantity,
+          };
+        },
       ),
     ],
     journeyCategories: [
@@ -264,7 +269,7 @@ export async function createJourneyOnCloud(
       bag_key: bagKeyById.get(item.bagId) ?? "bag-0",
       sort_order: index,
       tags: item.tags,
-      note: item.note,
+      note: encodeNoteWithQuantity(item.note, item.quantity),
     })),
   });
 

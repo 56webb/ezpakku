@@ -279,7 +279,7 @@ export function WeatherHint({
                 className="wire-btn wire-btn-soft flex-1 !min-h-[38px] !text-xs"
                 data-testid="weather-screenshot-hint"
                 onClick={() =>
-                  setShotHint("展開後內容較長，建議截圖保存，之後打包可以對照每日天氣。")
+                  setShotHint("展開後內容較長，建議截圖儲存，之後打包可以對照每日天氣。")
                 }
               >
                 提醒截圖

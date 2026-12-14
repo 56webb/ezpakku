@@ -17,6 +17,7 @@ const CATEGORY_KEY_BY_ID: Record<string, string> = {
   [categoryIds.electronics]: "electronics",
   [categoryIds.docs]: "docs",
   [categoryIds.health]: "health",
+  [categoryIds.medicine]: "medicine",
   [categoryIds.misc]: "misc",
   [categoryIds.skincare]: "skincare",
   [categoryIds.makeup]: "makeup",

@@ -1,3 +1,4 @@
+import { clampQuantity } from "@/lib/quantity";
 import type { AppState, Bag, JourneyItem, Result } from "@/lib/types";
 import { bagsFor, canEditJourney, itemsFor } from "@/lib/domain/queries";
 
@@ -310,6 +311,29 @@ export function updateItemNote(
       ...state,
       journeyItems: state.journeyItems.map((entry) =>
         entry.id === journeyItemId ? { ...entry, note: note.trim() } : entry,
+      ),
+    },
+  };
+}
+
+export function updateItemQuantity(
+  state: AppState,
+  userId: string,
+  journeyItemId: string,
+  quantity: number,
+): Result<{ state: AppState }> {
+  const item = state.journeyItems.find((entry) => entry.id === journeyItemId);
+  if (!item) return { ok: false, reason: "找不到物品" };
+  if (!canEditJourney(state, userId, item.journeyId)) return { ok: false, reason: "你沒有編輯權限" };
+  const bag = state.bags.find((entry) => entry.id === item.bagId);
+  if (bag?.sealed) return { ok: false, reason: "這個包包已封箱，先開箱才能改數量" };
+  const nextQty = clampQuantity(quantity);
+  return {
+    ok: true,
+    state: {
+      ...state,
+      journeyItems: state.journeyItems.map((entry) =>
+        entry.id === journeyItemId ? { ...entry, quantity: nextQty } : entry,
       ),
     },
   };

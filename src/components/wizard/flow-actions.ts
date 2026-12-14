@@ -1,6 +1,7 @@
 import { clearDraft } from "@/lib/browser-state";
 import { isIsoDate } from "@/lib/dates";
 import { inferCountryFromText } from "@/lib/destinations";
+import { clampQuantity, defaultQuantityForItem } from "@/lib/quantity";
 import { generatePackingList, TRAVEL_TYPES } from "@/lib/rules/generator";
 import { systemItems } from "@/lib/seed";
 import { matchCatalogItemId } from "@/lib/templates";
@@ -77,15 +78,16 @@ export function saveBasics(ctx: WizardFlowCtx) {
       const matchedId = matchCatalogItemId(item.customName, item.categoryId, systemItems);
       if (matchedId && usedItemIds.has(matchedId)) continue;
       if (matchedId) usedItemIds.add(matchedId);
+      const catalogMatch = matchedId ? systemItems.find((entry) => entry.id === matchedId) : undefined;
+      const resolvedName = catalogMatch?.name ?? item.customName;
       items.push({
         itemId: matchedId,
         customName: matchedId ? null : item.customName,
-        categoryId: matchedId
-          ? systemItems.find((entry) => entry.id === matchedId)?.categoryId ?? item.categoryId
-          : item.categoryId,
+        categoryId: catalogMatch?.categoryId ?? item.categoryId,
         bagIndex: item.bagIndex >= 0 && item.bagIndex < generated.bags.length ? item.bagIndex : 0,
         tags: item.tags,
         note: item.note,
+        quantity: defaultQuantityForItem(resolvedName, days),
       });
     }
 
@@ -144,6 +146,7 @@ export function finish(ctx: WizardFlowCtx) {
       bagIndex: ctx.draft.bags.findIndex((bag) => bag.localId === selection.bagLocalId),
       tags: selection.tags ?? [],
       note: selection.note ?? "",
+      quantity: clampQuantity(selection.quantity ?? 1),
     }));
   const result = ctx.commit({
     mode: ctx.draft.mode,

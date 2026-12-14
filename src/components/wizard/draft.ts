@@ -21,6 +21,7 @@ export type DraftSelection = {
   bagLocalId: string;
   tags?: string[];
   note?: string;
+  quantity?: number;
 };
 
 export type Draft = {

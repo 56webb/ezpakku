@@ -1,5 +1,6 @@
 import { resolveBagIndex } from "@/lib/bag-prefs";
 import { bagPrefsForItem } from "@/lib/catalog/local";
+import { defaultQuantityForItem } from "@/lib/quantity";
 import { generatePackingList } from "@/lib/rules/generator";
 import { systemItems } from "@/lib/seed";
 import { matchCatalogItemId, templateItemIds } from "@/lib/templates";
@@ -83,6 +84,7 @@ export function autoCheckRecommended(draft: Draft): DraftSelection[] {
         bagLocalId,
         note: entry.note,
         tags: entry.tags,
+        quantity: defaultQuantityForItem(entry.name, Number(draft.days) || 1),
       });
     }
     return selections;
@@ -105,6 +107,7 @@ export function autoCheckRecommended(draft: Draft): DraftSelection[] {
       customName: null,
       categoryId: item.categoryId,
       bagLocalId,
+      quantity: defaultQuantityForItem(item.name, Number(draft.days) || 1),
     });
   }
   return selections;
@@ -166,6 +169,7 @@ export function assignBag(ctx: WizardItemCtx, bagLocalId: string) {
           customName: null,
           categoryId: item.categoryId,
           bagLocalId,
+          quantity: defaultQuantityForItem(item.name, Number(draft.days) || 1),
         },
       ],
       pendingKey: null,
@@ -234,6 +238,7 @@ export function toggleItem(ctx: WizardItemCtx, itemId: string, targetBagLocalId?
         customName: null,
         categoryId: item.categoryId,
         bagLocalId,
+        quantity: defaultQuantityForItem(item.name, Number(draft.days) || 1),
       },
     ],
     pendingKey: null,

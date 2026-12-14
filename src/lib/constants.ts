@@ -18,7 +18,7 @@ export type BagZone = "checked" | "carryon" | "organizer";
 export const BAG_TYPES = [
   // 大箱 / 大型託運（Checked，5 款）
   { id: "suitcase", label: "行李箱", hint: "24–32 吋硬殼箱", zone: "checked" as BagZone },
-  { id: "carryon_case", label: "登機箱", hint: "20 吋隨身拉桿箱", zone: "checked" as BagZone },
+  { id: "carryon_case", label: "登機箱", hint: "20 吋隨身行李箱", zone: "checked" as BagZone },
   { id: "duffel", label: "大型手提袋", hint: "軟質波士頓行李袋", zone: "checked" as BagZone },
   { id: "large_backpack", label: "大型後背包", hint: "長途・登山大容量", zone: "checked" as BagZone },
   { id: "custom_large", label: "自訂大行李", hint: "自由命名大型箱袋", zone: "checked" as BagZone },

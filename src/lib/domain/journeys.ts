@@ -1,4 +1,5 @@
 import { addDays, isIsoDate } from "@/lib/dates";
+import { clampQuantity } from "@/lib/quantity";
 import type { AppState, Journey, NewJourneyInput, Result } from "@/lib/types";
 import { bagsFor, canEditJourney, canReadWithToken, itemsFor } from "@/lib/domain/queries";
 import { ownedJourneyCount, quoteCreate } from "@/lib/domain/slots";
@@ -114,6 +115,7 @@ export function commitJourney(
         sortOrder: index,
         tags: row.tags ?? [],
         note: row.note ?? "",
+        quantity: clampQuantity(row.quantity ?? 1),
       })),
     ],
     journeyCategories: [

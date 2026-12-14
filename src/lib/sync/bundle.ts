@@ -1,3 +1,4 @@
+import { encodeNoteWithQuantity } from "@/lib/quantity";
 import type { AppState, Journey } from "@/lib/types";
 
 export function journeyBundlePayload(state: AppState, journeyId: string) {
@@ -44,7 +45,7 @@ export function journeyBundlePayload(state: AppState, journeyId: string) {
       is_checked: item.isChecked,
       sort_order: item.sortOrder,
       tags: item.tags,
-      note: item.note,
+      note: encodeNoteWithQuantity(item.note, item.quantity),
     })),
     baseUpdatedAt: journey.updatedAt ?? null,
   };

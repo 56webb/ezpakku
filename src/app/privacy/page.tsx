@@ -34,7 +34,7 @@ export default function PrivacyPolicyPage() {
             </p>
             <ul className="mt-2 list-disc space-y-1 pl-5">
               <li>
-                <strong>第三方登入基本資訊</strong>：若您選擇透過 Google 或 LINE 登入，我們僅會取得您授權的基本識別資訊（如顯示名稱、電子郵件地址與頭像網址），用於建立帳號與辨識身分。
+                <strong>第三方登入基本資訊</strong>：若您選擇透過 Google 或 LINE 登入，我們僅會取得您授權的基本識別資訊（如顯示名稱、電子郵件地址與大頭貼網址），用於建立帳號與辨識身分。
               </li>
               <li>
                 <strong>您主動建立的旅程與打包資料</strong>：包含您輸入的目的地、旅遊日期、包包配置、物品清單與勾選進度。

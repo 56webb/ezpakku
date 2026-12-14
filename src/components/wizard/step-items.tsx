@@ -11,6 +11,7 @@ import {
 import { BagGlyph, BottomSheet } from "@/components/ui";
 import { recommendedCatalogItems } from "@/components/wizard/item-actions";
 import { TRAVEL_TYPES, type TravelType } from "@/lib/rules/generator";
+import { clampQuantity, defaultQuantityForItem } from "@/lib/quantity";
 import { systemItems } from "@/lib/seed";
 import type { Category } from "@/lib/types";
 import type { Draft, DraftSelection } from "@/components/wizard/draft";
@@ -73,6 +74,7 @@ export function StepItems({
   const [query, setQuery] = useState("");
   const [selectedBagId, setSelectedBagId] = useState<string>(draft.bags[0]?.localId ?? "");
   const [rebindSelectionId, setRebindSelectionId] = useState<string | null>(null);
+  const [qtyEditingSelectionId, setQtyEditingSelectionId] = useState<string | null>(null);
   const [customSheetOpen, setCustomSheetOpen] = useState(false);
 
   const guideDismissed = useSyncExternalStore(
@@ -253,8 +255,17 @@ export function StepItems({
           bagLocalId: activeBag.localId,
           note: row.note,
           tags: row.tags,
+          quantity: defaultQuantityForItem(row.label, Number(draft.days) || 1),
         },
       ],
+      error: "",
+    });
+  }
+
+  function setSelectionQuantity(localId: string, nextQty: number) {
+    const qty = clampQuantity(nextQty);
+    patch({
+      selections: draft.selections.map((sel) => (sel.localId === localId ? { ...sel, quantity: qty } : sel)),
       error: "",
     });
   }
@@ -529,6 +540,8 @@ export function StepItems({
               const assignedBag = row.selection
                 ? draft.bags.find((bag) => bag.localId === row.selection?.bagLocalId) ?? null
                 : null;
+              const qty = clampQuantity(row.selection?.quantity ?? 1);
+              const qtyOpen = Boolean(row.selection && qtyEditingSelectionId === row.selection.localId);
               return (
                 <li key={row.key} className="py-2.5">
                   <div className="flex items-center justify-between gap-2">
@@ -541,8 +554,28 @@ export function StepItems({
                         onChange={() => handleRowToggle(row)}
                       />
                       <span className="min-w-0 flex-1">
-                        <span className={`block truncate ${inOtherBag ? "text-[var(--ink-soft)]" : ""}`}>
-                          {row.label}
+                        <span className="flex items-center gap-1.5">
+                          <span className={`truncate ${inOtherBag ? "text-[var(--ink-soft)]" : ""}`}>
+                            {row.label}
+                          </span>
+                          {row.selection ? (
+                            <button
+                              type="button"
+                              aria-label={`調整「${row.label}」數量`}
+                              onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                setQtyEditingSelectionId(qtyOpen ? null : row.selection!.localId);
+                              }}
+                              className={`tabular shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-extrabold transition ${
+                                qty > 1
+                                  ? "bg-[var(--accent)] text-white"
+                                  : "bg-[var(--paper-subtle)] text-[var(--ink-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)]"
+                              }`}
+                            >
+                              ×{qty}
+                            </button>
+                          ) : null}
                         </span>
                         {q || activeTab === "special" || activeTab === "all" ? (
                           <span className="block text-[10.5px] font-medium text-[var(--ink-muted)]">
@@ -574,6 +607,35 @@ export function StepItems({
                       </button>
                     ) : null}
                   </div>
+
+                  {qtyOpen && row.selection ? (
+                    <div className="mt-2 flex items-center justify-between rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-1.5 pl-6">
+                      <span className="text-xs font-bold text-[var(--ink-soft)]">攜帶數量</span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          aria-label="減少數量"
+                          disabled={qty <= 1}
+                          onClick={() => setSelectionQuantity(row.selection!.localId, qty - 1)}
+                          className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--line)] bg-white text-sm font-black text-[var(--ink)] transition hover:border-[var(--accent)] disabled:opacity-40"
+                        >
+                          −
+                        </button>
+                        <span className="tabular min-w-[24px] text-center text-sm font-black text-[var(--ink)]">
+                          {qty}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="增加數量"
+                          disabled={qty >= 99}
+                          onClick={() => setSelectionQuantity(row.selection!.localId, qty + 1)}
+                          className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--line)] bg-white text-sm font-black text-[var(--ink)] transition hover:border-[var(--accent)] disabled:opacity-40"
+                        >
+                          ＋
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
