@@ -152,11 +152,9 @@ export function BagStudio({
       <section className="wire-card flex flex-col gap-3" aria-label="已配置行李" data-testid="owned-bags">
         <div className="flex items-center justify-between gap-2 border-b border-dashed border-[var(--line)] pb-2.5">
           <div className="min-w-0">
-            <p className="text-[10.5px] font-extrabold tracking-[0.14em] text-[var(--ink-soft)]">
-              LUGGAGE CONFIGURATION
-            </p>
+            <p className="text-xs font-extrabold text-[var(--ink)]">行李配置</p>
             {locationSummary ? (
-              <p className="mt-0.5 truncate text-xs font-bold text-[var(--ink)]">{locationSummary}</p>
+              <p className="mt-0.5 truncate text-xs font-semibold text-[var(--ink-soft)]">{locationSummary}</p>
             ) : null}
           </div>
           <span className="tabular shrink-0 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-extrabold text-[var(--accent-strong)]">
@@ -164,39 +162,35 @@ export function BagStudio({
           </span>
         </div>
 
-        {/* 大型託運區 CHECKED */}
+        {/* 大型託運區 */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-extrabold tracking-wider text-[var(--ink)]">
-              CHECKED · 大型託運
-            </span>
+            <span className="text-xs font-extrabold text-[var(--ink)]">大型託運</span>
             <span className="text-[10.5px] font-medium text-[var(--ink-muted)]">大瓶液體・剪刀・主力衣物</span>
           </div>
           <div className="blueprint-grid flex min-h-[60px] flex-wrap items-start gap-2 rounded-xl border border-[var(--line)] p-2.5">
             {checkedBags.length > 0 ? (
               checkedBags.map(renderBagGroup)
             ) : (
-              <p className="m-auto text-xs font-medium text-[var(--ink-muted)]">
-                尚未配置大型託運行李（輕裝出遊可略過）
+              <p className="m-auto text-center text-xs font-medium text-[var(--ink-muted)]">
+                點下方大箱圖示加入（輕裝可略過）
               </p>
             )}
           </div>
         </div>
 
-        {/* 小型隨身區 CARRY-ON（含獨立隨身收納包） */}
+        {/* 小型隨身區（含獨立隨身收納包） */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-extrabold tracking-wider text-[var(--accent-strong)]">
-              CARRY-ON · 小型隨身
-            </span>
+            <span className="text-xs font-extrabold text-[var(--accent-strong)]">小型隨身</span>
             <span className="text-[10.5px] font-semibold text-[var(--warn)]">行動電源・鋰電池・證件</span>
           </div>
           <div className="blueprint-grid flex min-h-[60px] flex-wrap items-start gap-2 rounded-xl border border-[#cfe3d9] p-2.5">
             {carryonStandaloneBags.length > 0 ? (
               carryonStandaloneBags.map(renderBagGroup)
             ) : (
-              <p className="m-auto text-xs font-medium text-[var(--ink-muted)]">
-                建議至少配置 1 個小型隨身包放證件與 3C
+              <p className="m-auto text-center text-xs font-medium text-[var(--ink-muted)]">
+                點下方小包圖示加入（建議至少 1 個放證件與 3C）
               </p>
             )}
           </div>

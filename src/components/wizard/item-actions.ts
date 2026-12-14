@@ -122,7 +122,7 @@ export function goItems(ctx: WizardItemCtx) {
     ctx.patch({ error: "請先產生通用範本清單" });
     return;
   }
-  // 細節控模式交由使用者逐包挑選「想在這個箱放什麼」，不再強迫預先塞滿托運行李箱。
+  // 細節控模式交由使用者逐包挑選「想在這個箱放什麼」，不再強迫預先塞滿託運行李箱。
   ctx.patch({ step: "items", error: "" });
 }
 

@@ -41,7 +41,7 @@ export const BAG_TYPES = [
 export const LEGACY_BAG_LABELS: Record<string, string> = {
   gear_bag: "戶外裝備袋",
   tote: "折疊購物袋",
-  packing_cube: "衣物壓縮／鞋袋",
+  packing_cube: "衣物壓縮袋",
 };
 
 /** 行李箱常見尺寸選項 */

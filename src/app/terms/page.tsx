@@ -37,7 +37,7 @@ export default function TermsOfServicePage() {
           <section>
             <h2 className="text-base font-bold text-[#102A22]">二、資訊僅供參考</h2>
             <p className="mt-2">
-              本服務提供之當地天氣預報、電壓插座規格與民航托運／隨身安檢提醒僅供行前準備參考。實際飛航與出入境規定請以各航空公司、出發地及目的地海關之最新公告為準。
+              本服務提供之當地天氣預報、電壓插座規格與民航託運／隨身安檢提醒僅供行前準備參考。實際飛航與出入境規定請以各航空公司、出發地及目的地海關之最新公告為準。
             </p>
           </section>
 

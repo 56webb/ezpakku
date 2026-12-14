@@ -12,7 +12,7 @@ describe("resolveBagIndex", () => {
     expect(resolveBagIndex(["suitcase", "backpack", "sling"], bags)).toBe(2);
   });
 
-  it("行動電源志願：後揹包優先，不進托運箱", () => {
+  it("行動電源志願：後揹包優先，不進託運箱", () => {
     expect(resolveBagIndex(["backpack", "anti_theft", "sling"], bags)).toBe(1);
   });
 

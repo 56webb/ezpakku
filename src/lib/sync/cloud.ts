@@ -71,7 +71,7 @@ function isDemoUserId(id: string): boolean {
 
 /** 登入後以雲端旅程覆蓋正式帳資料；示範帳旅程留在本機且不匯入。 */
 export async function pullCloudIntoState(state: AppState, userId: string): Promise<AppState> {
-  if (!isSupabaseConfigured()) return state;
+  if (!isSupabaseConfigured() || isDemoUserId(userId)) return state;
   const { createClient } = await import("@/lib/supabase/client");
   const supabase = createClient();
 
@@ -231,9 +231,12 @@ export async function createJourneyOnCloud(
   state: AppState,
   journeyId: string,
 ): Promise<{ ok: true; cloudId: string } | { ok: false; reason: string }> {
-  if (!isSupabaseConfigured()) return { ok: true, cloudId: journeyId };
+  if (!isSupabaseConfigured() || (state.sessionUserId && isDemoUserId(state.sessionUserId))) {
+    return { ok: true, cloudId: journeyId };
+  }
   const journey = state.journeys.find((entry) => entry.id === journeyId);
   if (!journey) return { ok: false, reason: "找不到清單" };
+  if (isDemoUserId(journey.ownerId)) return { ok: true, cloudId: journeyId };
   const bags = state.bags
     .filter((bag) => bag.journeyId === journeyId)
     .sort((a, b) => a.sortOrder - b.sortOrder);
@@ -294,8 +297,13 @@ export async function createJourneyOnCloud(
   return { ok: true, cloudId: data };
 }
 
-export async function deleteJourneyOnCloud(journeyId: string): Promise<{ ok: boolean; reason?: string }> {
-  if (!isSupabaseConfigured()) return { ok: true };
+export async function deleteJourneyOnCloud(
+  journeyId: string,
+  sessionUserId?: string | null,
+): Promise<{ ok: boolean; reason?: string }> {
+  if (!isSupabaseConfigured() || journeyId.startsWith("demo-") || (sessionUserId && isDemoUserId(sessionUserId))) {
+    return { ok: true };
+  }
   const { createClient } = await import("@/lib/supabase/client");
   const supabase = createClient();
   const { error } = await supabase.from("journeys").delete().eq("id", journeyId);
@@ -307,7 +315,11 @@ export async function pushJourneyBundle(
   state: AppState,
   journeyId: string,
 ): Promise<{ ok: boolean; reason?: string; conflict?: boolean; updatedAt?: string }> {
-  if (!isSupabaseConfigured()) return { ok: true };
+  if (!isSupabaseConfigured() || (state.sessionUserId && isDemoUserId(state.sessionUserId))) {
+    return { ok: true };
+  }
+  const targetJourney = state.journeys.find((entry) => entry.id === journeyId);
+  if (targetJourney && isDemoUserId(targetJourney.ownerId)) return { ok: true };
   const payload = journeyBundlePayload(state, journeyId);
   if (!payload) return { ok: false, reason: "找不到清單" };
 

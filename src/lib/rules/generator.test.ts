@@ -30,7 +30,7 @@ describe("規則引擎基礎", () => {
 });
 
 describe("generatePackingList", () => {
-  it("出國日本會有護照與三包（隨身＋後揹＋托運）", () => {
+  it("出國日本會有護照與三包（隨身＋後揹＋託運）", () => {
     const packing = generatePackingList({
       countryName: "日本",
       startDate: "2026-07-01",
@@ -116,13 +116,13 @@ describe("generatePackingList", () => {
   });
 });
 
-describe("托運警告", () => {
-  it("托運箱放行動電源標籤會警告", () => {
-    expect(isCheckedBag({ name: "托運行李箱", type: "suitcase", kind: "checked" })).toBe(true);
+describe("託運警告", () => {
+  it("託運箱放行動電源標籤會警告", () => {
+    expect(isCheckedBag({ name: "託運行李箱", type: "suitcase", kind: "checked" })).toBe(true);
     const warnings = packingWarnings(
       [
         { id: "personal", name: "隨身", type: "backpack" },
-        { id: "checked", name: "托運行李箱", type: "suitcase" },
+        { id: "checked", name: "託運行李箱", type: "suitcase" },
       ],
       [{ bagId: "checked", tags: ["powerbank"] }],
     );

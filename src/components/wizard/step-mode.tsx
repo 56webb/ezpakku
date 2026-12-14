@@ -18,7 +18,7 @@ export function StepMode({ draft, patch, openSlotsAfter, lockMode }: Props) {
         <p className="text-sm font-bold text-[var(--ink)]">
           已選定「{draft.mode === "detail" ? "細節控" : "通用範本"}」模式
         </p>
-        <p className="text-xs leading-5 text-[var(--ink-soft)]">模式鎖定後無法中途切換，請直接繼續後續步驟。</p>
+        <p className="text-xs leading-5 text-[var(--ink-soft)]">已為這趟旅程套用這個模式，請繼續填寫後續資料。</p>
         <button
           type="button"
           className="wire-btn wire-btn-primary w-full"
@@ -35,7 +35,7 @@ export function StepMode({ draft, patch, openSlotsAfter, lockMode }: Props) {
       <div className="space-y-1">
         <h2 className="text-base font-black text-[var(--ink)]">選擇你的打包節奏</h2>
         <p className="text-xs leading-5 text-[var(--ink-soft)]">
-          建立清單不扣點數（完成後還剩 {openSlotsAfter} 個空欄位）。選定模式後無法中途切換。
+          挑一種最適合這次出發的方式，建立完成後還剩 {openSlotsAfter} 個空旅程欄位。
         </p>
       </div>
 
@@ -128,7 +128,7 @@ export function StepMode({ draft, patch, openSlotsAfter, lockMode }: Props) {
           確定使用這個模式
         </button>
         <p className="mt-2 text-center text-[11px] font-medium text-[var(--ink-muted)]">
-          確認後即鎖定模式，無法再切換為另一種。
+          不確定怎麼選？多數旅人會從「通用範本」開始，產生後都能自由微調。
         </p>
       </div>
     </div>

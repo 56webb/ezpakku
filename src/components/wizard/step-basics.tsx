@@ -5,7 +5,7 @@ import { IconCheck, IconChevronDown, IconPin } from "@/components/icons";
 import { PowerPlugBadge } from "@/components/plug-badge";
 import { BottomSheet } from "@/components/ui";
 import { WeatherHint } from "@/components/weather-hint";
-import { todayISO } from "@/lib/dates";
+import { addDays, isIsoDate, todayISO } from "@/lib/dates";
 import {
   destinations,
   getDestinationById,
@@ -61,6 +61,13 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
   const pickedCountry: DestinationCountry | undefined = pickedCountryId
     ? getDestinationById(pickedCountryId) ?? destinations.find((c) => c.id === pickedCountryId)
     : undefined;
+
+  const parsedDays = Number(draft.days);
+  const validDays = Number.isInteger(parsedDays) && parsedDays >= 1 && parsedDays <= 365;
+  const dateRangeSummary =
+    isIsoDate(draft.startDate) && validDays
+      ? `${draft.startDate.replaceAll("-", "/")} ～ ${addDays(draft.startDate, parsedDays - 1).replaceAll("-", "/")}，共 ${parsedDays} 天${parsedDays > 1 ? ` ${parsedDays - 1} 夜` : ""}`
+      : "";
 
   return (
     <form
@@ -188,6 +195,15 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
             />
           </label>
         </div>
+
+        {dateRangeSummary ? (
+          <p
+            data-testid="date-range-summary"
+            className="tabular rounded-xl bg-[var(--accent-soft)]/60 px-3 py-1.5 text-xs font-bold text-[var(--accent-strong)]"
+          >
+            {dateRangeSummary}
+          </p>
+        ) : null}
 
         <fieldset className="flex flex-col gap-2">
           <legend className="text-xs font-extrabold tracking-wide text-[var(--ink)]">

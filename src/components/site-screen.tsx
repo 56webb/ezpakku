@@ -36,7 +36,7 @@ export function SiteScreen() {
               放進對的包包
             </h1>
             <p className="text-sm leading-6 text-[var(--ink-soft)]">
-              依目的地氣溫、天數與 2026 交通部民航局最新安檢規定，智慧分流托運與隨身行李，告別臨行前翻箱倒櫃的焦慮。
+              依目的地氣溫、天數與 2026 交通部民航局最新安檢規定，智慧分流託運與隨身行李，告別臨行前翻箱倒櫃的焦慮。
             </p>
             <div className="flex flex-wrap gap-2 pt-2">
               <Link href="/new" className="wire-btn wire-btn-primary">
@@ -71,7 +71,7 @@ export function SiteScreen() {
               </span>
               <h2 className="text-base font-black text-[var(--ink)]">細節控 · 精準配置</h2>
               <p className="text-xs leading-6 text-[var(--ink-soft)]">
-                從 16 款現代旅行包款自由配置托運、隨身與袋中袋，自訂配色與分類順序，每件小物都清楚歸位。
+                從 16 款現代旅行包款自由配置託運、隨身與袋中袋，自訂配色與分類順序，每件小物都清楚歸位。
               </p>
             </article>
           </div>
@@ -87,7 +87,7 @@ export function SiteScreen() {
               </span>
               <h3 className="text-sm font-black text-[var(--ink)]">2026 民航安檢防呆</h3>
               <p className="text-xs leading-5 text-[var(--ink-soft)]">
-                行動電源（限 2 顆）、備用鋰電池與打火機若誤放托運箱，即時亮起警示並附交通部民航局官方依據。
+                行動電源（限 2 顆）、備用鋰電池與打火機若誤放託運箱，即時亮起警示並附交通部民航局官方依據。
               </p>
             </div>
             <div className="space-y-1.5">

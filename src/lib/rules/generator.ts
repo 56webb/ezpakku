@@ -158,7 +158,7 @@ export const TRAVEL_TYPES: { id: TravelType; label: string }[] = [
 ];
 
 export const LUGGAGE_PLANS: { id: LuggagePlan; label: string }[] = [
-  { id: "checked", label: "有托運行李箱" },
+  { id: "checked", label: "有託運行李箱" },
 ];
 
 export function countryCodeFromName(countryName: string): string | null {
@@ -296,7 +296,7 @@ export function generatePackingList(form: {
   const bags = [
     { name: "隨身包", type: "sling" as BagType, color: BAG_COLORS[3], kind: "personal" as const },
     { name: "後揹包", type: "backpack" as BagType, color: BAG_COLORS[5], kind: "other" as const },
-    { name: "托運行李箱", type: "suitcase" as BagType, color: BAG_COLORS[0], kind: "checked" as const },
+    { name: "託運行李箱", type: "suitcase" as BagType, color: BAG_COLORS[0], kind: "checked" as const },
   ];
 
   const items: GeneratedPacking["items"] = [];
@@ -341,11 +341,11 @@ export function generatePackingList(form: {
   };
 }
 
-/** 托運類包包：種類是行李箱，且名稱含托運／或產生器標成 checked。 */
+/** 託運類包包：種類是行李箱，且名稱含託運（相容舊版托運）／或產生器標成 checked。 */
 export function isCheckedBag(bag: { name: string; type: BagType; kind?: string }): boolean {
   if (bag.kind === "checked") return true;
   if (bag.kind === "personal" || bag.kind === "carryon") return false;
-  return bag.type === "suitcase" && /托運/.test(bag.name);
+  return bag.type === "suitcase" && /[托託]運/.test(bag.name);
 }
 
 export function packingWarnings(

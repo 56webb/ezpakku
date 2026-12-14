@@ -393,8 +393,8 @@ function createStoreValue(state: AppState): StoreValue {
     },
     remove: (journeyId) => {
       const result = apply(user?.id ?? null, (current, userId) => deleteJourney(current, userId, journeyId));
-      if (result.ok && isSupabaseConfigured() && !journeyId.startsWith("demo-")) {
-        void deleteJourneyOnCloud(journeyId).then((deleted) => {
+      if (result.ok && isSupabaseConfigured() && !journeyId.startsWith("demo-") && !user?.id?.startsWith("demo-")) {
+        void deleteJourneyOnCloud(journeyId, user?.id).then((deleted) => {
           if (!deleted.ok) setSyncNotice({ kind: "error", message: deleted.reason ?? "雲端刪除失敗" });
         });
       }

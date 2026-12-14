@@ -110,15 +110,15 @@ function defaultPresets(): CatalogBagPreset[] {
     {
       id: "40000000-0000-4000-8000-000000000001",
       key: "checked-standard",
-      name: "托運標準組",
-      summary: "隨身包＋後揹包＋托運行李箱",
+      name: "託運標準組",
+      summary: "隨身包＋後揹包＋託運行李箱",
       luggagePlan: "checked",
       isActive: true,
       sortOrder: 0,
       bags: [
         { id: "41000000-0000-4000-8000-000000000001", name: "隨身包", type: "sling", color: BAG_COLORS[3], kind: "personal", sortOrder: 0 },
         { id: "41000000-0000-4000-8000-000000000002", name: "後揹包", type: "backpack", color: BAG_COLORS[1], kind: "other", sortOrder: 1 },
-        { id: "41000000-0000-4000-8000-000000000003", name: "托運行李箱", type: "suitcase", color: BAG_COLORS[0], kind: "checked", sortOrder: 2 },
+        { id: "41000000-0000-4000-8000-000000000003", name: "託運行李箱", type: "suitcase", color: BAG_COLORS[0], kind: "checked", sortOrder: 2 },
       ],
     },
   ];

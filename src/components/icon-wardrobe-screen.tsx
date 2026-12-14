@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   APP_ICONS,
   getAppIcon,
@@ -17,6 +17,8 @@ export function IconWardrobeScreen({ activeId }: { activeId: string }) {
   const store = useStore();
   const active = getAppIcon(activeId);
   const backHref = store.user ? "/" : "/site";
+  const guideRef = useRef<HTMLElement | null>(null);
+  const [highlightGuide, setHighlightGuide] = useState(false);
 
   // 若使用者是從手機桌面捷徑打開此安裝頁，直接無縫導回首頁。
   useEffect(() => {
@@ -53,7 +55,7 @@ export function IconWardrobeScreen({ activeId }: { activeId: string }) {
             </div>
           </div>
           <Link href={backHref} className="text-xs font-extrabold text-[var(--accent)] hover:underline">
-            完成
+            關閉
           </Link>
         </header>
       }
@@ -81,6 +83,18 @@ export function IconWardrobeScreen({ activeId }: { activeId: string }) {
             <p className="text-base font-black text-[var(--ink)]">{active.name}</p>
             <p className="mt-0.5 text-xs font-medium text-[var(--ink-soft)]">{active.tagline}</p>
           </div>
+          <button
+            type="button"
+            data-testid="scroll-to-install-guide"
+            onClick={() => {
+              guideRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+              setHighlightGuide(true);
+              window.setTimeout(() => setHighlightGuide(false), 1800);
+            }}
+            className="wire-btn wire-btn-primary !min-h-[38px] !px-4 !text-xs"
+          >
+            教我加到手機桌面
+          </button>
         </section>
 
         {/* 3x3 九宮格衣櫃 */}
@@ -137,7 +151,12 @@ export function IconWardrobeScreen({ activeId }: { activeId: string }) {
         </section>
 
         {/* 加入主畫面教學 */}
-        <section className="wire-card flex flex-col gap-2.5 bg-[var(--paper)]">
+        <section
+          ref={guideRef}
+          className={`wire-card flex flex-col gap-2.5 bg-[var(--paper)] transition-all duration-300 ${
+            highlightGuide ? "!border-[var(--accent)] ring-2 ring-[var(--accent)]/30" : ""
+          }`}
+        >
           <h2 className="text-xs font-extrabold tracking-wide text-[var(--ink)]">
             如何將「{active.name}」加到手機主畫面？
           </h2>

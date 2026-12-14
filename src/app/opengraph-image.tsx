@@ -53,7 +53,7 @@ export default function OpenGraphImage() {
               lineHeight: 1.5,
             }}
           >
-            托運與隨身智慧分流 · 當地天氣預報 · 民航安檢提醒 · 旅伴即時共編
+            託運與隨身智慧分流 · 當地天氣預報 · 民航安檢提醒 · 旅伴即時共編
           </div>
         </div>
 

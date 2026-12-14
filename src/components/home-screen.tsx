@@ -106,16 +106,6 @@ export function HomeScreen() {
               </span>
               <IconChevronDown size={13} className="text-[var(--ink-muted)]" />
             </button>
-            <button
-              type="button"
-              data-testid="sign-out"
-              className="icon-btn"
-              title={zhTW.signOut}
-              aria-label={zhTW.signOut}
-              onClick={store.signOut}
-            >
-              <IconSignOut size={16} />
-            </button>
           </div>
         </header>
       }
@@ -333,24 +323,6 @@ export function HomeScreen() {
               </div>
             </Link>
           ))}
-
-          {/* 有空位時低調呈現擴充說明條（不再像陷阱按鈕） */}
-          {!slotsFull ? (
-            <button
-              type="button"
-              data-testid="slot-plus"
-              className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-[var(--paper-subtle)] px-4 py-3 text-left text-xs font-bold text-[var(--ink-soft)] transition hover:border-[#c8d3d8] hover:text-[var(--ink)]"
-              onClick={() => {
-                setError("目前還有空旅程欄位可直接使用；欄位用完時可隨時用 100 點永久加開一格。");
-              }}
-            >
-              <span className="inline-flex items-center gap-2">
-                <IconLock size={15} />
-                <span>{POINTS_PER_SLOT} 點永久增加一個旅程欄位（欄位滿時啟用）</span>
-              </span>
-              <IconChevronRight size={15} />
-            </button>
-          ) : null}
         </section>
       </main>
 
@@ -469,6 +441,7 @@ export function HomeScreen() {
 
           <button
             type="button"
+            data-testid="sign-out"
             disabled={switchingProvider !== null}
             className="wire-btn w-full text-[var(--ink-soft)]"
             onClick={() => {

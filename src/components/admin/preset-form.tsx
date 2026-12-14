@@ -127,7 +127,7 @@ export function PresetForm({
                 >
                   <option value="personal">隨身</option>
                   <option value="carryon">登機</option>
-                  <option value="checked">托運</option>
+                  <option value="checked">託運</option>
                   <option value="other">其他</option>
                 </select>
               </label>

@@ -87,13 +87,14 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   const [copyOpen, setCopyOpen] = useState(false);
   const [copyDate, setCopyDate] = useState(todayISO());
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteBagConfirm, setDeleteBagConfirm] = useState<Bag | null>(null);
   const [sealConfirm, setSealConfirm] = useState<{ bag: Bag; openCount: number } | null>(null);
   const [safetyModalTag, setSafetyModalTag] = useState<SafetyTag | null>(null);
 
   // 新增／編輯包包抽屜
   const [bagSheetMode, setBagSheetMode] = useState<"create" | "edit" | null>(null);
   const [editingBagId, setEditingBagId] = useState<string | null>(null);
-  const [bagName, setBagName] = useState("托運行李箱");
+  const [bagName, setBagName] = useState("託運行李箱");
   const [bagType, setBagType] = useState<BagType>("suitcase");
   const [bagColor, setBagColor] = useState<string>(BAG_COLORS[0]);
 
@@ -641,16 +642,16 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
             />
           </section>
 
-          {/* 托運安檢警告（可點擊查看民航局 2026 規定詳情） */}
+          {/* 託運安檢警告（可點擊查看民航局 2026 規定詳情） */}
           {warnings.length > 0 ? (
             <section className="warning-banner flex flex-col gap-1.5" role="alert">
               <div className="flex items-center gap-1.5 text-sm font-black">
                 <IconAlert size={17} />
-                <span>托運安檢提醒</span>
+                <span>託運安檢提醒</span>
               </div>
               {warnings.map((warning) => (
                 <div key={warning.bagId} className="text-xs leading-5">
-                  「<strong>{warning.bagName}</strong>」裡有不可托運的物品：
+                  「<strong>{warning.bagName}</strong>」裡有不可託運的物品：
                   <span className="ml-1 inline-flex flex-wrap gap-1">
                     {warning.itemTags.map((tagId) => {
                       const tag = SAFETY_TAGS[tagId];
@@ -882,35 +883,48 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                       </p>
                     )}
 
-                    <div className="mt-3.5 flex gap-2 border-t border-[var(--line-soft)] pt-3">
-                      <button
-                        type="button"
-                        disabled={writeBlocked}
-                        className={`wire-btn flex-1 !min-h-[40px] !text-xs ${
-                          bag.sealed ? "" : "wire-btn-primary"
-                        }`}
-                        onClick={() => handleSealClick(bag, allBagRows)}
-                      >
-                        {bag.sealed ? <IconUnlock size={14} /> : <IconLock size={14} />}
-                        <span>{bag.sealed ? "開箱調整" : "一鍵封箱"}</span>
-                      </button>
-                      {!bag.sealed ? (
-                        <button
-                          type="button"
-                          disabled={writeBlocked}
-                          data-testid="add-item"
-                          className="wire-btn flex-1 !min-h-[40px] !text-xs"
-                          onClick={() => {
-                            setAddingBagId(bag.id);
-                            setAddSearch("");
-                            setCustomName("");
-                          }}
-                        >
-                          <IconPlus size={14} />
-                          <span>塞入新物品</span>
-                        </button>
-                      ) : null}
-                    </div>
+                    {(() => {
+                      const bagAllPacked = bagTotal > 0 && bagDone === bagTotal;
+                      return (
+                        <div className="mt-3.5 flex gap-2 border-t border-[var(--line-soft)] pt-3">
+                          {!bag.sealed ? (
+                            <button
+                              type="button"
+                              disabled={writeBlocked}
+                              data-testid="add-item"
+                              className={`wire-btn flex-1 !min-h-[40px] !text-xs ${
+                                bagAllPacked ? "" : "wire-btn-primary"
+                              }`}
+                              onClick={() => {
+                                setAddingBagId(bag.id);
+                                setAddSearch("");
+                                setCustomName("");
+                              }}
+                            >
+                              <IconPlus size={14} />
+                              <span>塞入新物品</span>
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            disabled={writeBlocked}
+                            className={`wire-btn flex-1 !min-h-[40px] !text-xs ${
+                              !bag.sealed && bagAllPacked ? "wire-btn-primary" : ""
+                            }`}
+                            onClick={() => handleSealClick(bag, allBagRows)}
+                          >
+                            {bag.sealed ? <IconUnlock size={14} /> : <IconLock size={14} />}
+                            <span>
+                              {bag.sealed
+                                ? "開箱調整"
+                                : bagAllPacked
+                                  ? "完成！一鍵封箱"
+                                  : "一鍵封箱"}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    })()}
                   </section>
                 );
               })}
@@ -1125,22 +1139,19 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
           </div>
 
           <div className="mt-2 flex gap-2">
-            {bagSheetMode === "edit" && editingBagId && bags.length > 1 ? (
+            {bagSheetMode === "edit" && editingBagId ? (
               <button
                 type="button"
+                data-testid="request-delete-bag"
                 className="wire-btn wire-btn-danger"
                 onClick={() => {
-                  const res = store.removeBag(editingBagId);
-                  if (!res.ok) {
-                    setError(res.reason);
-                    return;
-                  }
+                  const target = bags.find((entry) => entry.id === editingBagId) ?? null;
                   setBagSheetMode(null);
-                  showToast("已刪除包包（原物品已自動轉移至其他包包）");
+                  setDeleteBagConfirm(target);
                 }}
               >
                 <IconTrash size={15} />
-                <span>刪除</span>
+                <span>刪除包包</span>
               </button>
             ) : null}
             <button type="submit" className="wire-btn wire-btn-primary flex-1">
@@ -1297,7 +1308,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
           }}
         >
           <p className="text-xs leading-5 text-[var(--ink-soft)]">
-            複製會佔用一個空的旅程欄位，收拾勾選會自動清空，天數沿用目前這份清單。
+            會使用 1 個旅程空位，收拾勾選會重新開始，天數沿用目前這份清單。
           </p>
           <label className="wire-field">
             新清單的出發日
@@ -1310,7 +1321,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
             />
           </label>
           <button type="submit" className="wire-btn wire-btn-primary">
-            佔用欄位並複製
+            複製成我的清單
           </button>
         </form>
       </BottomSheet>
@@ -1374,6 +1385,64 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
             確定刪除
           </button>
         </div>
+      </BottomSheet>
+
+      {/* ============ Bottom Sheet 7b：刪除包包二次確認 ============ */}
+      <BottomSheet
+        open={Boolean(deleteBagConfirm)}
+        title="確定刪除這個包包？"
+        onClose={() => setDeleteBagConfirm(null)}
+      >
+        {deleteBagConfirm ? (
+          bags.length <= 1 ? (
+            <>
+              <p className="text-sm leading-6 text-[var(--ink-soft)]">
+                「<strong className="text-[var(--ink)]">{deleteBagConfirm.name}</strong>」是這份清單裡最後一個包包，無法直接刪除。若要更換包款，請直接編輯或先新增其他包包後再刪除。
+              </p>
+              <div className="mt-4 flex gap-2">
+                <button
+                  type="button"
+                  className="wire-btn wire-btn-primary flex-1"
+                  onClick={() => setDeleteBagConfirm(null)}
+                >
+                  我知道了
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-sm leading-6 text-[var(--ink-soft)]">
+                即將刪除「<strong className="text-[var(--ink)]">{deleteBagConfirm.name}</strong>」。裡面的物品不會消失，會自動移到其他包包裡。
+              </p>
+              <div className="mt-4 flex gap-2">
+                <button
+                  type="button"
+                  className="wire-btn flex-1"
+                  onClick={() => setDeleteBagConfirm(null)}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  data-testid="confirm-delete-bag"
+                  className="wire-btn wire-btn-danger flex-1"
+                  onClick={() => {
+                    const target = deleteBagConfirm;
+                    const res = store.removeBag(target.id);
+                    setDeleteBagConfirm(null);
+                    if (!res.ok) {
+                      setError(res.reason);
+                      return;
+                    }
+                    showToast(`已刪除「${target.name}」（物品已自動移到其他包包）`);
+                  }}
+                >
+                  確定刪除
+                </button>
+              </div>
+            </>
+          )
+        ) : null}
       </BottomSheet>
 
       {/* ============ Bottom Sheet 8：2026 民航安檢法規詳情 ============ */}

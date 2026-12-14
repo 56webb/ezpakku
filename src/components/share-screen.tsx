@@ -260,7 +260,7 @@ export function ShareScreen({ token }: { token: string }) {
           }}
         >
           <p className="text-xs leading-5 text-[var(--ink-soft)]">
-            複製會佔用你自己的一個旅程欄位，收拾勾選會重新清空。
+            會使用 1 個旅程空位，收拾勾選會重新開始。
           </p>
           <label className="wire-field">
             你的出發日
@@ -273,7 +273,7 @@ export function ShareScreen({ token }: { token: string }) {
             />
           </label>
           <button type="submit" className="wire-btn wire-btn-primary">
-            佔用欄位並複製
+            複製成我的清單
           </button>
         </form>
       </BottomSheet>

@@ -543,40 +543,28 @@ export function StepItems({
               const qty = clampQuantity(row.selection?.quantity ?? 1);
               const qtyOpen = Boolean(row.selection && qtyEditingSelectionId === row.selection.localId);
               return (
-                <li key={row.key} className="py-2.5">
+                <li
+                  key={row.key}
+                  className={`py-2.5 ${inOtherBag ? "-mx-3 bg-[var(--paper)]/75 px-3" : ""}`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm font-bold text-[var(--ink)]">
                       <input
                         type="checkbox"
-                        className="h-4 w-4 shrink-0 rounded accent-[var(--accent)]"
+                        className={`h-4 w-4 shrink-0 rounded accent-[var(--accent)] ${inOtherBag ? "opacity-55" : ""}`}
                         data-testid={row.itemId ? `item-${row.itemId}` : undefined}
                         checked={inActiveBag}
                         onChange={() => handleRowToggle(row)}
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5">
-                          <span className={`truncate ${inOtherBag ? "text-[var(--ink-soft)]" : ""}`}>
-                            {row.label}
-                          </span>
-                          {row.selection ? (
-                            <button
-                              type="button"
-                              aria-label={`調整「${row.label}」數量`}
-                              onClick={(event) => {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                setQtyEditingSelectionId(qtyOpen ? null : row.selection!.localId);
-                              }}
-                              className={`tabular shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-extrabold transition ${
-                                qty > 1
-                                  ? "bg-[var(--accent)] text-white"
-                                  : "bg-[var(--paper-subtle)] text-[var(--ink-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)]"
-                              }`}
-                            >
-                              ×{qty}
-                            </button>
-                          ) : null}
+                        <span className={`block truncate ${inOtherBag ? "text-[var(--ink-soft)]" : ""}`}>
+                          {row.label}
                         </span>
+                        {inOtherBag ? (
+                          <span className="block text-[10.5px] font-semibold text-[var(--ink-muted)]">
+                            點選可改移至此包
+                          </span>
+                        ) : null}
                         {q || activeTab === "special" || activeTab === "all" ? (
                           <span className="block text-[10.5px] font-medium text-[var(--ink-muted)]">
                             {row.categoryName}
@@ -586,26 +574,45 @@ export function StepItems({
                       </span>
                     </label>
 
-                    {row.selection && assignedBag ? (
-                      <button
-                        type="button"
-                        onClick={() => setRebindSelectionId(row.selection!.localId)}
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-extrabold transition ${
-                          inActiveBag
-                            ? "border-[#cfe3d9] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
-                            : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink-soft)]"
-                        }`}
-                      >
-                        <span
-                          className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ background: assignedBag.color }}
-                        />
-                        <span className="max-w-[120px] truncate">
-                          {inActiveBag ? `已放入 ${assignedBag.name}` : `已在 ${assignedBag.name}`}
-                        </span>
-                        <IconChevronDown size={11} className="opacity-70" />
-                      </button>
-                    ) : null}
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {row.selection ? (
+                        <button
+                          type="button"
+                          aria-label={`調整「${row.label}」數量`}
+                          onClick={() => {
+                            setQtyEditingSelectionId(qtyOpen ? null : row.selection!.localId);
+                          }}
+                          className={`tabular shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-extrabold transition ${
+                            qty > 1
+                              ? "bg-[var(--accent)] text-white"
+                              : "bg-[var(--paper-subtle)] text-[var(--ink-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)]"
+                          }`}
+                        >
+                          ×{qty}
+                        </button>
+                      ) : null}
+
+                      {row.selection && assignedBag ? (
+                        <button
+                          type="button"
+                          onClick={() => setRebindSelectionId(row.selection!.localId)}
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-extrabold transition ${
+                            inActiveBag
+                              ? "border-[#cfe3d9] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                              : "border-[var(--line)] bg-white text-[var(--ink-soft)]"
+                          }`}
+                        >
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ background: assignedBag.color }}
+                          />
+                          <span className="max-w-[92px] truncate">
+                            {inActiveBag ? assignedBag.name : `已在 ${assignedBag.name}`}
+                          </span>
+                          <IconChevronDown size={11} className="shrink-0 opacity-70" />
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
 
                   {qtyOpen && row.selection ? (

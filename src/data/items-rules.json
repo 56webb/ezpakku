@@ -77,7 +77,7 @@
   {
    "id": "boarding",
    "name": {
-    "zh-tw": "機票／電子登機證"
+    "zh-tw": "機票"
    },
    "category": "docs",
    "qty": 1,
@@ -95,7 +95,7 @@
   {
    "id": "visa",
    "name": {
-    "zh-tw": "簽證／入境登記資料"
+    "zh-tw": "簽證"
    },
    "category": "docs",
    "qty": 1,
@@ -140,7 +140,7 @@
   {
    "id": "esim",
    "name": {
-    "zh-tw": "網卡／eSIM"
+    "zh-tw": "eSIM"
    },
    "category": "docs",
    "qty": 1,
@@ -190,7 +190,7 @@
   {
    "id": "bottoms",
    "name": {
-    "zh-tw": "褲子／裙子"
+    "zh-tw": "長褲"
    },
    "category": "clothes",
    "qty": {
@@ -293,7 +293,7 @@
   {
    "id": "down",
    "name": {
-    "zh-tw": "羽絨衣／厚外套"
+    "zh-tw": "厚外套"
    },
    "category": "clothes",
    "qty": 1,
@@ -339,7 +339,7 @@
   {
    "id": "hat",
    "name": {
-    "zh-tw": "帽子／遮陽帽"
+    "zh-tw": "遮陽帽"
    },
    "category": "clothes",
    "qty": 1,
@@ -371,7 +371,7 @@
   {
    "id": "umbrella",
    "name": {
-    "zh-tw": "折疊傘／輕便雨衣"
+    "zh-tw": "折疊傘"
    },
    "category": "clothes",
    "qty": 1,
@@ -492,7 +492,7 @@
   {
    "id": "contact",
    "name": {
-    "zh-tw": "隱形眼鏡／眼鏡"
+    "zh-tw": "眼鏡"
    },
    "category": "toiletries",
    "qty": 1,
@@ -533,7 +533,7 @@
     "powerbank"
    ],
    "note": {
-    "zh-tw": "每人最多 2 個，不能托運"
+    "zh-tw": "每人最多 2 個，不能託運"
    }
   },
   {
@@ -799,7 +799,7 @@
   {
    "id": "neck-warmer",
    "name": {
-    "zh-tw": "脖圍／面罩"
+    "zh-tw": "脖圍"
    },
    "category": "ski",
    "qty": 1,
@@ -890,7 +890,7 @@
   {
    "id": "hdmi",
    "name": {
-    "zh-tw": "簡報轉接頭（HDMI／USB-C）"
+    "zh-tw": "簡報轉接頭"
    },
    "category": "business",
    "qty": 1,
@@ -904,7 +904,7 @@
   {
    "id": "kid-docs",
    "name": {
-    "zh-tw": "孩子的護照／證件"
+    "zh-tw": "兒童護照"
    },
    "category": "kids",
    "qty": 1,
@@ -954,7 +954,7 @@
   {
    "id": "baby-food",
    "name": {
-    "zh-tw": "奶粉／副食品"
+    "zh-tw": "奶粉"
    },
    "category": "kids",
    "qty": 1,
@@ -1002,7 +1002,7 @@
   {
    "id": "stroller",
    "name": {
-    "zh-tw": "推車／揹巾"
+    "zh-tw": "嬰兒推車"
    },
    "category": "kids",
    "qty": 1,
@@ -1115,7 +1115,7 @@
    "bag": "main",
    "bagPrefs": ["suitcase", "backpack", "sling"],
    "note": {
-    "zh-tw": "尖銳物建議放托運／主行李"
+    "zh-tw": "尖銳物建議放託運行李"
    }
   },
   {
@@ -1134,7 +1134,7 @@
   {
    "id": "driver-license",
    "name": {
-    "zh-tw": "駕照／國際駕照"
+    "zh-tw": "國際駕照"
    },
    "category": "docs",
    "qty": 1,
@@ -1158,7 +1158,7 @@
   {
    "id": "wet-wipes",
    "name": {
-    "zh-tw": "濕紙巾／面紙"
+    "zh-tw": "濕紙巾"
    },
    "category": "toiletries",
    "qty": 1,
@@ -1168,7 +1168,7 @@
   {
    "id": "laundry-bag",
    "name": {
-    "zh-tw": "洗衣袋／汙衣袋"
+    "zh-tw": "髒衣袋"
    },
    "category": "misc",
    "qty": 1,
@@ -1193,7 +1193,7 @@
   },
   {
    "id": "roadtrip-license",
-   "name": { "zh-tw": "駕照＋譯本／國際駕照" },
+   "name": { "zh-tw": "自駕駕照與譯本" },
    "category": "docs",
    "qty": 1,
    "bag": "personal",
@@ -1212,7 +1212,7 @@
   },
   {
    "id": "onsen-hair-tie",
-   "name": { "zh-tw": "髮圈／浴帽" },
+   "name": { "zh-tw": "髮圈" },
    "category": "toiletries",
    "qty": 1,
    "bag": "main",
@@ -1239,7 +1239,7 @@
   },
   {
    "id": "camping-headlamp",
-   "name": { "zh-tw": "頭燈／手電筒" },
+   "name": { "zh-tw": "頭燈" },
    "category": "outdoor",
    "qty": 1,
    "bag": "personal",
@@ -1276,7 +1276,7 @@
   },
   {
    "id": "concert-tickets",
-   "name": { "zh-tw": "演唱會門票／會員證件" },
+   "name": { "zh-tw": "演唱會門票" },
    "category": "event",
    "qty": 1,
    "bag": "personal",

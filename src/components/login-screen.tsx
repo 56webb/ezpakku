@@ -109,7 +109,7 @@ export function LoginScreen() {
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
                 <IconBolt size={15} />
               </span>
-              <span className="font-semibold">托運與隨身智慧分流，自動帶入當地天氣與插頭</span>
+              <span className="font-semibold">託運與隨身智慧分流，自動帶入當地天氣與插頭</span>
             </div>
             <div className="flex items-center gap-2.5 text-[var(--ink)]">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--warn-soft)] text-[var(--warn)]">
