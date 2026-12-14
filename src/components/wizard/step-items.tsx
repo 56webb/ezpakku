@@ -567,8 +567,8 @@ export function StepItems({
                           className="h-2 w-2 shrink-0 rounded-full"
                           style={{ background: assignedBag.color }}
                         />
-                        <span className="max-w-[84px] truncate">
-                          {inActiveBag ? "已放入此包" : `已在 ${assignedBag.name}`}
+                        <span className="max-w-[120px] truncate">
+                          {inActiveBag ? `已放入 ${assignedBag.name}` : `已在 ${assignedBag.name}`}
                         </span>
                         <IconChevronDown size={11} className="opacity-70" />
                       </button>
