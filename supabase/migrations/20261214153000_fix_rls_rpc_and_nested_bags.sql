@@ -228,7 +228,7 @@ as $$
 $$;
 
 create or replace function public.release_edit_lock(p_journey_id uuid, p_session_id text)
-returns void
+returns jsonb
 language sql
 security definer
 set search_path = public
