@@ -1,5 +1,5 @@
 import { clearDraft } from "@/lib/browser-state";
-import { isIsoDate, todayISO } from "@/lib/dates";
+import { isIsoDate } from "@/lib/dates";
 import { inferCountryFromText } from "@/lib/destinations";
 import { generatePackingList, TRAVEL_TYPES } from "@/lib/rules/generator";
 import { systemItems } from "@/lib/seed";
@@ -34,7 +34,7 @@ export function lockMode(ctx: WizardFlowCtx) {
     ctx.patch({ error: "請先選一種模式" });
     return;
   }
-  ctx.patch({ modeLocked: true, step: "basics", startDate: ctx.draft.startDate || todayISO(), error: "" });
+  ctx.patch({ modeLocked: true, step: "basics", error: "" });
 }
 
 export function saveBasics(ctx: WizardFlowCtx) {

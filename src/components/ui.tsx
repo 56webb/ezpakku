@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
-import { BAG_COLOR_PALETTE, BAG_TYPES } from "@/lib/constants";
+import { BAG_COLOR_PALETTE, BAG_TYPES, LEGACY_BAG_LABELS } from "@/lib/constants";
 import { useStore } from "@/lib/store";
 import type { BagType } from "@/lib/types";
 import { BagSvg } from "@/components/bag-icons";
@@ -94,7 +94,7 @@ export function BagGlyph({
 }
 
 export function bagLabel(type: BagType): string {
-  return BAG_TYPES.find((entry) => entry.id === type)?.label ?? "包包";
+  return BAG_TYPES.find((entry) => entry.id === type)?.label ?? LEGACY_BAG_LABELS[type] ?? "包包";
 }
 
 export function BagColorPicker({

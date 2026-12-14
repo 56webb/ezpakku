@@ -14,65 +14,79 @@ export const LOGIN_DISCLAIMER =
 
 export type BagZone = "checked" | "carryon" | "organizer";
 
-/** 全套 16 款現代旅行包包（保留原本 7 款 id 向下相容） */
+/** 全套 16 款現代旅行包包（大箱 5 款 + 小型隨身／小收納包 11 款） */
 export const BAG_TYPES = [
-  // 托運主力（Checked）
-  { id: "suitcase", label: "托運行李箱", hint: "26–29 吋硬殼箱", zone: "checked" as BagZone },
+  // 大箱 / 大型託運（Checked，5 款）
+  { id: "suitcase", label: "行李箱", hint: "24–32 吋硬殼箱", zone: "checked" as BagZone },
   { id: "carryon_case", label: "登機箱", hint: "20 吋隨身拉桿箱", zone: "checked" as BagZone },
-  { id: "duffel", label: "旅行手提袋", hint: "軟質波士頓行李袋", zone: "checked" as BagZone },
-  { id: "gear_bag", label: "戶外裝備袋", hint: "露營・滑雪・潛水袋", zone: "checked" as BagZone },
+  { id: "duffel", label: "大型手提袋", hint: "軟質波士頓行李袋", zone: "checked" as BagZone },
+  { id: "large_backpack", label: "大型後背包", hint: "長途・登山大容量", zone: "checked" as BagZone },
+  { id: "custom_large", label: "自訂大行李", hint: "自由命名大型箱袋", zone: "checked" as BagZone },
 
-  // 隨身登機（Carry-on）
+  // 小型隨身 / 小收納包（Carry-on & Organizer，11 款）
   { id: "backpack", label: "後背包", hint: "筆電・行動電源主力", zone: "carryon" as BagZone },
   { id: "sling", label: "斜背包", hint: "護照・手機隨拿隨用", zone: "carryon" as BagZone },
   { id: "anti_theft", label: "防盜貼身包", hint: "歐洲・治安區必備", zone: "carryon" as BagZone },
-  { id: "tote", label: "折疊購物袋", hint: "伴手禮・免稅品擴充", zone: "carryon" as BagZone },
   { id: "briefcase", label: "電腦公事包", hint: "商務出差・筆電文件", zone: "carryon" as BagZone },
   { id: "camera_bag", label: "相機包", hint: "機身・鏡頭・備用電池", zone: "carryon" as BagZone },
-
-  // 袋中袋收納與自訂（Organizer）
-  { id: "pouch", label: "盥洗／化妝包", hint: "保養・100ml 液體袋", zone: "organizer" as BagZone },
-  { id: "wallet", label: "護照夾／錢包", hint: "外幣・信用卡・登機證", zone: "organizer" as BagZone },
+  { id: "makeup_bag", label: "化妝包", hint: "彩妝・口紅・刷具", zone: "organizer" as BagZone },
+  { id: "pouch", label: "盥洗包", hint: "洗沐・保養・100ml 液體", zone: "organizer" as BagZone },
+  { id: "wallet", label: "護照證件包", hint: "護照・外幣・登機證", zone: "organizer" as BagZone },
   { id: "tech_pouch", label: "3C 線材收納包", hint: "充電頭・轉接頭・線材", zone: "organizer" as BagZone },
-  { id: "packing_cube", label: "衣物壓縮／鞋袋", hint: "分類收納・髒衣隔離", zone: "organizer" as BagZone },
-  { id: "diaper_bag", label: "親子媽媽包", hint: "尿布・奶瓶・保溫瓶", zone: "organizer" as BagZone },
-  { id: "custom", label: "自訂包包", hint: "自由命名任何包款", zone: "organizer" as BagZone },
+  { id: "diaper_bag", label: "孩童用品包", hint: "尿布・奶瓶・孩童備品", zone: "organizer" as BagZone },
+  { id: "custom", label: "自訂包包", hint: "自由命名隨身或小包", zone: "organizer" as BagZone },
 ] as const;
 
+/** 舊版包款向下相容對照（供已存舊旅程顯示正確名稱） */
+export const LEGACY_BAG_LABELS: Record<string, string> = {
+  gear_bag: "戶外裝備袋",
+  tote: "折疊購物袋",
+  packing_cube: "衣物壓縮／鞋袋",
+};
+
+/** 行李箱常見尺寸選項 */
+export const SUITCASE_SIZES = ["24吋", "26吋", "28吋", "29吋以上"] as const;
+
 export const BAG_ZONES: { id: BagZone; code: string; label: string; hint: string }[] = [
-  { id: "checked", code: "CHECKED", label: "托運主力箱袋", hint: "大瓶液體・剪刀・主力衣物" },
-  { id: "carryon", code: "CARRY-ON", label: "隨身登機包款", hint: "行動電源・備用鋰電池・證件" },
-  { id: "organizer", code: "ORGANIZER", label: "袋中袋與收納", hint: "分類收納・小物・自訂包款" },
+  { id: "checked", code: "CHECKED", label: "大型託運", hint: "大瓶液體・剪刀・主力衣物" },
+  { id: "carryon", code: "CARRY-ON", label: "小型隨身", hint: "行動電源・備用鋰電池・證件" },
+  { id: "organizer", code: "ORGANIZER", label: "小收納包", hint: "分類收納・小物・自訂包款" },
 ];
 
-/** 現代低飽和行李箱質感 10 色 */
+/** 高飽和質感行李箱 10 色（讓包包圖示與色球一眼就能明顯分辨） */
 export const BAG_COLOR_PALETTE = [
-  { id: "pine", hex: "#1F7A54", tint: "#DCF0E6", name: "松針綠" },
-  { id: "navy", hex: "#234B6E", tint: "#DCE8F2", name: "深海藍" },
-  { id: "charcoal", hex: "#2F3A44", tint: "#E2E6EA", name: "霧炭灰" },
-  { id: "sand", hex: "#9A7B56", tint: "#F2EAE0", name: "暖沙褐" },
-  { id: "terra", hex: "#B84A39", tint: "#F8E3DF", name: "赤陶紅" },
-  { id: "ivory", hex: "#6B7C88", tint: "#EFF2F0", name: "象牙灰" },
-  { id: "mist", hex: "#4E7FA5", tint: "#E2EEF7", name: "霧霾藍" },
-  { id: "lavender", hex: "#745C8C", tint: "#ECE6F2", name: "薰衣草紫" },
-  { id: "amber", hex: "#C68B2C", tint: "#FBF1DF", name: "琥珀黃" },
-  { id: "rose", hex: "#B86B77", tint: "#F7E6E9", name: "乾燥玫瑰" },
+  { id: "pine", hex: "#168F5A", tint: "#6FD1A3", name: "松針綠" },
+  { id: "navy", hex: "#1B5E99", tint: "#6EAEE3", name: "深海藍" },
+  { id: "charcoal", hex: "#334150", tint: "#90A1B2", name: "霧炭灰" },
+  { id: "sand", hex: "#B07D42", tint: "#E2B378", name: "暖沙褐" },
+  { id: "terra", hex: "#D64533", tint: "#F08475", name: "赤陶紅" },
+  { id: "ivory", hex: "#607D8B", tint: "#A5BCC7", name: "象牙灰" },
+  { id: "mist", hex: "#2E8BC0", tint: "#7BC3EB", name: "晴空藍" },
+  { id: "lavender", hex: "#8250B5", tint: "#BC95E3", name: "薰衣草紫" },
+  { id: "amber", hex: "#E09619", tint: "#F7C663", name: "琥珀黃" },
+  { id: "rose", hex: "#D45773", tint: "#F090A7", name: "玫瑰紅" },
 ] as const;
 
 export const BAG_COLORS = BAG_COLOR_PALETTE.map((c) => c.hex) as readonly string[];
 
-/** 依照包包顏色值（相容舊版色碼）取得柔和填色與強調色 */
+/** 依照包包顏色值（相容舊版色碼）取得飽和填色與強調色 */
 export function getBagColorTheme(hex?: string | null): { accent: string; tint: string; name: string } {
   const normalized = (hex ?? "").trim().toLowerCase();
   const exact = BAG_COLOR_PALETTE.find((c) => c.hex.toLowerCase() === normalized);
   if (exact) return { accent: exact.hex, tint: exact.tint, name: exact.name };
 
   // 向下相容舊版色碼
-  if (normalized === "#111111") return { accent: "#2F3A44", tint: "#E2E6EA", name: "霧炭灰" };
-  if (normalized === "#c0392b" || normalized === "#d63384") return { accent: "#B84A39", tint: "#F8E3DF", name: "赤陶紅" };
-  if (normalized === "#e67e22" || normalized === "#c9a227") return { accent: "#9A7B56", tint: "#F2EAE0", name: "暖沙褐" };
-  if (normalized === "#2471a3" || normalized === "#7d3c98") return { accent: "#234B6E", tint: "#DCE8F2", name: "深海藍" };
-  return { accent: "#1F7A54", tint: "#DCF0E6", name: "松針綠" };
+  if (normalized === "#1f7a54") return { accent: "#168F5A", tint: "#6FD1A3", name: "松針綠" };
+  if (normalized === "#234b6e" || normalized === "#2471a3") return { accent: "#1B5E99", tint: "#6EAEE3", name: "深海藍" };
+  if (normalized === "#2f3a44" || normalized === "#111111") return { accent: "#334150", tint: "#90A1B2", name: "霧炭灰" };
+  if (normalized === "#9a7b56" || normalized === "#e67e22") return { accent: "#B07D42", tint: "#E2B378", name: "暖沙褐" };
+  if (normalized === "#b84a39" || normalized === "#c0392b") return { accent: "#D64533", tint: "#F08475", name: "赤陶紅" };
+  if (normalized === "#6b7c88") return { accent: "#607D8B", tint: "#A5BCC7", name: "象牙灰" };
+  if (normalized === "#4e7fa5") return { accent: "#2E8BC0", tint: "#7BC3EB", name: "晴空藍" };
+  if (normalized === "#745c8c" || normalized === "#7d3c98") return { accent: "#8250B5", tint: "#BC95E3", name: "薰衣草紫" };
+  if (normalized === "#c68b2c" || normalized === "#c9a227") return { accent: "#E09619", tint: "#F7C663", name: "琥珀黃" };
+  if (normalized === "#b86b77" || normalized === "#d63384") return { accent: "#D45773", tint: "#F090A7", name: "玫瑰紅" };
+  return { accent: "#168F5A", tint: "#6FD1A3", name: "松針綠" };
 }
 
 /** 判斷某包款是否屬於既有 7 種基礎 Postgres enum（未套新 migration 時的雲端相容對照） */
@@ -80,6 +94,8 @@ export const LEGACY_BAG_TYPE_FALLBACK: Record<string, "suitcase" | "backpack" | 
   suitcase: "suitcase",
   carryon_case: "suitcase",
   duffel: "suitcase",
+  large_backpack: "backpack",
+  custom_large: "suitcase",
   gear_bag: "suitcase",
   backpack: "backpack",
   sling: "sling",
@@ -87,6 +103,7 @@ export const LEGACY_BAG_TYPE_FALLBACK: Record<string, "suitcase" | "backpack" | 
   tote: "sling",
   briefcase: "backpack",
   camera_bag: "backpack",
+  makeup_bag: "pouch",
   pouch: "pouch",
   wallet: "wallet",
   tech_pouch: "pouch",

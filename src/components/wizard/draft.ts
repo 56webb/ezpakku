@@ -66,7 +66,7 @@ export function emptyDraft(): Draft {
     location: "",
     country: "",
     city: "",
-    days: "3",
+    days: "7",
     purpose: "",
     startDate: "",
     bags: [],

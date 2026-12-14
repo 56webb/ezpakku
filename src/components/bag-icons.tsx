@@ -66,6 +66,28 @@ export function BagSvg({
         </svg>
       );
 
+    case "large_backpack":
+      return (
+        <svg {...common}>
+          <path d="M17 11V8.5A2.5 2.5 0 0 1 19.5 6h9A2.5 2.5 0 0 1 31 8.5V11" />
+          <rect x="11" y="11" width="26" height="30" rx="6" fill={theme.tint} />
+          <path d="M11 19h26" />
+          <path d="M18 19v16M30 19v16" stroke={theme.accent} strokeWidth="1.8" />
+          <rect x="17" y="25" width="14" height="9" rx="2" fill="#FFFFFF" />
+        </svg>
+      );
+
+    case "custom_large":
+      return (
+        <svg {...common}>
+          <path d="M18 13V8.5A2.5 2.5 0 0 1 20.5 6h7A2.5 2.5 0 0 1 30 8.5V13" />
+          <rect x="10" y="13" width="28" height="27" rx="5.5" fill={theme.tint} strokeDasharray="4 3" />
+          <path d="M24 20.5v12M18 26.5h12" stroke={theme.accent} strokeWidth="2.2" />
+          <circle cx="16" cy="42" r="2" fill={stroke} stroke="none" />
+          <circle cx="32" cy="42" r="2" fill={stroke} stroke="none" />
+        </svg>
+      );
+
     case "gear_bag":
       return (
         <svg {...common}>
@@ -132,6 +154,16 @@ export function BagSvg({
           <rect x="9" y="17" width="30" height="21" rx="4.5" fill={theme.tint} />
           <circle cx="24" cy="27.5" r="5.5" fill="#FFFFFF" stroke={theme.accent} strokeWidth="1.8" />
           <circle cx="24" cy="27.5" r="2" fill={theme.accent} stroke="none" />
+        </svg>
+      );
+
+    case "makeup_bag":
+      return (
+        <svg {...common}>
+          <path d="M18 16v-2.5a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3V16" />
+          <rect x="8" y="16" width="32" height="22" rx="5.5" fill={theme.tint} />
+          <path d="M8 23h32" />
+          <path d="M24 26.5l1.6 3.2 3.2 1.6-3.2 1.6-1.6 3.2-1.6-3.2-3.2-1.6 3.2-1.6 1.6-3.2Z" fill="#FFFFFF" stroke={theme.accent} strokeWidth="1.4" />
         </svg>
       );
 

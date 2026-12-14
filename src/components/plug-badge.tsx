@@ -183,15 +183,15 @@ export function PowerPlugBadge({
   const shapes = uniquePlugShapes(country.plugs);
   const adapterNeeded = needsAdapter(country);
   const highVolt = isHighVoltage(country);
-  const glyphSize = compact ? 17 : 19;
+  const glyphSize = compact ? 22 : 24;
 
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`inline-flex items-center gap-1.5 rounded-full border text-[11px] font-bold shadow-xs transition hover:brightness-95 active:scale-[0.98] ${
-          compact ? "px-2.5 py-1" : "px-3 py-1"
+        className={`inline-flex items-center gap-2 rounded-full border text-sm font-bold shadow-xs transition hover:brightness-95 active:scale-[0.98] ${
+          compact ? "px-3.5 py-2" : "px-4 py-2"
         } ${
           adapterNeeded
             ? "border-[#e6c98e] bg-[var(--gold-soft)] text-[var(--accent-gold)]"
@@ -204,13 +204,13 @@ export function PowerPlugBadge({
             <PlugGlyph key={shape} shape={shape} size={glyphSize} />
           ))}
         </span>
-        <span className="tabular font-extrabold">{country.voltage}</span>
+        <span className="tabular text-[15px] font-extrabold">{country.voltage}</span>
         {!compact ? (
-          <span className="text-[10.5px] font-semibold opacity-80">
+          <span className="text-xs font-semibold opacity-80">
             {adapterNeeded ? "需轉接" : "可直插"}
           </span>
         ) : null}
-        <IconChevronRight size={13} className="opacity-70" />
+        <IconChevronRight size={16} className="opacity-75" />
       </button>
 
       <BottomSheet

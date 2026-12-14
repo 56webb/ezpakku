@@ -5,6 +5,7 @@ import { IconCheck, IconChevronDown, IconPin } from "@/components/icons";
 import { PowerPlugBadge } from "@/components/plug-badge";
 import { BottomSheet } from "@/components/ui";
 import { WeatherHint } from "@/components/weather-hint";
+import { todayISO } from "@/lib/dates";
 import {
   destinations,
   getDestinationById,
@@ -139,21 +140,45 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
         <div className="grid grid-cols-2 gap-2.5">
           <label className="wire-field">
             出發日
-            <input
-              data-testid="field-start"
-              type="date"
-              value={draft.startDate}
-              onChange={(event) => patch({ startDate: event.target.value })}
-              required
-            />
+            <span className="relative block">
+              <input
+                data-testid="field-start"
+                type="date"
+                value={draft.startDate}
+                onFocus={() => {
+                  if (!draft.startDate) {
+                    patch({ startDate: todayISO(), error: "" });
+                  }
+                }}
+                onClick={() => {
+                  if (!draft.startDate) {
+                    patch({ startDate: todayISO(), error: "" });
+                  }
+                }}
+                onChange={(event) => patch({ startDate: event.target.value, error: "" })}
+                className={draft.startDate ? "" : "text-transparent"}
+                required
+              />
+              {!draft.startDate ? (
+                <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-sm font-medium text-[var(--ink-muted)]">
+                  請選擇出發日
+                </span>
+              ) : null}
+            </span>
           </label>
           <label className="wire-field">
             天數
             <input
               data-testid="field-days"
+              type="text"
               inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="7"
               value={draft.days}
-              onChange={(event) => patch({ days: event.target.value })}
+              onChange={(event) => {
+                const digitsOnly = event.target.value.replace(/\D/g, "").slice(0, 3);
+                patch({ days: digitsOnly, error: "" });
+              }}
               required
             />
           </label>

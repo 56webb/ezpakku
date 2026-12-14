@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BAG_COLORS, BAG_TYPES, type BagZone } from "@/lib/constants";
+import { BAG_COLORS, BAG_TYPES, SUITCASE_SIZES, type BagZone } from "@/lib/constants";
 import type { BagType } from "@/lib/types";
 import { IconCheck, IconPlus, IconTrash } from "@/components/icons";
 import { BagColorPicker, BagGlyph, BottomSheet, bagLabel } from "@/components/ui";
@@ -15,6 +15,9 @@ export type StudioBag = {
 };
 
 export function zoneOfBagType(type: BagType): BagZone {
+  if (type === "gear_bag") return "checked";
+  if (type === "tote") return "carryon";
+  if (type === "packing_cube") return "organizer";
   return BAG_TYPES.find((entry) => entry.id === type)?.zone ?? "organizer";
 }
 
@@ -22,8 +25,8 @@ export function isOrganizerBagType(type: BagType): boolean {
   return zoneOfBagType(type) === "organizer";
 }
 
-const PRIMARY_BAG_TYPES = BAG_TYPES.filter((entry) => entry.zone !== "organizer");
-const ORGANIZER_BAG_TYPES = BAG_TYPES.filter((entry) => entry.zone === "organizer");
+const LARGE_BAG_TYPES = BAG_TYPES.filter((entry) => entry.zone === "checked");
+const SMALL_BAG_TYPES = BAG_TYPES.filter((entry) => entry.zone !== "checked");
 
 /**
  * 航空行李配置台：
@@ -50,11 +53,12 @@ export function BagStudio({
   ) => void;
   onRequestRemoveBag: (localId: string) => void;
 }) {
-  const [catalogTab, setCatalogTab] = useState<"primary" | "organizer">("primary");
+  const [catalogTab, setCatalogTab] = useState<"large" | "small">("large");
 
   // 新增包包 BottomSheet 狀態
   const [addingType, setAddingType] = useState<BagType | null>(null);
   const [addName, setAddName] = useState("");
+  const [addSize, setAddSize] = useState<string>(SUITCASE_SIZES[2]);
   const [addColor, setAddColor] = useState<string>(BAG_COLORS[0]);
   const [addParentId, setAddParentId] = useState<string | null>(null);
 
@@ -76,7 +80,13 @@ export function BagStudio({
 
   function openAddSheet(type: BagType) {
     setAddingType(type);
-    setAddName(bagLabel(type));
+    if (type === "suitcase") {
+      const defaultSize = SUITCASE_SIZES[2];
+      setAddSize(defaultSize);
+      setAddName(`${defaultSize}行李箱`);
+    } else {
+      setAddName(bagLabel(type));
+    }
     setAddColor(BAG_COLORS[bags.length % BAG_COLORS.length]);
     // 袋中袋若已有主力包，預設帶入第一個主力包，也可改選「獨立隨身攜帶」
     setAddParentId(isOrganizerBagType(type) ? (primaryBags[0]?.localId ?? null) : null);
@@ -134,7 +144,7 @@ export function BagStudio({
     );
   }
 
-  const visibleCatalog = catalogTab === "primary" ? PRIMARY_BAG_TYPES : ORGANIZER_BAG_TYPES;
+  const visibleCatalog = catalogTab === "large" ? LARGE_BAG_TYPES : SMALL_BAG_TYPES;
 
   return (
     <div className="flex flex-col gap-3" data-testid="bag-studio">
@@ -154,11 +164,11 @@ export function BagStudio({
           </span>
         </div>
 
-        {/* 托運區 CHECKED */}
+        {/* 大型託運區 CHECKED */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-extrabold tracking-wider text-[var(--ink)]">
-              CHECKED · 托運主力
+              CHECKED · 大型託運
             </span>
             <span className="text-[10.5px] font-medium text-[var(--ink-muted)]">大瓶液體・剪刀・主力衣物</span>
           </div>
@@ -167,17 +177,17 @@ export function BagStudio({
               checkedBags.map(renderBagGroup)
             ) : (
               <p className="m-auto text-xs font-medium text-[var(--ink-muted)]">
-                尚未配置托運箱袋（輕裝出遊可略過）
+                尚未配置大型託運行李（輕裝出遊可略過）
               </p>
             )}
           </div>
         </div>
 
-        {/* 隨身區 CARRY-ON（含獨立隨身袋中袋） */}
+        {/* 小型隨身區 CARRY-ON（含獨立隨身收納包） */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-extrabold tracking-wider text-[var(--accent-strong)]">
-              CARRY-ON · 隨身登機
+              CARRY-ON · 小型隨身
             </span>
             <span className="text-[10.5px] font-semibold text-[var(--warn)]">行動電源・鋰電池・證件</span>
           </div>
@@ -186,7 +196,7 @@ export function BagStudio({
               carryonStandaloneBags.map(renderBagGroup)
             ) : (
               <p className="m-auto text-xs font-medium text-[var(--ink-muted)]">
-                建議至少配置 1 個隨身包包放證件與 3C
+                建議至少配置 1 個小型隨身包放證件與 3C
               </p>
             )}
           </div>
@@ -301,25 +311,25 @@ export function BagStudio({
         <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--paper-subtle)] p-1">
           <button
             type="button"
-            onClick={() => setCatalogTab("primary")}
+            onClick={() => setCatalogTab("large")}
             className={`rounded-lg py-2 text-xs font-extrabold transition ${
-              catalogTab === "primary"
+              catalogTab === "large"
                 ? "bg-[var(--ink)] text-white shadow-xs"
                 : "text-[var(--ink-soft)] hover:text-[var(--ink)]"
             }`}
           >
-            主力箱包（{PRIMARY_BAG_TYPES.length}）
+            大箱（{LARGE_BAG_TYPES.length}）
           </button>
           <button
             type="button"
-            onClick={() => setCatalogTab("organizer")}
+            onClick={() => setCatalogTab("small")}
             className={`rounded-lg py-2 text-xs font-extrabold transition ${
-              catalogTab === "organizer"
+              catalogTab === "small"
                 ? "bg-[var(--ink)] text-white shadow-xs"
                 : "text-[var(--ink-soft)] hover:text-[var(--ink)]"
             }`}
           >
-            袋中袋／收納（{ORGANIZER_BAG_TYPES.length}）
+            小包（{SMALL_BAG_TYPES.length}）
           </button>
         </div>
 
@@ -371,6 +381,42 @@ export function BagStudio({
               setAddingType(null);
             }}
           >
+            {addingType === "suitcase" ? (
+              <div className="space-y-2">
+                <p className="text-xs font-extrabold text-[var(--ink)]">選擇尺寸</p>
+                <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="行李箱尺寸">
+                  {SUITCASE_SIZES.map((size) => {
+                    const active = addSize === size;
+                    return (
+                      <button
+                        key={size}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => {
+                          setAddSize(size);
+                          const isDefaultLike =
+                            !addName.trim() ||
+                            addName.trim() === "行李箱" ||
+                            SUITCASE_SIZES.some((s) => addName.trim() === `${s}行李箱`);
+                          if (isDefaultLike) {
+                            setAddName(`${size}行李箱`);
+                          }
+                        }}
+                        className={`rounded-xl border py-2 text-xs font-extrabold transition ${
+                          active
+                            ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                            : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[#bcc9d0]"
+                        }`}
+                      >
+                        {size}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
             <div className="flex items-center gap-3 rounded-xl bg-[var(--paper)] px-3 py-2.5">
               <BagGlyph type={addingType} color={addColor} size={36} />
               <label className="wire-field flex-1">
