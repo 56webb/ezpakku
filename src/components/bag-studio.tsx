@@ -204,7 +204,6 @@ export function BagStudio({
                 color: editColor,
                 parentBagLocalId: isOrganizerBagType(editingBag.type) ? editParentId : null,
               });
-              onSelectEdit(null);
             }}
           >
             <div className="flex items-center justify-between">

@@ -61,6 +61,7 @@ export function StepBags({
                   }
                 : entry,
             ),
+            editingBagId: null,
             error: "",
           })
         }

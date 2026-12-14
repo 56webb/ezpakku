@@ -114,7 +114,8 @@ export function WizardScreen() {
   }
 
   function patch(partial: Partial<Draft>) {
-    writeDraft({ ...draft, ...partial });
+    const latest = { ...emptyDraft(), ...(getDraftSnapshot() ?? {}) } as Draft;
+    writeDraft({ ...latest, ...partial });
   }
 
   const flow = {
