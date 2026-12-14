@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { BAG_COLOR_PALETTE, BAG_TYPES } from "@/lib/constants";
 import { useStore } from "@/lib/store";
 import type { BagType } from "@/lib/types";
@@ -104,7 +105,7 @@ export function BagColorPicker({
   onChange: (hex: string) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2.5" role="radiogroup" aria-label="包包配色">
+    <div className="grid grid-cols-5 justify-items-center gap-3 py-1" role="radiogroup" aria-label="包包配色">
       {BAG_COLOR_PALETTE.map((swatch) => {
         const active = value.toLowerCase() === swatch.hex.toLowerCase();
         return (
@@ -185,15 +186,20 @@ export function BottomSheet({
 }) {
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
   }, [open, onClose]);
 
-  if (!open) return null;
-  return (
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(
     <div
       className="sheet-backdrop"
       role="dialog"
@@ -217,7 +223,8 @@ export function BottomSheet({
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
