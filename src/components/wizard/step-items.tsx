@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { IconBolt, IconCheck, IconChevronDown, IconPlus, IconSearch } from "@/components/icons";
 import { BagGlyph, BottomSheet } from "@/components/ui";
 import { preferredBagLocalId, recommendedCatalogItems } from "@/components/wizard/item-actions";
@@ -9,6 +9,30 @@ import { systemItems } from "@/lib/seed";
 import type { Category } from "@/lib/types";
 import type { Draft, DraftSelection } from "@/components/wizard/draft";
 import type { WizardPatch } from "@/components/wizard/types";
+
+const GUIDE_DISMISSED_KEY = "ezpakku:step-items-guide-dismissed-v1";
+const guideListeners = new Set<() => void>();
+
+function subscribeGuide(listener: () => void): () => void {
+  guideListeners.add(listener);
+  return () => guideListeners.delete(listener);
+}
+
+function getGuideDismissedSnapshot(): boolean {
+  if (typeof window === "undefined") return true;
+  return window.localStorage.getItem(GUIDE_DISMISSED_KEY) === "1";
+}
+
+function getGuideDismissedServerSnapshot(): boolean {
+  return true;
+}
+
+function setGuideDismissed(dismissed: boolean): void {
+  if (typeof window === "undefined") return;
+  if (dismissed) window.localStorage.setItem(GUIDE_DISMISSED_KEY, "1");
+  else window.localStorage.removeItem(GUIDE_DISMISSED_KEY);
+  guideListeners.forEach((listener) => listener());
+}
 
 type Props = {
   draft: Draft;
@@ -46,6 +70,14 @@ export function StepItems({
   const [targetBagId, setTargetBagId] = useState<string | null>(null);
   const [rebindSelectionId, setRebindSelectionId] = useState<string | null>(null);
   const [customSheetOpen, setCustomSheetOpen] = useState(false);
+  const guideDismissed = useSyncExternalStore(
+    subscribeGuide,
+    getGuideDismissedSnapshot,
+    getGuideDismissedServerSnapshot,
+  );
+  const [guideOpenOverride, setGuideOpenOverride] = useState<boolean | null>(null);
+  const [dontShowAgain, setDontShowAgain] = useState(true);
+  const showGuide = guideOpenOverride ?? !guideDismissed;
 
   const q = query.trim().toLowerCase();
 
@@ -182,15 +214,93 @@ export function StepItems({
 
   return (
     <div className="flex flex-col gap-3">
+      {/* 0. 首次操作逐步說明卡（可勾選了解後不再顯示，日後仍可隨時重開） */}
+      {showGuide ? (
+        <section
+          className="rounded-2xl border border-[#cfe3d9] bg-[var(--accent-soft)]/55 p-3.5"
+          aria-label="操作原理逐步說明"
+          data-testid="items-onboarding-guide"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-black text-[var(--accent-strong)]">
+              3 步驟快速上手：物品與分袋原理
+            </p>
+            <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-extrabold text-[var(--accent-strong)]">
+              新手導覽
+            </span>
+          </div>
+          <ol className="mt-2.5 space-y-2 text-xs leading-5 text-[var(--ink)]">
+            <li className="flex items-start gap-2">
+              <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[10px] font-black text-white">
+                1
+              </span>
+              <span>
+                <strong>先選「放入哪個包包」</strong>：選「✨ 智慧分袋」系統會自動分配；想集中裝某個包（例如盥洗包），先點那個包名，接下來勾的都會直接塞進去。
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[10px] font-black text-white">
+                2
+              </span>
+              <span>
+                <strong>切換分類頁籤勾選物品</strong>：先看「✨ 情境推薦」最快，再依需要切換其他分類或點「＋ 自訂」補東西。
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[10px] font-black text-white">
+                3
+              </span>
+              <span>
+                <strong>想改放別的包？</strong>：點已勾選物品右側的<strong>包包小標籤</strong>，就能立刻換到其他包包。
+              </span>
+            </li>
+          </ol>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#cfe3d9] pt-2.5">
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-[var(--ink-soft)]">
+              <input
+                type="checkbox"
+                data-testid="guide-dont-show-again"
+                checked={dontShowAgain}
+                onChange={(event) => setDontShowAgain(event.target.checked)}
+                className="h-4 w-4 rounded accent-[var(--accent)]"
+              />
+              <span>我了解了，之後不再顯示</span>
+            </label>
+            <button
+              type="button"
+              data-testid="guide-dismiss-btn"
+              onClick={() => {
+                if (dontShowAgain) setGuideDismissed(true);
+                setGuideOpenOverride(false);
+              }}
+              className="wire-btn wire-btn-primary !min-h-[34px] !px-3.5 !text-xs"
+            >
+              開始挑選
+            </button>
+          </div>
+        </section>
+      ) : null}
+
       {/* 1. 頂部「目標包包切換列」：隨時看到每個包已裝幾件，點選哪個包就直接塞進那個包 */}
       <section className="wire-card flex flex-col gap-2 !p-3" aria-label="目標包包選擇">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-extrabold tracking-wide text-[var(--ink-soft)]">
             勾選時放入哪個包包？
           </span>
-          <span className="tabular text-[11px] font-bold text-[var(--accent-strong)]">
-            共 {draft.selections.length} 件
-          </span>
+          <div className="flex items-center gap-2">
+            {!showGuide ? (
+              <button
+                type="button"
+                onClick={() => setGuideOpenOverride(true)}
+                className="text-[11px] font-bold text-[var(--ink-muted)] underline hover:text-[var(--accent)]"
+              >
+                操作說明
+              </button>
+            ) : null}
+            <span className="tabular text-[11px] font-bold text-[var(--accent-strong)]">
+              共 {draft.selections.length} 件
+            </span>
+          </div>
         </div>
         <div className="destination-picks" role="radiogroup" aria-label="放入目標包包">
           <button
