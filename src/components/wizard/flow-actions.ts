@@ -87,7 +87,7 @@ export function saveBasics(ctx: WizardFlowCtx) {
         bagIndex: item.bagIndex >= 0 && item.bagIndex < generated.bags.length ? item.bagIndex : 0,
         tags: item.tags,
         note: item.note,
-        quantity: defaultQuantityForItem(resolvedName, days),
+        quantity: item.qty > 1 ? item.qty : defaultQuantityForItem(resolvedName, days),
       });
     }
 

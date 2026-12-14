@@ -28,6 +28,7 @@ export function recommendedCatalogItems(draft: Draft): {
   categoryId: string;
   note: string;
   tags: string[];
+  qty: number;
 }[] {
   const days = Math.max(1, Number(draft.days) || 1);
   const generated = generatePackingList({
@@ -40,7 +41,7 @@ export function recommendedCatalogItems(draft: Draft): {
   });
   const seenItemIds = new Set<string>();
   const seenNames = new Set<string>();
-  const list: { itemId: string | null; name: string; categoryId: string; note: string; tags: string[] }[] = [];
+  const list: { itemId: string | null; name: string; categoryId: string; note: string; tags: string[]; qty: number }[] = [];
   for (const item of generated.items) {
     const matchedId = matchCatalogItemId(item.customName, item.categoryId, systemItems);
     if (matchedId) {
@@ -53,6 +54,7 @@ export function recommendedCatalogItems(draft: Draft): {
         categoryId: catalogItem?.categoryId ?? item.categoryId,
         note: item.note,
         tags: item.tags,
+        qty: item.qty,
       });
     } else {
       if (seenNames.has(item.customName)) continue;
@@ -63,6 +65,7 @@ export function recommendedCatalogItems(draft: Draft): {
         categoryId: item.categoryId,
         note: item.note,
         tags: item.tags,
+        qty: item.qty,
       });
     }
   }
@@ -84,7 +87,7 @@ export function autoCheckRecommended(draft: Draft): DraftSelection[] {
         bagLocalId,
         note: entry.note,
         tags: entry.tags,
-        quantity: defaultQuantityForItem(entry.name, Number(draft.days) || 1),
+        quantity: entry.qty > 1 ? entry.qty : defaultQuantityForItem(entry.name, Number(draft.days) || 1),
       });
     }
     return selections;

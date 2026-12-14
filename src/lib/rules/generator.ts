@@ -317,7 +317,7 @@ export function generatePackingList(form: {
     const qty = calcQty(tpl.qty, Math.min(days, 7));
     const label = tpl.name["zh-tw"];
     items.push({
-      customName: qty > 1 ? `${label} ×${qty}` : label,
+      customName: label,
       categoryId: CATEGORY_MAP[tpl.category] ?? categoryIds.misc,
       bagIndex,
       qty,

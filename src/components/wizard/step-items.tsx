@@ -59,6 +59,7 @@ type ItemRow = {
   itemId: string | null;
   note?: string;
   tags?: string[];
+  defaultQty?: number;
   selection: DraftSelection | null;
 };
 
@@ -148,6 +149,7 @@ export function StepItems({
         itemId: entry.itemId,
         note: entry.note,
         tags: entry.tags,
+        defaultQty: entry.qty,
         selection,
       };
     });
@@ -255,7 +257,10 @@ export function StepItems({
           bagLocalId: activeBag.localId,
           note: row.note,
           tags: row.tags,
-          quantity: defaultQuantityForItem(row.label, Number(draft.days) || 1),
+          quantity:
+            row.defaultQty && row.defaultQty > 1
+              ? row.defaultQty
+              : defaultQuantityForItem(row.label, Number(draft.days) || 1),
         },
       ],
       error: "",
