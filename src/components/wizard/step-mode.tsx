@@ -1,6 +1,6 @@
 "use client";
 
-import { IconBolt, IconCheck, IconSliders } from "@/components/icons";
+import { IconCheck, IconSliders } from "@/components/icons";
 import type { Draft } from "@/components/wizard/draft";
 import type { WizardPatch } from "@/components/wizard/types";
 
@@ -39,46 +39,7 @@ export function StepMode({ draft, patch, openSlotsAfter, lockMode }: Props) {
         </p>
       </div>
 
-      {/* 通用範本 */}
-      <button
-        type="button"
-        data-testid="mode-template"
-        aria-pressed={draft.mode === "template"}
-        onClick={() => patch({ mode: "template", error: "" })}
-        className={`wire-card flex items-start gap-3 text-left transition ${
-          draft.mode === "template"
-            ? "!border-[var(--accent)] !bg-[var(--accent-soft)]/60"
-            : "hover:border-[#c3cfd5]"
-        }`}
-      >
-        <span
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-            draft.mode === "template"
-              ? "bg-[var(--accent)] text-white"
-              : "bg-[var(--accent-soft)] text-[var(--accent)]"
-          }`}
-        >
-          <IconBolt size={20} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-black text-[var(--ink)]">通用範本</span>
-            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-strong)]">
-              約 1 分鐘 · 推薦
-            </span>
-          </div>
-          <p className="mt-1 text-xs leading-5 text-[var(--ink-soft)]">
-            依目的地氣候、天數與旅行類型自動生成包包與物品分袋，之後仍可自由增減。
-          </p>
-        </div>
-        {draft.mode === "template" ? (
-          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-white">
-            <IconCheck size={12} />
-          </span>
-        ) : null}
-      </button>
-
-      {/* 細節控 */}
+      {/* 細節控（通用範本先隱藏，待之後完善再開啟） */}
       <button
         type="button"
         data-testid="mode-detail"

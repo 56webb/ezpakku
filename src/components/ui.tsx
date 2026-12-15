@@ -46,10 +46,10 @@ export function BottomNav() {
   ];
   return (
     <nav
-      className="border-t border-[var(--line)] bg-white/95 backdrop-blur-md"
+      className="pointer-events-none px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2"
       aria-label="主要"
     >
-      <div className="mx-auto grid max-w-[540px] grid-cols-4">
+      <div className="pointer-events-auto mx-auto grid max-w-[460px] grid-cols-4 rounded-[28px] border border-[var(--line)] bg-white/95 px-1.5 py-1 shadow-[0_8px_28px_rgba(22,43,61,0.12)] backdrop-blur-md">
         {items.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;
@@ -59,7 +59,7 @@ export function BottomNav() {
               href={item.href}
               data-testid={item.testId}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[11px] transition ${
+              className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[22px] text-[11px] transition ${
                 active
                   ? "font-extrabold text-[var(--accent)]"
                   : "font-semibold text-[var(--ink-soft)] hover:text-[var(--ink)]"

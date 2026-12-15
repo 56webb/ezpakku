@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   APP_ICONS,
@@ -13,22 +12,14 @@ import { IconCheck, IconChevronLeft } from "@/components/icons";
 import { Phone } from "@/components/ui";
 
 export function IconWardrobeScreen({ activeId }: { activeId: string }) {
-  const router = useRouter();
   const store = useStore();
   const active = getAppIcon(activeId);
   const backHref = store.user ? "/" : "/site";
   const guideRef = useRef<HTMLElement | null>(null);
   const [highlightGuide, setHighlightGuide] = useState(false);
 
-  // 若使用者是從手機桌面捷徑打開此安裝頁，直接無縫導回首頁。
+  // 記住使用者選定的主畫面圖示，並即時更新頁面的 apple-touch-icon 與 manifest。
   useEffect(() => {
-    const isStandalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (window.navigator as { standalone?: boolean }).standalone === true;
-    if (isStandalone) {
-      router.replace("/");
-      return;
-    }
     setStoredAppIconId(active.id);
     // 確保 iOS Safari 與 Android Chrome 的主畫面連結皆指向目前選定的款式
     document.querySelectorAll<HTMLLinkElement>('link[rel="apple-touch-icon"]').forEach((el) => {
@@ -37,7 +28,7 @@ export function IconWardrobeScreen({ activeId }: { activeId: string }) {
     document.querySelectorAll<HTMLLinkElement>('link[rel="manifest"]').forEach((el) => {
       el.href = `/api/manifest?icon=${active.id}`;
     });
-  }, [active.id, active.icon180, router]);
+  }, [active.id, active.icon180]);
 
   return (
     <Phone

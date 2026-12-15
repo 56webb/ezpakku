@@ -78,7 +78,6 @@ export function HomeScreen() {
   const owned = ownedJourneyCount(store.state, user.id);
   const emptySlots = Math.max(0, user.slotCapacity - owned);
   const slotsFull = owned >= user.slotCapacity;
-  const canGrantDemoPoints = !user.demoPointsClaimed;
 
   return (
     <Phone
@@ -153,13 +152,8 @@ export function HomeScreen() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-2 pt-1">
-              {!slotsFull ? (
-                <Link href="/new" className="wire-btn wire-btn-primary w-full">
-                  <IconPlus size={17} />
-                  <span>建立新旅程清單</span>
-                </Link>
-              ) : (
+            {slotsFull ? (
+              <div className="flex flex-col gap-2 pt-1">
                 <button
                   type="button"
                   data-testid="slot-plus"
@@ -176,19 +170,8 @@ export function HomeScreen() {
                   <IconLock size={16} />
                   <span>用 {POINTS_PER_SLOT} 點永久加一格</span>
                 </button>
-              )}
-
-              {canGrantDemoPoints ? (
-                <button
-                  type="button"
-                  data-testid="grant-points"
-                  className="wire-btn wire-btn-soft !min-h-[38px] !text-xs"
-                  onClick={store.grantDemoPoints}
-                >
-                  領取體驗點數 +{POINTS_PER_SLOT} {zhTW.points}（限一次）
-                </button>
-              ) : null}
-            </div>
+              </div>
+            ) : null}
           </section>
 
           <ErrorText>{error}</ErrorText>

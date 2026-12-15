@@ -71,7 +71,7 @@ export function SiteScreen() {
               </span>
               <h2 className="text-base font-black text-[var(--ink)]">細節控 · 精準配置</h2>
               <p className="text-xs leading-6 text-[var(--ink-soft)]">
-                從 16 款現代旅行包款自由配置託運、隨身與袋中袋，自訂配色與分類順序，每件小物都清楚歸位。
+                從 16 款現代旅行包款自由配置託運、隨身與包中包，自訂配色與分類順序，每件小物都清楚歸位。
               </p>
             </article>
           </div>

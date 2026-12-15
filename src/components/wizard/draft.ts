@@ -62,7 +62,7 @@ export type Draft = {
 export function emptyDraft(): Draft {
   return {
     step: "mode",
-    mode: null,
+    mode: "detail",
     modeLocked: false,
     location: "",
     country: "",
