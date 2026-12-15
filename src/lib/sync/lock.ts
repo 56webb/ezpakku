@@ -31,6 +31,12 @@ function isAuthPermissionError(message: string | undefined): boolean {
   return /permission denied|jwt|not authenticated|unauthorized|invalid claim/i.test(message);
 }
 
+/** 剛新建尚未上雲的臨時旅程 ID，雲端會回 cannot edit / journey not found，應降級本機鎖而非誤鎖唯讀 */
+function isLocalOnlyJourneyError(message: string | undefined): boolean {
+  if (!message) return false;
+  return /cannot edit|journey not found/i.test(message);
+}
+
 /** 確認目前瀏覽器真的有有效的 Supabase authenticated session，避免以 anon 呼叫鎖函式而誤鎖唯讀。 */
 async function getAuthenticatedSupabase(userId: string) {
   if (!isSupabaseConfigured() || !userId || userId.startsWith("demo-")) return null;
@@ -64,6 +70,9 @@ export async function acquireEditLock(journeyId: string, userId: string): Promis
         if (isAuthPermissionError(error.message)) {
           return fallbackLocalAcquire(journeyId, userId, sessionId, true);
         }
+        if (isLocalOnlyJourneyError(error.message)) {
+          return fallbackLocalAcquire(journeyId, userId, sessionId, false);
+        }
         return { ok: false, held: false, reason: error.message };
       }
       const payload = data as AcquireLockResult & { holder_user_id?: string };
@@ -95,7 +104,7 @@ export async function renewEditLock(journeyId: string, userId: string): Promise<
         p_session_id: sessionId,
       });
       if (error) {
-        if (isAuthPermissionError(error.message)) {
+        if (isAuthPermissionError(error.message) || isLocalOnlyJourneyError(error.message)) {
           const { locks, result } = renewLockInMap(readLocalLocks(), { journeyId, userId, sessionId });
           writeLocalLocks(locks);
           return result;
