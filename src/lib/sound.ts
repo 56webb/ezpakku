@@ -3,7 +3,7 @@
  * 設定存在本機 localStorage，並透過 useSyncExternalStore 讓首頁與清單頁即時同步。
  */
 
-export type CheckSoundId = "chime" | "glass" | "tick";
+export type CheckSoundId = "drop" | "tick";
 
 export type CheckSoundPref = {
   enabled: boolean;
@@ -13,33 +13,24 @@ export type CheckSoundPref = {
 export type CheckSoundOption = {
   id: CheckSoundId;
   label: string;
-  desc: string;
   src: string;
 };
 
 export const CHECK_SOUND_OPTIONS: readonly CheckSoundOption[] = [
   {
-    id: "chime",
-    label: "清脆叮咚",
-    desc: "明亮雙音確認",
-    src: "/sounds/chime.wav",
-  },
-  {
-    id: "glass",
-    label: "透亮玻璃",
-    desc: "細緻清透輕敲",
-    src: "/sounds/glass.wav",
+    id: "drop",
+    label: "音效一",
+    src: "/sounds/drop.wav",
   },
   {
     id: "tick",
-    label: "俐落輕點",
-    desc: "極短低調嗒聲",
+    label: "音效二",
     src: "/sounds/tick.wav",
   },
 ] as const;
 
 const STORAGE_KEY = "ezpakku_check_sound_v1";
-const DEFAULT_PREF: CheckSoundPref = { enabled: true, soundId: "chime" };
+const DEFAULT_PREF: CheckSoundPref = { enabled: true, soundId: "drop" };
 
 const listeners = new Set<() => void>();
 let cachedPref: CheckSoundPref = DEFAULT_PREF;
@@ -47,7 +38,7 @@ let initialized = false;
 const audioPool = new Map<CheckSoundId, HTMLAudioElement>();
 
 function isValidSoundId(value: unknown): value is CheckSoundId {
-  return value === "chime" || value === "glass" || value === "tick";
+  return value === "drop" || value === "tick";
 }
 
 function readFromStorage(): CheckSoundPref {
@@ -58,7 +49,7 @@ function readFromStorage(): CheckSoundPref {
     const parsed = JSON.parse(raw) as Partial<CheckSoundPref>;
     return {
       enabled: typeof parsed.enabled === "boolean" ? parsed.enabled : true,
-      soundId: isValidSoundId(parsed.soundId) ? parsed.soundId : "chime",
+      soundId: isValidSoundId(parsed.soundId) ? parsed.soundId : "drop",
     };
   } catch {
     return DEFAULT_PREF;

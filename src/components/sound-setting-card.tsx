@@ -55,7 +55,7 @@ export function SoundSettingCard() {
       </div>
 
       {pref.enabled ? (
-        <div className="mt-2.5 grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="選擇打勾音效款式">
+        <div className="mt-2.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label="選擇打勾音效款式">
           {CHECK_SOUND_OPTIONS.map((opt) => {
             const selected = pref.soundId === opt.id;
             return (
@@ -69,14 +69,13 @@ export function SoundSettingCard() {
                   updateCheckSoundPref({ enabled: true, soundId: opt.id });
                   playCheckSound(opt.id);
                 }}
-                className={`flex flex-col items-center rounded-xl border px-2 py-2 text-center transition active:scale-95 ${
+                className={`flex items-center justify-center rounded-xl border px-3 py-2.5 text-center text-xs font-extrabold transition active:scale-95 ${
                   selected
                     ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                     : "border-[var(--line-soft)] bg-[var(--paper)] text-[var(--ink-soft)] hover:border-[var(--accent)]/50"
                 }`}
               >
-                <span className="text-[11.5px] font-extrabold">{opt.label}</span>
-                <span className="mt-0.5 text-[10px] font-medium opacity-80">{opt.desc}</span>
+                {opt.label}
               </button>
             );
           })}
