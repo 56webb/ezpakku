@@ -137,6 +137,24 @@ export function WeatherHint({
         : "偏乾晴朗"
     : "";
 
+  const isHistorical = weather?.source === "historical";
+  const historicalYear = isHistorical ? weather.days[0]?.date.slice(0, 4) ?? "" : "";
+  const forecastAheadDays = weather?.forecastAvailableDaysBefore ?? 16;
+
+  function renderDateLabel(isoDate: string) {
+    if (!isHistorical) {
+      return <span className="tabular font-semibold text-[var(--ink)]">{isoDate}</span>;
+    }
+    const year = isoDate.slice(0, 4);
+    const rest = isoDate.slice(4);
+    return (
+      <span className="tabular font-semibold text-[var(--ink)]">
+        <span className="font-extrabold text-[#c0392b]">{year}</span>
+        {rest}
+      </span>
+    );
+  }
+
   if (compact) {
     return (
       <div className="border-t border-[var(--line-soft)] pt-2.5" data-testid="weather-hint">
@@ -156,7 +174,17 @@ export function WeatherHint({
               <span className="flex min-w-0 items-center gap-2">
                 <WeatherIcon kind={summaryVisualKind(weather)} size={18} className="shrink-0" />
                 <span className="truncate font-bold text-[var(--ink)]">
-                  {weather.source === "forecast" ? "預報" : "同期參考"} · {tempRange} · {precipBrief}
+                  {weather.source === "forecast" ? (
+                    "預報"
+                  ) : (
+                    <>
+                      <span className="font-extrabold text-[#c0392b]">
+                        {historicalYear ? `${historicalYear}年` : "去年"}
+                      </span>
+                      同期參考
+                    </>
+                  )}{" "}
+                  · {tempRange} · {precipBrief}
                 </span>
               </span>
               <span className="inline-flex shrink-0 items-center gap-0.5 font-bold text-[var(--accent)]">
@@ -166,6 +194,12 @@ export function WeatherHint({
             </button>
             {compactOpen ? (
               <div className="mt-2 space-y-2 rounded-xl border border-[var(--line-soft)] bg-white p-2.5">
+                {isHistorical ? (
+                  <p className="rounded-lg border border-[#f3c6c0] bg-[#fef2f1] px-2.5 py-1.5 text-[11px] font-bold leading-4 text-[#c0392b]">
+                    目前顯示的是 {historicalYear ? `${historicalYear} 年` : "去年"}同期歷史天氣，出發前{" "}
+                    {forecastAheadDays} 天內才會變成氣象預報。
+                  </p>
+                ) : null}
                 <p className="text-xs leading-5 text-[var(--ink-soft)]">{weather.summary}</p>
                 <ul className="max-h-48 divide-y divide-[var(--line-soft)] overflow-y-auto text-xs">
                   {visibleDays.map((day) => {
@@ -175,7 +209,7 @@ export function WeatherHint({
                         key={day.date}
                         className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.25fr)] items-center gap-2 py-1.5"
                       >
-                        <span className="tabular font-semibold text-[var(--ink)]">{day.date}</span>
+                        {renderDateLabel(day.date)}
                         <span className="flex justify-center">
                           <WeatherIcon kind={dayVisualKind(day)} size={22} />
                         </span>
@@ -203,12 +237,23 @@ export function WeatherHint({
             <WeatherIcon kind={summaryVisualKind(weather)} size={22} />
           ) : null}
           <div>
-            <p className="text-sm font-extrabold text-[var(--ink)]">當地天氣參考</p>
+            <p className="text-sm font-extrabold text-[var(--ink)]">
+              當地天氣參考
+              {status === "ready" && isHistorical && historicalYear ? (
+                <span className="ml-1.5 text-xs font-extrabold text-[#c0392b]">
+                  （{historicalYear}年同期）
+                </span>
+              ) : null}
+            </p>
             {status === "ready" && weather ? (
-              <p className="text-[11px] font-semibold text-[var(--ink-soft)]">
+              <p
+                className={`text-[11px] font-semibold ${
+                  isHistorical ? "text-[#c0392b]" : "text-[var(--ink-soft)]"
+                }`}
+              >
                 {weather.source === "forecast"
                   ? "已依旅遊期間預報估算打包氣候"
-                  : `出發前約 ${weather.forecastAvailableDaysBefore ?? 16} 天會自動更新為預報`}
+                  : `出發前 ${forecastAheadDays} 天內才會變成當地氣象預報`}
               </p>
             ) : null}
           </div>
@@ -224,6 +269,12 @@ export function WeatherHint({
       {status === "error" ? <p className="text-xs font-bold text-[var(--warn)]">{error}</p> : null}
       {status === "ready" && weather ? (
         <>
+          {isHistorical ? (
+            <div className="rounded-xl border border-[#f3c6c0] bg-[#fef2f1] px-3 py-2 text-xs font-bold leading-5 text-[#c0392b]">
+              目前顯示的是 <span className="underline">{historicalYear ? `${historicalYear} 年` : "去年"}</span>
+              同期歷史天氣，出發前 <strong>{forecastAheadDays} 天內</strong>才會變成即時氣象預報。
+            </div>
+          ) : null}
           <p className="text-xs leading-5 text-[var(--ink-soft)]">{weather.summary}</p>
           <p className="text-[11px] font-semibold text-[var(--ink-muted)]" data-testid="weather-day-limit">
             {canCollapse
@@ -238,7 +289,7 @@ export function WeatherHint({
                   key={day.date}
                   className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.3fr)] items-center gap-2 py-2"
                 >
-                  <span className="tabular font-semibold text-[var(--ink)]">{day.date}</span>
+                  {renderDateLabel(day.date)}
                   <span className="flex justify-center">
                     <WeatherIcon kind={dayVisualKind(day)} size={24} />
                   </span>
