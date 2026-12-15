@@ -5,7 +5,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useEditLock } from "@/hooks/use-edit-lock";
 import { BAG_COLORS, BAG_TYPES } from "@/lib/constants";
-import { formatRange, isIsoDate, todayISO } from "@/lib/dates";
+import { isIsoDate, todayISO } from "@/lib/dates";
+import {
+  buildPackingText,
+  downloadDepartureCalendarIcs,
+  downloadPackingTextFile,
+  openPrintablePackingList,
+  shiftIsoDate,
+} from "@/lib/export-list";
 import {
   bagsFor,
   canEditJourney,
@@ -47,7 +54,10 @@ import {
   bagLabel,
 } from "@/components/ui";
 import { SoundSettingCard } from "@/components/sound-setting-card";
+import { SpotlightTour, type SpotlightStep } from "@/components/spotlight-tour";
 import { WeatherHint } from "@/components/weather-hint";
+
+const JOURNEY_TOUR_STORAGE_KEY = "ezpakku_journey_tour_dismissed_v1";
 
 type ViewMode = "bags" | "all";
 
@@ -96,6 +106,24 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   const [deleteBagConfirm, setDeleteBagConfirm] = useState<Bag | null>(null);
   const [sealConfirm, setSealConfirm] = useState<{ bag: Bag; openCount: number } | null>(null);
   const [safetyModalTag, setSafetyModalTag] = useState<SafetyTag | null>(null);
+  const [expandedSealedBagIds, setExpandedSealedBagIds] = useState<Set<string>>(() => new Set());
+
+  // 互動式說明（Spotlight Tour）
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourStepIndex, setTourStepIndex] = useState(0);
+  const [tourDontShowAgain, setTourDontShowAgain] = useState(false);
+  const progressCardRef = useRef<HTMLElement | null>(null);
+  const addBagBtnRef = useRef<HTMLButtonElement | null>(null);
+  const firstBagCardRef = useRef<HTMLElement | null>(null);
+  const headerActionsRef = useRef<HTMLDivElement | null>(null);
+
+  // 達 90% 出發前行事曆提醒 & 全部封箱匯出抽屜
+  const [reminderOpen, setReminderOpen] = useState(false);
+  const [reminderDate, setReminderDate] = useState(() => journey?.startDate || todayISO());
+  const [reminderTime, setReminderTime] = useState("07:00");
+  const [allSealedOpen, setAllSealedOpen] = useState(false);
+  const prevProgressRef = useRef<number | null>(null);
+  const prevAllSealedRef = useRef<boolean | null>(null);
 
   // 新增／編輯包包抽屜
   const [bagSheetMode, setBagSheetMode] = useState<"create" | "edit" | null>(null);
@@ -139,10 +167,94 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
 
   const checkedCount = rows.filter((row) => row.isChecked).length;
   const remainingCount = rows.length - checkedCount;
+  const remainingItems = useMemo(() => rows.filter((row) => !row.isChecked), [rows]);
   const totalProgress = rows.length === 0 ? 0 : Math.round((checkedCount / rows.length) * 100);
   const allDone = rows.length > 0 && remainingCount === 0;
   const sealedCount = bags.filter((bag) => bag.sealed).length;
+  const allSealed = bags.length > 0 && sealedCount === bags.length;
   const warnings = useMemo(() => packingWarnings(bags, rows), [bags, rows]);
+
+  const tourSteps = useMemo<SpotlightStep[]>(
+    () => [
+      {
+        id: "progress",
+        title: "掌握進度與出發天氣",
+        description: "這裡會顯示已收件數與已封箱包數，下方也會自動抓目的地的即時預報或去年同期參考。",
+        target: progressCardRef,
+      },
+      {
+        id: "bags",
+        title: "逐項打勾，收完一鍵封箱",
+        description: "把物品收進對應包包就打勾（支援打勾音效）；整包收完按「一鍵封箱」，封箱後也能隨時展開檢視內容。",
+        target: firstBagCardRef,
+      },
+      {
+        id: "add-bag",
+        title: "臨時多帶一袋？隨時加包",
+        description: "出門前如果決定多帶手提袋或戰利品折疊袋，點這裡就能立刻新增包包並分配物品。",
+        target: addBagBtnRef,
+      },
+      {
+        id: "actions",
+        title: "分享匯出與音效設定",
+        description: "右上角可匯出純文字／PDF、建立出發前行事曆提醒或產生共編連結；點齒輪可開關或切換打勾音效。",
+        target: headerActionsRef,
+      },
+    ],
+    [],
+  );
+
+  // 第一次進入清單頁自動展開聚光燈互動教學
+  useEffect(() => {
+    if (!journey || typeof window === "undefined") return;
+    try {
+      if (window.localStorage.getItem(JOURNEY_TOUR_STORAGE_KEY) === "1") return;
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setTourStepIndex(0);
+      setTourOpen(true);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [journey]);
+
+  // 打包進度跨過 90% 且仍有未收物品時，貼心詢問是否加入「出發前行事曆提醒」
+  useEffect(() => {
+    if (!journey) return;
+    const prev = prevProgressRef.current;
+    prevProgressRef.current = totalProgress;
+    if (prev === null) return;
+    if (prev < 90 && totalProgress >= 90 && remainingCount > 0) {
+      const storageKey = `ezpakku_reminder_prompted_${journey.id}`;
+      try {
+        if (window.localStorage.getItem(storageKey) === "1") return;
+        window.localStorage.setItem(storageKey, "1");
+      } catch {
+        // 忽略無痕模式儲存限制
+      }
+      const nextDate = journey.startDate || todayISO();
+      const timer = window.setTimeout(() => {
+        setReminderDate(nextDate);
+        setReminderTime("07:00");
+        setReminderOpen(true);
+      }, 240);
+      return () => window.clearTimeout(timer);
+    }
+  }, [journey, remainingCount, totalProgress]);
+
+  // 全部包包封箱完成瞬間，彈出完成與匯出清單抽屜
+  useEffect(() => {
+    if (!journey) return;
+    const prev = prevAllSealedRef.current;
+    prevAllSealedRef.current = allSealed;
+    if (prev === false && allSealed) {
+      const timer = window.setTimeout(() => {
+        setAllSealedOpen(true);
+      }, 220);
+      return () => window.clearTimeout(timer);
+    }
+  }, [allSealed, journey]);
 
   const filteredRows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -258,23 +370,57 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
 
   function copyLineSummary() {
     if (!journey) return;
-    const lines: string[] = [
-      `【EZpakku】${journey.name}`,
-      `${journey.location} · ${formatRange(journey.startDate, journey.endDate)}（${journey.days} 天）`,
-      `總進度：${checkedCount}/${rows.length}（${totalProgress}%）`,
-      "",
-    ];
-    for (const bag of bags) {
-      const bagRows = rows.filter((row) => row.bagId === bag.id);
-      lines.push(`▸ ${bag.name}（${bagRows.filter((r) => r.isChecked).length}/${bagRows.length}）`);
-      for (const item of bagRows) {
-        const mark = item.isChecked ? "☑" : "☐";
-        const note = item.note ? `（${item.note}）` : "";
-        lines.push(`  ${mark} ${journeyItemName(store.state, item)}${note}`);
-      }
-      lines.push("");
+    const text = buildPackingText(journey, bags, rows, (item) => journeyItemName(store.state, item));
+    void copyToClipboard(text, "已複製文字清單，可直接貼進 LINE");
+  }
+
+  function handleDownloadTxt() {
+    if (!journey) return;
+    downloadPackingTextFile(journey, bags, rows, (item) => journeyItemName(store.state, item));
+    showToast("已下載文字清單（.txt）");
+  }
+
+  function handlePrintPdf() {
+    if (!journey) return;
+    const ok = openPrintablePackingList(journey, bags, rows, (item) => journeyItemName(store.state, item));
+    if (!ok) {
+      showToast("請允許彈出視窗以開啟列印／存成 PDF 預覽");
     }
-    void copyToClipboard(lines.join("\n").trim(), "已複製文字清單，可直接貼進 LINE");
+  }
+
+  function handleDownloadCalendar() {
+    if (!journey) return;
+    const dateVal = isIsoDate(reminderDate) ? reminderDate : journey.startDate || todayISO();
+    downloadDepartureCalendarIcs({
+      journey,
+      bags,
+      remainingItems,
+      resolveName: (item) => journeyItemName(store.state, item),
+      reminderDate: dateVal,
+      reminderTime: reminderTime || "07:00",
+    });
+    setReminderOpen(false);
+    showToast("已建立出發前行事曆提醒（.ics）");
+  }
+
+  function closeTour(persistDismiss: boolean) {
+    setTourOpen(false);
+    if (persistDismiss && typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(JOURNEY_TOUR_STORAGE_KEY, "1");
+      } catch {
+        // 忽略無痕模式儲存限制
+      }
+    }
+  }
+
+  function toggleSealedPreview(bagId: string) {
+    setExpandedSealedBagIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(bagId)) next.delete(bagId);
+      else next.add(bagId);
+      return next;
+    });
   }
 
   function handleSealClick(bag: Bag, bagRows: JourneyItem[]) {
@@ -582,13 +728,24 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div ref={headerActionsRef} className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="journey-tour-open"
+              className="inline-flex h-9 items-center rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 text-xs font-extrabold text-[var(--ink-soft)] transition hover:border-[var(--accent)] hover:bg-white hover:text-[var(--ink)]"
+              onClick={() => {
+                setTourStepIndex(0);
+                setTourOpen(true);
+              }}
+            >
+              說明
+            </button>
             <button
               type="button"
               data-testid="share-open"
               className="icon-btn"
-              aria-label="分享清單"
-              title="分享與複製清單"
+              aria-label="分享與匯出清單"
+              title="分享與匯出清單"
               onClick={() => setShareOpen(true)}
             >
               <IconShare size={17} />
@@ -620,15 +777,25 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
           <ErrorText>{error}</ErrorText>
 
           {/* 總打包進度 + 內嵌 5B 當地天氣預報 */}
-          <section className="wire-card flex flex-col gap-3" aria-label="打包進度">
-            <div className="flex items-baseline justify-between gap-2">
-              <div>
+          <section ref={progressCardRef} className="wire-card flex flex-col gap-3" aria-label="打包進度">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
                 <p className="text-xs font-extrabold text-[var(--ink-soft)]">總打包進度</p>
-                <p className="tabular mt-0.5 text-xs font-semibold text-[var(--ink-muted)]">
-                  已收拾 {checkedCount} · 待收拾 {remainingCount} · {bags.length} 包（{sealedCount} 已封箱）
-                </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <span className="tabular rounded-full bg-[var(--paper)] px-2.5 py-0.5 text-[11.5px] font-bold text-[var(--ink)]">
+                    已收 {checkedCount} / {rows.length} 件
+                    {remainingCount > 0 ? (
+                      <span className="ml-1 font-semibold text-[var(--ink-soft)]">（還剩 {remainingCount} 件）</span>
+                    ) : (
+                      <span className="ml-1 font-bold text-[var(--accent)]">（全部收完）</span>
+                    )}
+                  </span>
+                  <span className="tabular rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11.5px] font-extrabold text-[var(--accent-strong)]">
+                    已封箱 {sealedCount} / {bags.length} 包
+                  </span>
+                </div>
               </div>
-              <span className="tabular text-2xl font-black text-[var(--accent)]">{totalProgress}%</span>
+              <span className="tabular shrink-0 text-2xl font-black text-[var(--accent)]">{totalProgress}%</span>
             </div>
 
             <div className="progress-track" aria-hidden="true">
@@ -689,13 +856,14 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
 
           {/* 快速管理包包按鈕 */}
           <button
+            ref={addBagBtnRef}
             type="button"
             disabled={writeBlocked}
             className="wire-btn wire-btn-soft w-full"
             onClick={openCreateBagSheet}
           >
             <IconPlus size={16} />
-            <span>新增包包（16 款可選）</span>
+            <span>新增包包</span>
           </button>
         </aside>
 
@@ -755,7 +923,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
           {/* 依包包檢視 */}
           {viewMode === "bags" ? (
             <div className="flex flex-col gap-3">
-              {bags.map((bag) => {
+              {bags.map((bag, bagIdx) => {
                 const allBagRows = rows.filter((row) => row.bagId === bag.id);
                 const bagRows = filteredRows.filter((row) => row.bagId === bag.id);
                 const childBags = bags.filter((candidate) => candidate.parentBagId === bag.id);
@@ -766,6 +934,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 const bagDone = allBagRows.filter((row) => row.isChecked).length + childDoneCount;
                 const bagTotal = allBagRows.length + childBags.length;
                 const bagProgress = bagTotal === 0 ? 0 : Math.round((bagDone / bagTotal) * 100);
+                const sealedExpanded = expandedSealedBagIds.has(bag.id);
                 const visibleChildBags = childBags.filter((child) => {
                   if (onlyUnchecked && child.packedIntoParent) return false;
                   if (query && !child.name.toLowerCase().includes(query.toLowerCase())) return false;
@@ -775,6 +944,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 return (
                   <section
                     key={bag.id}
+                    ref={bagIdx === 0 ? firstBagCardRef : undefined}
                     id={`bag-${bag.id}`}
                     className={`pack-bag-card ${bag.sealed ? "bag-sealed" : ""}`}
                   >
@@ -898,9 +1068,71 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                         </p>
                       )
                     ) : (
-                      <p className="mt-3 rounded-xl bg-[var(--accent-soft)]/60 px-3 py-2 text-xs font-bold text-[var(--accent-strong)]">
-                        已封箱鎖定，點下方「開箱」即可再次調整內容。
-                      </p>
+                      <div className="mt-3 flex flex-col gap-2">
+                        <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--accent-soft)]/60 px-3 py-2">
+                          <p className="text-xs font-bold text-[var(--accent-strong)]">
+                            已封箱鎖定（共 {bagTotal} 項）
+                          </p>
+                          {bagTotal > 0 ? (
+                            <button
+                              type="button"
+                              data-testid={`toggle-sealed-preview-${bag.id}`}
+                              aria-expanded={sealedExpanded}
+                              onClick={() => toggleSealedPreview(bag.id)}
+                              className="shrink-0 rounded-full border border-[var(--accent)]/30 bg-white px-2.5 py-1 text-[11px] font-extrabold text-[var(--accent-strong)] transition hover:border-[var(--accent)]"
+                            >
+                              {sealedExpanded ? "收合清單 ▲" : "檢視內部清單 ▾"}
+                            </button>
+                          ) : null}
+                        </div>
+
+                        {sealedExpanded ? (
+                          <ul className="rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-2 text-xs">
+                            {childBags.map((child) => (
+                              <li
+                                key={`sealed-child-${child.id}`}
+                                className="flex items-center justify-between gap-2 border-b border-[var(--line-soft)] py-1.5 last:border-b-0"
+                              >
+                                <span className="flex items-center gap-1.5 font-bold text-[var(--ink)]">
+                                  <BagGlyph type={child.type} color={child.color} size={16} />
+                                  <span>{child.name}</span>
+                                  <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold text-[var(--ink-soft)]">
+                                    包中包
+                                  </span>
+                                </span>
+                                <span className="text-[11px] font-bold text-[var(--accent)]">
+                                  {child.packedIntoParent ? "已放入" : "未打勾"}
+                                </span>
+                              </li>
+                            ))}
+                            {allBagRows.map((row) => {
+                              const qty = row.quantity && row.quantity > 1 ? row.quantity : 1;
+                              return (
+                                <li
+                                  key={`sealed-row-${row.id}`}
+                                  className="flex items-center justify-between gap-2 border-b border-[var(--line-soft)] py-1.5 last:border-b-0"
+                                >
+                                  <span className="min-w-0 flex-1 truncate font-semibold text-[var(--ink)]">
+                                    {journeyItemName(store.state, row)}
+                                    {qty > 1 ? (
+                                      <span className="ml-1.5 rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-extrabold text-[var(--accent-strong)]">
+                                        ×{qty}
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                  <span
+                                    className={`shrink-0 text-[11px] font-bold ${
+                                      row.isChecked ? "text-[var(--accent)]" : "text-[var(--ink-muted)]"
+                                    }`}
+                                  >
+                                    {row.isChecked ? "已收" : "未勾"}
+                                  </span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        ) : null}
+                      </div>
                     )}
 
                     {(() => {
@@ -1188,8 +1420,8 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
         </form>
       </BottomSheet>
 
-      {/* ============ Bottom Sheet 3：分享與複製清單 ============ */}
-      <BottomSheet open={shareOpen} title="分享與複製清單" onClose={() => setShareOpen(false)}>
+      {/* ============ Bottom Sheet 3：分享與匯出清單 ============ */}
+      <BottomSheet open={shareOpen} title="分享與匯出清單" onClose={() => setShareOpen(false)}>
         <div className="flex flex-col gap-3">
           <button
             type="button"
@@ -1198,6 +1430,38 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
           >
             <IconCopy size={16} />
             <span>一鍵複製文字清單（貼給 LINE 旅伴）</span>
+          </button>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              data-testid="export-txt-btn"
+              className="wire-btn !text-xs"
+              onClick={handleDownloadTxt}
+            >
+              下載文字檔（.txt）
+            </button>
+            <button
+              type="button"
+              data-testid="export-pdf-btn"
+              className="wire-btn !text-xs"
+              onClick={handlePrintPdf}
+            >
+              列印 / 存成 PDF
+            </button>
+          </div>
+
+          <button
+            type="button"
+            data-testid="open-reminder-from-share"
+            className="wire-btn w-full !text-xs"
+            onClick={() => {
+              setShareOpen(false);
+              setReminderDate(journey.startDate || todayISO());
+              setReminderOpen(true);
+            }}
+          >
+            新增出發前手機行事曆提醒（.ics）
           </button>
 
           {owner ? (
@@ -1506,6 +1770,171 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
           </div>
         ) : null}
       </BottomSheet>
+
+      {/* ============ Bottom Sheet 9：達 90% 出發前行事曆提醒 ============ */}
+      <BottomSheet
+        open={reminderOpen}
+        title="新增出發前行事曆提醒"
+        onClose={() => setReminderOpen(false)}
+      >
+        <div className="flex flex-col gap-3">
+          <p className="text-xs leading-5 text-[var(--ink-soft)]">
+            {totalProgress >= 90 && remainingItems.length > 0
+              ? `太棒了，打包已達 ${totalProgress}%！剩下的 ${remainingItems.length} 件很可能是出門前一刻才要放進包包的物品，要不要順手加入手機行事曆提醒自己？`
+              : "把還沒收拾的最後幾件物品存進手機行事曆，時間到準時響鈴不怕忘記帶！"}
+          </p>
+
+          {remainingItems.length > 0 ? (
+            <div className="rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] p-3">
+              <p className="text-[11px] font-extrabold text-[var(--ink-soft)]">
+                提醒內容（目前未收拾 {remainingItems.length} 件）
+              </p>
+              <ul className="mt-1.5 flex max-h-32 flex-col gap-1 overflow-y-auto text-xs">
+                {remainingItems.map((item) => {
+                  const bagName = bags.find((b) => b.id === item.bagId)?.name ?? "隨身";
+                  const qty = item.quantity && item.quantity > 1 ? ` ×${item.quantity}` : "";
+                  return (
+                    <li key={`rem-${item.id}`} className="flex items-center justify-between gap-2">
+                      <span className="truncate font-bold text-[var(--ink)]">
+                        ・{journeyItemName(store.state, item)}
+                        {qty}
+                      </span>
+                      <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-soft)]">
+                        {bagName}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 py-1 text-[11px] font-bold text-[var(--ink)] hover:border-[var(--accent)]"
+              onClick={() => {
+                setReminderDate(journey.startDate || todayISO());
+                setReminderTime("07:00");
+              }}
+            >
+              出發當天 07:00
+            </button>
+            <button
+              type="button"
+              className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 py-1 text-[11px] font-bold text-[var(--ink)] hover:border-[var(--accent)]"
+              onClick={() => {
+                const base = journey.startDate || todayISO();
+                setReminderDate(shiftIsoDate(base, -1));
+                setReminderTime("21:00");
+              }}
+            >
+              出發前晚 21:00
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <label className="wire-field">
+              提醒日期
+              <input
+                type="date"
+                value={reminderDate}
+                onChange={(event) => setReminderDate(event.target.value)}
+              />
+            </label>
+            <label className="wire-field">
+              提醒時間
+              <input
+                type="time"
+                value={reminderTime}
+                onChange={(event) => setReminderTime(event.target.value)}
+              />
+            </label>
+          </div>
+
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              className="wire-btn flex-1"
+              onClick={() => setReminderOpen(false)}
+            >
+              先不用
+            </button>
+            <button
+              type="button"
+              data-testid="download-calendar-ics"
+              className="wire-btn wire-btn-primary flex-1"
+              onClick={handleDownloadCalendar}
+            >
+              加入手機行事曆
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* ============ Bottom Sheet 10：全部封箱完成 → 匯出清單 ============ */}
+      <BottomSheet
+        open={allSealedOpen}
+        title="全部封箱完成！"
+        onClose={() => setAllSealedOpen(false)}
+      >
+        <div className="flex flex-col items-center gap-3 text-center">
+          <IllustrationPackedDone size={56} />
+          <div>
+            <p className="text-base font-black text-[var(--ink)]">
+              {bags.length} 個包包已全部封箱，準備出發！
+            </p>
+            <p className="mt-1 text-xs font-semibold text-[var(--ink-soft)]">
+              共整理好 {rows.length} 件物品，隨時可以匯出這份清單留存或傳給旅伴。
+            </p>
+          </div>
+
+          <div className="mt-1 flex w-full flex-col gap-2">
+            <button
+              type="button"
+              className="wire-btn wire-btn-primary w-full"
+              onClick={handleDownloadTxt}
+            >
+              下載文字清單（.txt）
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                className="wire-btn !text-xs"
+                onClick={handlePrintPdf}
+              >
+                列印 / 存成 PDF
+              </button>
+              <button
+                type="button"
+                className="wire-btn !text-xs"
+                onClick={copyLineSummary}
+              >
+                複製貼給 LINE
+              </button>
+            </div>
+            <button
+              type="button"
+              className="wire-btn w-full text-[var(--ink-soft)]"
+              onClick={() => setAllSealedOpen(false)}
+            >
+              完成，關閉視窗
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* 互動式聚光燈教學（Spotlight Tour） */}
+      <SpotlightTour
+        open={tourOpen}
+        steps={tourSteps}
+        stepIndex={tourStepIndex}
+        dontShowAgain={tourDontShowAgain}
+        onDontShowAgainChange={setTourDontShowAgain}
+        onStepChange={setTourStepIndex}
+        onSkip={() => closeTour(tourDontShowAgain)}
+        onFinish={() => closeTour(tourDontShowAgain)}
+      />
 
       {/* 浮動 Toast + 5 秒刪除 Undo */}
       <ToastBar
