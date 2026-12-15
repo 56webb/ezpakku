@@ -1,5 +1,6 @@
 import { decodeNoteWithQuantity, encodeNoteWithQuantity } from "@/lib/quantity";
 import { FREE_JOURNEY_LIMIT, LEGACY_BAG_TYPE_FALLBACK } from "@/lib/constants";
+import { systemItems } from "@/lib/seed";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { journeyBundlePayload } from "@/lib/sync/bundle";
 import { bumpOutboxTries, listOutbox, removeOutboxJourney } from "@/lib/sync/outbox";
@@ -248,6 +249,7 @@ export async function createJourneyOnCloud(
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
   const bagKeyById = new Map(bags.map((bag, index) => [bag.id, `bag-${index}`]));
+  const catalogItems = state.items.length ? state.items : systemItems;
 
   const { createClient } = await import("@/lib/supabase/client");
   const supabase = createClient();
@@ -276,15 +278,19 @@ export async function createJourneyOnCloud(
         collapse_checked: row.collapseChecked,
       };
     }),
-    p_items: items.map((item, index) => ({
-      item_id: item.itemId,
-      custom_name: item.customName,
-      category_id: item.categoryId,
-      bag_key: bagKeyById.get(item.bagId) ?? "bag-0",
-      sort_order: index,
-      tags: item.tags,
-      note: encodeNoteWithQuantity(item.note, item.quantity),
-    })),
+    p_items: items.map((item, index) => {
+      const catalogItem = item.itemId ? catalogItems.find((entry) => entry.id === item.itemId) : undefined;
+      return {
+        item_id: item.itemId,
+        item_name: catalogItem?.name ?? item.customName ?? null,
+        custom_name: item.customName,
+        category_id: item.categoryId,
+        bag_key: bagKeyById.get(item.bagId) ?? "bag-0",
+        sort_order: index,
+        tags: item.tags,
+        note: encodeNoteWithQuantity(item.note, item.quantity),
+      };
+    }),
   });
 
   let { data, error } = await supabase.rpc("create_journey", buildArgs(false));
