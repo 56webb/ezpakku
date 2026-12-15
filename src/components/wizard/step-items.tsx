@@ -8,6 +8,7 @@ import {
   IconPlus,
   IconSearch,
 } from "@/components/icons";
+import { SpotlightTour, type SpotlightStep } from "@/components/spotlight-tour";
 import { BagGlyph, BottomSheet, ToastBar } from "@/components/ui";
 import { recommendedCatalogItems } from "@/components/wizard/item-actions";
 import { TRAVEL_TYPES, type TravelType } from "@/lib/rules/generator";
@@ -99,8 +100,23 @@ export function StepItems({
     getGuideDismissedServerSnapshot,
   );
   const [guideOpenOverride, setGuideOpenOverride] = useState<boolean | null>(null);
+  const [tourStepIndex, setTourStepIndex] = useState(0);
   const [dontShowAgain, setDontShowAgain] = useState(true);
   const showGuide = guideOpenOverride ?? !guideDismissed;
+
+  // 聚光燈互動教學的 3 個真實目標元件
+  const bagCardRef = useRef<HTMLElement | null>(null);
+  const catalogSectionRef = useRef<HTMLElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+
+  // 「全部物品」預設所有分類皆收合，由使用者自行點開
+  const [expandedCategoryIds, setExpandedCategoryIds] = useState<string[]>([]);
+
+  function toggleCategoryAccordion(id: string) {
+    setExpandedCategoryIds((prev) =>
+      prev.includes(id) ? prev.filter((entry) => entry !== id) : [...prev, id],
+    );
+  }
 
   // 目前正在提問「您想在這個箱放什麼？」的目標包包
   const activeBag =
@@ -125,9 +141,7 @@ export function StepItems({
     [specialTypes],
   );
 
-  const [activeTab, setActiveTab] = useState<string>(() =>
-    draft.travelTypes.some((type) => type !== "city") ? "special" : "all",
-  );
+  const [activeTab, setActiveTab] = useState<string>("all");
 
   const q = query.trim().toLowerCase();
 
@@ -313,78 +327,149 @@ export function StepItems({
     if (next) setSelectedBagId(next.localId);
   }
 
+  const tourSteps: SpotlightStep[] = [
+    {
+      id: "bag-card",
+      title: "① 先看現在要裝哪個包",
+      description: `目前正在幫「${activeBag?.name ?? "包包"}」挑東西。裝完點旁邊其他包包名稱，或按「下一個包」就能切換。`,
+      target: bagCardRef,
+    },
+    {
+      id: "catalog",
+      title: "② 點開分類、直接勾選放入",
+      description: "在「全部物品」點任一分類就能攤開清單；勾選就會直接裝進目前包包，點右側「×1」可增減數量。",
+      target: catalogSectionRef,
+    },
+    {
+      id: "toolbar",
+      title: "③ 找不到就搜尋或自己新增",
+      description:
+        specialRows.length > 0
+          ? "想找的東西不在列表時，點右側「＋ 新增物品」就能立刻加入；海島／滑雪等專屬裝備則排在分類最後面的「✨ 特殊情境」。"
+          : "想找的東西可直接搜尋，若清單裡沒有，點右側「＋ 新增物品」就能立刻放進這個包！",
+      target: toolbarRef,
+    },
+  ];
+
+  function renderItemRow(row: ItemRow, showCategorySubtitle: boolean) {
+    const inActiveBag = Boolean(row.selection && activeBag && row.selection.bagLocalId === activeBag.localId);
+    const inOtherBag = Boolean(row.selection && activeBag && row.selection.bagLocalId !== activeBag.localId);
+    const assignedBag = row.selection
+      ? draft.bags.find((bag) => bag.localId === row.selection?.bagLocalId) ?? null
+      : null;
+    const qty = clampQuantity(row.selection?.quantity ?? 1);
+    const qtyOpen = Boolean(row.selection && qtyEditingSelectionId === row.selection.localId);
+    return (
+      <li
+        key={row.key}
+        className={`py-2.5 ${inOtherBag ? "-mx-3 bg-[var(--paper)]/75 px-3" : ""}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm font-bold text-[var(--ink)]">
+            <input
+              type="checkbox"
+              className={`h-4 w-4 shrink-0 rounded accent-[var(--accent)] ${inOtherBag ? "opacity-55" : ""}`}
+              data-testid={row.itemId ? `item-${row.itemId}` : undefined}
+              checked={inActiveBag}
+              onChange={() => handleRowToggle(row)}
+            />
+            <span className="min-w-0 flex-1">
+              <span className={`block truncate ${inOtherBag ? "text-[var(--ink-soft)]" : ""}`}>
+                {row.label}
+              </span>
+              {inOtherBag ? (
+                <span className="block text-[10.5px] font-semibold text-[var(--ink-muted)]">
+                  點選可改移至此包
+                </span>
+              ) : null}
+              {showCategorySubtitle ? (
+                <span className="block text-[10.5px] font-medium text-[var(--ink-muted)]">
+                  {row.categoryName}
+                  {row.note ? ` · ${row.note}` : ""}
+                </span>
+              ) : null}
+            </span>
+          </label>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            {row.selection ? (
+              <button
+                type="button"
+                aria-label={`調整「${row.label}」數量`}
+                onClick={() => {
+                  setQtyEditingSelectionId(qtyOpen ? null : row.selection!.localId);
+                }}
+                className={`tabular shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-extrabold transition ${
+                  qty > 1
+                    ? "bg-[var(--accent)] text-white"
+                    : "bg-[var(--paper-subtle)] text-[var(--ink-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)]"
+                }`}
+              >
+                ×{qty}
+              </button>
+            ) : null}
+
+            {row.selection && assignedBag ? (
+              <button
+                type="button"
+                onClick={() => setRebindSelectionId(row.selection!.localId)}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-extrabold transition ${
+                  inActiveBag
+                    ? "border-[#cfe3d9] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                    : "border-[var(--line)] bg-white text-[var(--ink-soft)]"
+                }`}
+              >
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ background: assignedBag.color }}
+                />
+                <span className="max-w-[92px] truncate">
+                  {inActiveBag ? assignedBag.name : `已在 ${assignedBag.name}`}
+                </span>
+                <IconChevronDown size={11} className="shrink-0 opacity-70" />
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {qtyOpen && row.selection ? (
+          <div className="mt-2 flex items-center justify-between rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-1.5 pl-6">
+            <span className="text-xs font-bold text-[var(--ink-soft)]">攜帶數量</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="減少數量"
+                disabled={qty <= 1}
+                onClick={() => setSelectionQuantity(row.selection!.localId, qty - 1)}
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--line)] bg-white text-sm font-black text-[var(--ink)] transition hover:border-[var(--accent)] disabled:opacity-40"
+              >
+                −
+              </button>
+              <span className="tabular min-w-[24px] text-center text-sm font-black text-[var(--ink)]">
+                {qty}
+              </span>
+              <button
+                type="button"
+                aria-label="增加數量"
+                disabled={qty >= 99}
+                onClick={() => setSelectionQuantity(row.selection!.localId, qty + 1)}
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--line)] bg-white text-sm font-black text-[var(--ink)] transition hover:border-[var(--accent)] disabled:opacity-40"
+              >
+                ＋
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </li>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3">
-      {/* 0. 首次操作逐步說明卡（可勾選了解後不再顯示） */}
-      {showGuide ? (
-        <section
-          className="rounded-2xl border border-[#cfe3d9] bg-[var(--accent-soft)]/55 p-3.5"
-          aria-label="操作原理逐步說明"
-          data-testid="items-onboarding-guide"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-black text-[var(--accent-strong)]">
-              3 步驟快速上手：一箱一箱輕鬆裝
-            </p>
-            <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-extrabold text-[var(--accent-strong)]">
-              新手導覽
-            </span>
-          </div>
-          <ol className="mt-2.5 space-y-2 text-xs leading-5 text-[var(--ink)]">
-            <li className="flex items-start gap-2">
-              <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[10px] font-black text-white">
-                1
-              </span>
-              <span>
-                <strong>先看上方正在裝哪個包</strong>：直接勾選下方想放進這個包的物品，就會立刻裝進去。
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[10px] font-black text-white">
-                2
-              </span>
-              <span>
-                <strong>切換分類或「✨ 特殊情境」</strong>：若有選海島、出差、自駕等情境，系統會獨立一區提醒必帶物品；找不到東西點「＋ 新增物品」。
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[10px] font-black text-white">
-                3
-              </span>
-              <span>
-                <strong>裝完切下一個包</strong>：點上方其他包包名稱或「下一個包」，逐一裝完就完成！
-              </span>
-            </li>
-          </ol>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#cfe3d9] pt-2.5">
-            <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-[var(--ink-soft)]">
-              <input
-                type="checkbox"
-                data-testid="guide-dont-show-again"
-                checked={dontShowAgain}
-                onChange={(event) => setDontShowAgain(event.target.checked)}
-                className="h-4 w-4 rounded accent-[var(--accent)]"
-              />
-              <span>我了解了，之後不再顯示</span>
-            </label>
-            <button
-              type="button"
-              data-testid="guide-dismiss-btn"
-              onClick={() => {
-                if (dontShowAgain) setGuideDismissed(true);
-                setGuideOpenOverride(false);
-              }}
-              className="wire-btn wire-btn-primary !min-h-[34px] !px-3.5 !text-xs"
-            >
-              開始裝箱
-            </button>
-          </div>
-        </section>
-      ) : null}
-
       {/* 1. 主提問卡：您想在「XXX」放什麼？ */}
       {activeBag ? (
         <section
+          ref={bagCardRef}
           className="wire-card flex flex-col gap-3 !border-[var(--accent)]/60 !p-3.5"
           aria-label="目前裝箱目標"
         >
@@ -404,15 +489,16 @@ export function StepItems({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              {!showGuide ? (
-                <button
-                  type="button"
-                  onClick={() => setGuideOpenOverride(true)}
-                  className="rounded-lg px-2 py-1 text-[11px] font-bold text-[var(--ink-muted)] hover:bg-[var(--paper-subtle)] hover:text-[var(--accent)]"
-                >
-                  說明
-                </button>
-              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  setTourStepIndex(0);
+                  setGuideOpenOverride(true);
+                }}
+                className="rounded-lg px-2 py-1 text-[11px] font-bold text-[var(--ink-muted)] hover:bg-[var(--paper-subtle)] hover:text-[var(--accent)]"
+              >
+                說明
+              </button>
               {draft.bags.length > 1 ? (
                 <button
                   type="button"
@@ -464,7 +550,7 @@ export function StepItems({
       ) : null}
 
       {/* 2. 搜尋 ＋ 新增物品按鈕 */}
-      <div className="flex items-center gap-2">
+      <div ref={toolbarRef} className="flex items-center gap-2">
         <label className="flex flex-1 items-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3 py-2">
           <span className="text-[var(--ink-soft)]">
             <IconSearch size={15} />
@@ -492,28 +578,9 @@ export function StepItems({
         </button>
       </div>
 
-      {/* 3. 分類頁籤：特殊情境（若有）＋ 全部物品 ＋ 各分類 */}
+      {/* 3. 分類頁籤：全部物品（預設）＋ 各分類 ＋ 特殊情境（排在最後） */}
       {!q ? (
         <div className="destination-picks" role="tablist" aria-label="物品分類">
-          {specialRows.length > 0 ? (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "special"}
-              onClick={() => setActiveTab("special")}
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-extrabold transition ${
-                activeTab === "special"
-                  ? "border-[#8a6508] bg-[#8a6508] text-white"
-                  : "border-[#e6c98e] bg-[var(--gold-soft)] text-[var(--accent-gold)]"
-              }`}
-            >
-              <span>✨ 特殊情境（{specialTypeLabels.slice(0, 2).join("・")}{specialTypeLabels.length > 2 ? "…" : ""}）</span>
-              <span className="tabular text-[10.5px] opacity-85">
-                {specialRows.filter((r) => r.selection).length}/{specialRows.length}
-              </span>
-            </button>
-          ) : null}
-
           <button
             type="button"
             role="tab"
@@ -558,136 +625,123 @@ export function StepItems({
               </button>
             );
           })}
+
+          {specialRows.length > 0 ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "special"}
+              onClick={() => setActiveTab("special")}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-extrabold transition ${
+                activeTab === "special"
+                  ? "border-[#8a6508] bg-[#8a6508] text-white"
+                  : "border-[#e6c98e] bg-[var(--gold-soft)] text-[var(--accent-gold)]"
+              }`}
+            >
+              <span>✨ 特殊情境（{specialTypeLabels.slice(0, 2).join("・")}{specialTypeLabels.length > 2 ? "…" : ""}）</span>
+              <span className="tabular text-[10.5px] opacity-85">
+                {specialRows.filter((r) => r.selection).length}/{specialRows.length}
+              </span>
+            </button>
+          ) : null}
         </div>
       ) : null}
 
-      {/* 4. 物品清單區 */}
-      <section className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
-        {!q && activeTab === "special" && specialRows.length > 0 ? (
-          <div className="border-b border-[#f0dfb9] bg-[var(--gold-soft)]/70 px-3.5 py-2 text-[11px] font-bold text-[var(--accent-gold)]">
-            依你選的「{specialTypeLabels.join("、")}」額外整理的專屬物品，點選即可放進「{activeBag?.name}」
-          </div>
-        ) : null}
-
-        {displayedRows.length > 0 ? (
-          <ul className="divide-y divide-[var(--line-soft)] px-3">
-            {displayedRows.map((row) => {
-              const inActiveBag = Boolean(row.selection && activeBag && row.selection.bagLocalId === activeBag.localId);
-              const inOtherBag = Boolean(row.selection && activeBag && row.selection.bagLocalId !== activeBag.localId);
-              const assignedBag = row.selection
-                ? draft.bags.find((bag) => bag.localId === row.selection?.bagLocalId) ?? null
-                : null;
-              const qty = clampQuantity(row.selection?.quantity ?? 1);
-              const qtyOpen = Boolean(row.selection && qtyEditingSelectionId === row.selection.localId);
+      {/* 4. 物品清單區（全部物品＝可各自攤開的已收合分類手風琴；單一分類或搜尋＝直接展開） */}
+      <section
+        ref={catalogSectionRef}
+        className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white"
+      >
+        {!q && activeTab === "all" ? (
+          <div className="divide-y divide-[var(--line-soft)]">
+            {categories.map((category) => {
+              const list = allCategoryRowsMap.get(category.id) ?? [];
+              if (list.length === 0) return null;
+              const selectedCount = list.filter((row) => Boolean(row.selection)).length;
+              const expanded = expandedCategoryIds.includes(category.id);
               return (
-                <li
-                  key={row.key}
-                  className={`py-2.5 ${inOtherBag ? "-mx-3 bg-[var(--paper)]/75 px-3" : ""}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm font-bold text-[var(--ink)]">
-                      <input
-                        type="checkbox"
-                        className={`h-4 w-4 shrink-0 rounded accent-[var(--accent)] ${inOtherBag ? "opacity-55" : ""}`}
-                        data-testid={row.itemId ? `item-${row.itemId}` : undefined}
-                        checked={inActiveBag}
-                        onChange={() => handleRowToggle(row)}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className={`block truncate ${inOtherBag ? "text-[var(--ink-soft)]" : ""}`}>
-                          {row.label}
-                        </span>
-                        {inOtherBag ? (
-                          <span className="block text-[10.5px] font-semibold text-[var(--ink-muted)]">
-                            點選可改移至此包
-                          </span>
-                        ) : null}
-                        {q || activeTab === "special" || activeTab === "all" ? (
-                          <span className="block text-[10.5px] font-medium text-[var(--ink-muted)]">
-                            {row.categoryName}
-                            {row.note ? ` · ${row.note}` : ""}
-                          </span>
-                        ) : null}
+                <div key={category.id}>
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    onClick={() => toggleCategoryAccordion(category.id)}
+                    className="flex w-full items-center justify-between gap-2 px-3.5 py-3 text-left transition hover:bg-[var(--paper)]"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-black text-[var(--ink)]">{category.name}</span>
+                      <span
+                        className={`tabular rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                          selectedCount > 0
+                            ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                            : "bg-[var(--paper-subtle)] text-[var(--ink-muted)]"
+                        }`}
+                      >
+                        {selectedCount > 0 ? `已選 ${selectedCount} / ${list.length}` : `${list.length} 項`}
                       </span>
-                    </label>
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {row.selection ? (
-                        <button
-                          type="button"
-                          aria-label={`調整「${row.label}」數量`}
-                          onClick={() => {
-                            setQtyEditingSelectionId(qtyOpen ? null : row.selection!.localId);
-                          }}
-                          className={`tabular shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-extrabold transition ${
-                            qty > 1
-                              ? "bg-[var(--accent)] text-white"
-                              : "bg-[var(--paper-subtle)] text-[var(--ink-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)]"
-                          }`}
-                        >
-                          ×{qty}
-                        </button>
-                      ) : null}
-
-                      {row.selection && assignedBag ? (
-                        <button
-                          type="button"
-                          onClick={() => setRebindSelectionId(row.selection!.localId)}
-                          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-extrabold transition ${
-                            inActiveBag
-                              ? "border-[#cfe3d9] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
-                              : "border-[var(--line)] bg-white text-[var(--ink-soft)]"
-                          }`}
-                        >
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full"
-                            style={{ background: assignedBag.color }}
-                          />
-                          <span className="max-w-[92px] truncate">
-                            {inActiveBag ? assignedBag.name : `已在 ${assignedBag.name}`}
-                          </span>
-                          <IconChevronDown size={11} className="shrink-0 opacity-70" />
-                        </button>
-                      ) : null}
                     </div>
-                  </div>
-
-                  {qtyOpen && row.selection ? (
-                    <div className="mt-2 flex items-center justify-between rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-1.5 pl-6">
-                      <span className="text-xs font-bold text-[var(--ink-soft)]">攜帶數量</span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          aria-label="減少數量"
-                          disabled={qty <= 1}
-                          onClick={() => setSelectionQuantity(row.selection!.localId, qty - 1)}
-                          className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--line)] bg-white text-sm font-black text-[var(--ink)] transition hover:border-[var(--accent)] disabled:opacity-40"
-                        >
-                          −
-                        </button>
-                        <span className="tabular min-w-[24px] text-center text-sm font-black text-[var(--ink)]">
-                          {qty}
-                        </span>
-                        <button
-                          type="button"
-                          aria-label="增加數量"
-                          disabled={qty >= 99}
-                          onClick={() => setSelectionQuantity(row.selection!.localId, qty + 1)}
-                          className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--line)] bg-white text-sm font-black text-[var(--ink)] transition hover:border-[var(--accent)] disabled:opacity-40"
-                        >
-                          ＋
-                        </button>
-                      </div>
-                    </div>
+                    <IconChevronDown
+                      size={16}
+                      className={`shrink-0 text-[var(--ink-muted)] transition-transform ${expanded ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                  {expanded ? (
+                    <ul className="divide-y divide-[var(--line-soft)] border-t border-[var(--line-soft)] bg-white px-3">
+                      {list.map((row) => renderItemRow(row, false))}
+                    </ul>
                   ) : null}
-                </li>
+                </div>
               );
             })}
-          </ul>
+
+            {specialRows.length > 0 ? (
+              <div>
+                <button
+                  type="button"
+                  aria-expanded={expandedCategoryIds.includes("special")}
+                  onClick={() => toggleCategoryAccordion("special")}
+                  className="flex w-full items-center justify-between gap-2 bg-[var(--gold-soft)]/50 px-3.5 py-3 text-left transition hover:bg-[var(--gold-soft)]/80"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-sm font-black text-[var(--accent-gold)]">
+                      ✨ 特殊情境（{specialTypeLabels.slice(0, 2).join("・")}{specialTypeLabels.length > 2 ? "…" : ""}）
+                    </span>
+                    <span className="tabular shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-extrabold text-[var(--accent-gold)]">
+                      {specialRows.filter((r) => r.selection).length}/{specialRows.length}
+                    </span>
+                  </div>
+                  <IconChevronDown
+                    size={16}
+                    className={`shrink-0 text-[var(--accent-gold)] transition-transform ${
+                      expandedCategoryIds.includes("special") ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {expandedCategoryIds.includes("special") ? (
+                  <ul className="divide-y divide-[var(--line-soft)] border-t border-[#f0dfb9] bg-white px-3">
+                    {specialRows.map((row) => renderItemRow(row, true))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         ) : (
-          <p className="px-4 py-8 text-center text-xs font-semibold text-[var(--ink-muted)]">
-            {q ? `找不到「${query}」，點右上角「＋ 新增物品」即可直接放進「${activeBag?.name}」` : "這個分類目前沒有物品"}
-          </p>
+          <>
+            {!q && activeTab === "special" && specialRows.length > 0 ? (
+              <div className="border-b border-[#f0dfb9] bg-[var(--gold-soft)]/70 px-3.5 py-2 text-[11px] font-bold text-[var(--accent-gold)]">
+                依你選的「{specialTypeLabels.join("、")}」額外整理的專屬物品，點選即可放進「{activeBag?.name}」
+              </div>
+            ) : null}
+
+            {displayedRows.length > 0 ? (
+              <ul className="divide-y divide-[var(--line-soft)] px-3">
+                {displayedRows.map((row) => renderItemRow(row, Boolean(q || activeTab === "special")))}
+              </ul>
+            ) : (
+              <p className="px-4 py-8 text-center text-xs font-semibold text-[var(--ink-muted)]">
+                {q ? `找不到「${query}」，點右上角「＋ 新增物品」即可直接放進「${activeBag?.name}」` : "這個分類目前沒有物品"}
+              </p>
+            )}
+          </>
         )}
       </section>
 
@@ -886,6 +940,23 @@ export function StepItems({
           </div>
         </div>
       </BottomSheet>
+
+      <SpotlightTour
+        open={showGuide && Boolean(activeBag)}
+        steps={tourSteps}
+        stepIndex={tourStepIndex}
+        dontShowAgain={dontShowAgain}
+        onDontShowAgainChange={setDontShowAgain}
+        onStepChange={setTourStepIndex}
+        onSkip={() => {
+          setGuideDismissed(true);
+          setGuideOpenOverride(false);
+        }}
+        onFinish={() => {
+          if (dontShowAgain) setGuideDismissed(true);
+          setGuideOpenOverride(false);
+        }}
+      />
 
       <ToastBar message={moveToast} />
     </div>
