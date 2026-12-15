@@ -172,7 +172,13 @@ function formatFriendlySyncError(raw?: string): string {
   return raw.length > 36 ? "雲端同步暫時異常，已先存於本機" : raw;
 }
 
-function guardEditLock(journeyId: string): string | null {
+function guardEditLock(state: AppState, userId: string | null, journeyId: string): string | null {
+  const journey = state.journeys.find((entry) => entry.id === journeyId);
+  const share = state.shares.find((entry) => entry.journeyId === journeyId);
+  const isCollaborative = Boolean(
+    share?.permission === "editable" || (journey && userId && journey.ownerId !== userId),
+  );
+  if (!isCollaborative) return null;
   const status = getLockSnapshot()[journeyId];
   if (status?.status === "blocked") return status.reason ?? "其他人正在編輯這份清單";
   if (status?.status === "acquiring") return "正在取得編輯權，請稍候";
@@ -305,7 +311,7 @@ function createStoreValue(state: AppState): StoreValue {
     journeyId: string,
     run: (current: AppState, userId: string) => T,
   ): T {
-    const blocked = guardEditLock(journeyId);
+    const blocked = guardEditLock(state, userId, journeyId);
     if (blocked) return { ok: false, reason: blocked } as T;
     const result = apply(userId, (current, id) => {
       const next = run(current, id);

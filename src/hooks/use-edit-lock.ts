@@ -33,12 +33,18 @@ export function useEditLock(journeyId: string, userId: string | null, enabled: b
     function startHeartbeat() {
       stopHeartbeat();
       timer = setInterval(() => {
-        void renewEditLock(journeyId, uid).then((renewed) => {
+        void renewEditLock(journeyId, uid).then(async (renewed) => {
           if (cancelled) return;
-          if (!renewed.ok) {
-            stopHeartbeat();
-            setJourneyLockStatus(journeyId, "blocked", renewed.reason ?? zhTW.othersEditing);
+          if (renewed.ok) return;
+          // 雲端尚未建立 lock row（例如新建剛上雲）或短暫逾時時，自動重搶補鎖而非直接誤鎖唯讀
+          const reacquired = await acquireEditLock(journeyId, uid);
+          if (cancelled) return;
+          if (reacquired.ok) {
+            setJourneyLockStatus(journeyId, "held");
+            return;
           }
+          stopHeartbeat();
+          setJourneyLockStatus(journeyId, "blocked", reacquired.reason ?? renewed.reason ?? zhTW.othersEditing);
         });
       }, LOCK_HEARTBEAT_MS);
     }

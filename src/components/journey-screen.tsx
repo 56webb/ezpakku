@@ -56,8 +56,12 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   const journey = store.state.journeys.find((entry) => entry.id === journeyId);
   const user = store.user;
   const mayEdit = Boolean(user && journey && canEditJourney(store.state, user.id, journey.id));
+  const share = journey ? store.state.shares.find((entry) => entry.journeyId === journey.id) : undefined;
+  const isCollaborative = Boolean(
+    share?.permission === "editable" || (journey && user && journey.ownerId !== user.id),
+  );
   const editLock = useEditLock(journeyId, user?.id ?? null, mayEdit);
-  const writeBlocked = editLock.status === "blocked" || editLock.status === "acquiring";
+  const writeBlocked = isCollaborative && (editLock.status === "blocked" || editLock.status === "acquiring");
 
   useEffect(() => {
     if (journeyId !== rawJourneyId) {
@@ -183,7 +187,6 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   }
 
   const owner = journey.ownerId === user.id;
-  const share = store.state.shares.find((entry) => entry.journeyId === journey.id);
   const activeShareLink = shareUrl || (share ? `${typeof window !== "undefined" ? window.location.origin : ""}/share/${share.token}` : "");
 
   function saveMeta() {
@@ -599,10 +602,10 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
       <main className="workspace-grid pb-20">
         {/* 左欄（手機在上，桌機固定左側）：總進度、天氣、安檢警告與包包快速動作 */}
         <aside className="workspace-aside flex flex-col gap-3">
-          {editLock.status === "acquiring" ? (
+          {isCollaborative && editLock.status === "acquiring" ? (
             <p className="wire-card text-xs font-semibold text-[var(--ink-soft)]">正在取得雲端編輯權…</p>
           ) : null}
-          {editLock.status === "blocked" ? (
+          {isCollaborative && editLock.status === "blocked" ? (
             <p role="status" className="warning-banner text-xs font-bold leading-5">
               {editLock.reason ?? "其他人正在編輯這份清單"}。目前為唯讀檢視；對方離開後會自動重新取得編輯權。
             </p>
@@ -639,6 +642,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
 
             {/* 內嵌精簡當地天氣（出發前 16 天自動切換真實預報） */}
             <WeatherHint
+              city={journey.location}
               location={journey.location}
               startDate={journey.startDate}
               days={journey.days}
