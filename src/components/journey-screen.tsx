@@ -16,6 +16,7 @@ import {
 } from "@/lib/domain";
 import { packingWarnings, SAFETY_TAGS, type SafetyTag } from "@/lib/rules/generator";
 import { systemCategories, systemItems } from "@/lib/seed";
+import { playCheckSound } from "@/lib/sound";
 import { useStore } from "@/lib/store";
 import type { Bag, BagType, JourneyItem } from "@/lib/types";
 import {
@@ -45,6 +46,7 @@ import {
   ToastBar,
   bagLabel,
 } from "@/components/ui";
+import { SoundSettingCard } from "@/components/sound-setting-card";
 import { WeatherHint } from "@/components/weather-hint";
 
 type ViewMode = "bags" | "all";
@@ -335,8 +337,13 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
               checked={row.isChecked}
               disabled={sealed || writeBlocked}
               onChange={() => {
+                const willCheck = !row.isChecked;
                 const result = store.toggleItem(row.id);
-                if (!result.ok) setError(result.reason);
+                if (!result.ok) {
+                  setError(result.reason);
+                  return;
+                }
+                if (willCheck) playCheckSound();
               }}
             />
             <span className="min-w-0 flex-1">
@@ -835,8 +842,13 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                                     data-testid={`pack-child-bag-${child.id}`}
                                     aria-label={`把「${child.name}」放進「${bag.name}」`}
                                     onClick={() => {
-                                      const result = store.packChildBag(child.id, !checked);
-                                      if (!result.ok) showToast(result.reason);
+                                      const willCheck = !checked;
+                                      const result = store.packChildBag(child.id, willCheck);
+                                      if (!result.ok) {
+                                        showToast(result.reason);
+                                        return;
+                                      }
+                                      if (willCheck) playCheckSound();
                                     }}
                                     className={`pack-check ${checked ? "checked" : ""} ${
                                       !childReady ? "opacity-40 cursor-not-allowed" : ""
@@ -1240,6 +1252,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
       {/* ============ Bottom Sheet 4：旅程設定、複製與刪除 ============ */}
       <BottomSheet open={settingsOpen} title="旅程設定與管理" onClose={() => setSettingsOpen(false)}>
         <div className="flex flex-col gap-3">
+          <SoundSettingCard />
           <p className="text-xs font-bold text-[var(--ink-soft)]">
             模式：{journey.mode === "detail" ? "細節控" : "通用範本"}（不可切換）
           </p>

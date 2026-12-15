@@ -690,3 +690,147 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* ============ 完成並開始打包：毛玻璃精緻讀取動畫 ============ */
+.pack-loading-backdrop {
+  background: rgba(242, 247, 245, 0.56);
+  backdrop-filter: blur(16px) saturate(165%);
+  -webkit-backdrop-filter: blur(16px) saturate(165%);
+  animation: packFadeIn 0.22s ease-out both;
+}
+
+.pack-loading-card {
+  animation: packCardPop 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pack-loading-ring {
+  background: conic-gradient(
+    from 0deg,
+    rgba(28, 107, 78, 0.04) 0deg,
+    rgba(28, 107, 78, 0.35) 110deg,
+    rgba(66, 180, 137, 0.65) 180deg,
+    rgba(28, 107, 78, 0.06) 270deg,
+    rgba(28, 107, 78, 0.04) 360deg
+  );
+  animation: packSpin 2.2s linear infinite;
+}
+
+.pack-suitcase-svg {
+  transform-origin: center bottom;
+  animation: packSuitcaseCatch 1.45s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+}
+
+.pack-drop-item {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pack-drop-1 {
+  margin-left: -14px;
+  background: #2f9e73;
+  animation: packDropIn 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.pack-drop-2 {
+  margin-left: -4px;
+  background: #f59e0b;
+  animation: packDropIn 1.45s cubic-bezier(0.4, 0, 0.2, 1) 0.22s infinite;
+}
+
+.pack-drop-3 {
+  margin-left: 7px;
+  background: #2563eb;
+  animation: packDropIn 1.45s cubic-bezier(0.4, 0, 0.2, 1) 0.44s infinite;
+}
+
+.pack-check-badge {
+  animation: packBadgePulse 1.45s ease-in-out infinite;
+}
+
+.pack-shimmer-bar {
+  animation: packShimmer 1.35s ease-in-out infinite;
+}
+
+@keyframes packFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes packCardPop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes packSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes packSuitcaseCatch {
+  0%, 100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  38% {
+    transform: translateY(-2px) scale(0.98, 1.03);
+  }
+  58% {
+    transform: translateY(2px) scale(1.05, 0.94);
+  }
+  76% {
+    transform: translateY(-1px) scale(0.99, 1.01);
+  }
+}
+
+@keyframes packDropIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.6);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  65% {
+    opacity: 0.95;
+    transform: translateY(18px) scale(0.85);
+  }
+  80%, 100% {
+    opacity: 0;
+    transform: translateY(24px) scale(0.35);
+  }
+}
+
+@keyframes packBadgePulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes packShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}

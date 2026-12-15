@@ -134,8 +134,8 @@ export function saveBasics(ctx: WizardFlowCtx) {
   });
 }
 
-export function finish(ctx: WizardFlowCtx) {
-  if (!ctx.draft.mode || !ctx.userId) return;
+export function finish(ctx: WizardFlowCtx): boolean {
+  if (!ctx.draft.mode || !ctx.userId) return false;
   const visibleCategoryIds = new Set(ctx.categories.map((category) => category.id));
   const items = ctx.draft.selections
     .filter((selection) => visibleCategoryIds.has(selection.categoryId))
@@ -174,8 +174,9 @@ export function finish(ctx: WizardFlowCtx) {
   });
   if (!result.ok) {
     ctx.patch({ error: result.reason });
-    return;
+    return false;
   }
   clearDraft();
   ctx.routerPush(`/journey/${result.id}`);
+  return true;
 }

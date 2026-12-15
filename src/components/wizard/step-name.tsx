@@ -9,14 +9,16 @@ type Props = {
   patch: WizardPatch;
   finish: () => void;
   goBack: () => void;
+  submitting?: boolean;
 };
 
-export function StepName({ draft, patch, finish, goBack }: Props) {
+export function StepName({ draft, patch, finish, goBack, submitting = false }: Props) {
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
+        if (submitting) return;
         finish();
       }}
     >
@@ -36,6 +38,7 @@ export function StepName({ draft, patch, finish, goBack }: Props) {
             data-testid="field-list-name"
             placeholder="例：東京賞楓 5 日遊"
             value={draft.name}
+            disabled={submitting}
             onChange={(event) => patch({ name: event.target.value })}
             required
           />
@@ -43,11 +46,22 @@ export function StepName({ draft, patch, finish, goBack }: Props) {
       </div>
 
       <div className="flex gap-2 pt-1">
-        <button type="button" className="wire-btn w-[30%]" data-testid="wizard-back" onClick={goBack}>
+        <button
+          type="button"
+          className="wire-btn w-[30%]"
+          data-testid="wizard-back"
+          disabled={submitting}
+          onClick={goBack}
+        >
           上一步
         </button>
-        <button type="submit" data-testid="finish-list" className="wire-btn wire-btn-primary flex-1">
-          完成並開始打包
+        <button
+          type="submit"
+          data-testid="finish-list"
+          disabled={submitting}
+          className="wire-btn wire-btn-primary flex-1 disabled:opacity-70"
+        >
+          {submitting ? "正在建立清單…" : "完成並開始打包"}
         </button>
       </div>
     </form>

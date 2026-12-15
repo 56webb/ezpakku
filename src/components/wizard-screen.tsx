@@ -14,6 +14,7 @@ import { systemCategories } from "@/lib/seed";
 import { useStore } from "@/lib/store";
 import type { Category } from "@/lib/types";
 import { IconChevronLeft, IconLock } from "@/components/icons";
+import { PackingLoadingOverlay } from "@/components/packing-loading-overlay";
 import { BottomNav, BottomSheet, ErrorText, Phone } from "@/components/ui";
 import { saveBag } from "@/components/wizard/bag-actions";
 import { emptyDraft, previousStep, stepTitle, type Draft, type Step } from "@/components/wizard/draft";
@@ -48,6 +49,7 @@ export function WizardScreen() {
   const [blockError, setBlockError] = useState("");
   const [abandonOpen, setAbandonOpen] = useState(false);
   const [removingBagId, setRemovingBagId] = useState<string | null>(null);
+  const [finishing, setFinishing] = useState(false);
   const storedDraft = useSyncExternalStore(subscribeDraft, getDraftSnapshot, getDraftServerSnapshot);
   const draft = useMemo(() => {
     const merged = { ...emptyDraft(), ...(storedDraft ?? {}) } as Draft;
@@ -233,7 +235,21 @@ export function WizardScreen() {
           />
         )}
         {draft.step === "name" && (
-          <StepName draft={draft} patch={patch} finish={() => finish(flow)} goBack={() => goBack(flow)} />
+          <StepName
+            draft={draft}
+            patch={patch}
+            submitting={finishing}
+            finish={() => {
+              if (finishing) return;
+              setFinishing(true);
+              // 先讓毛玻璃讀取動畫穩定畫出，再執行建檔與跳轉，消除畫面卡頓感。
+              window.setTimeout(() => {
+                const ok = finish(flow);
+                if (!ok) setFinishing(false);
+              }, 380);
+            }}
+            goBack={() => goBack(flow)}
+          />
         )}
       </main>
 
@@ -294,6 +310,15 @@ export function WizardScreen() {
           </button>
         </div>
       </BottomSheet>
+      <PackingLoadingOverlay
+        open={finishing}
+        title="正在整理你的打包清單"
+        subtitle={
+          draft.name.trim()
+            ? `正在準備「${draft.name.trim()}」，馬上開始打包…`
+            : "把包包與物品排整齊，馬上就好…"
+        }
+      />
     </Phone>
   );
 }

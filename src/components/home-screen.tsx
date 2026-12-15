@@ -31,6 +31,7 @@ import {
   IconSwitchUser,
   IconTrash,
 } from "@/components/icons";
+import { SoundSettingCard } from "@/components/sound-setting-card";
 import type { Journey } from "@/lib/types";
 import { BagGlyph, BottomNav, BottomSheet, ErrorText, Phone } from "@/components/ui";
 
@@ -356,6 +357,8 @@ export function HomeScreen() {
             </div>
             <IconChevronRight size={16} className="shrink-0 text-[var(--ink-muted)]" />
           </Link>
+
+          <SoundSettingCard />
 
           {cloudReady ? (
             <div className="flex flex-col gap-2">
