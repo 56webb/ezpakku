@@ -77,6 +77,7 @@ export function StepItems({
   const [rebindSelectionId, setRebindSelectionId] = useState<string | null>(null);
   const [qtyEditingSelectionId, setQtyEditingSelectionId] = useState<string | null>(null);
   const [customSheetOpen, setCustomSheetOpen] = useState(false);
+  const [emptyBagConfirmOpen, setEmptyBagConfirmOpen] = useState(false);
   const [moveToast, setMoveToast] = useState("");
   const moveToastTimer = useRef<number | null>(null);
 
@@ -289,6 +290,19 @@ export function StepItems({
     const qty = clampQuantity(nextQty);
     patch({
       selections: draft.selections.map((sel) => (sel.localId === localId ? { ...sel, quantity: qty } : sel)),
+      error: "",
+    });
+  }
+
+  const emptyBags = useMemo(
+    () => draft.bags.filter((bag) => (bagCountMap.get(bag.localId) ?? 0) === 0),
+    [draft.bags, bagCountMap],
+  );
+
+  function goToNameStep() {
+    patch({
+      step: "name",
+      name: draft.name || `${(draft.city || draft.location).trim()}${Number(draft.days)}日行李`,
       error: "",
     });
   }
@@ -686,11 +700,11 @@ export function StepItems({
           type="button"
           className="wire-btn wire-btn-primary tabular flex-1"
           onClick={() => {
-            patch({
-              step: "name",
-              name: draft.name || `${(draft.city || draft.location).trim()}${Number(draft.days)}日行李`,
-              error: "",
-            });
+            if (emptyBags.length > 0) {
+              setEmptyBagConfirmOpen(true);
+              return;
+            }
+            goToNameStep();
           }}
         >
           下一步：命名（已選 {draft.selections.length} 項）
@@ -821,6 +835,58 @@ export function StepItems({
           </form>
         </div>
       </BottomSheet>
+      {/* 尚有空包包（0 件）提醒 BottomSheet */}
+      <BottomSheet
+        open={emptyBagConfirmOpen}
+        title="還有包包是空的喔！"
+        onClose={() => setEmptyBagConfirmOpen(false)}
+      >
+        <div className="flex flex-col gap-3">
+          <p className="text-sm leading-6 text-[var(--ink-soft)]">
+            以下包包目前還沒有放入任何物品（0 件）：
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {emptyBags.map((bag) => (
+              <span
+                key={bag.localId}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-1 text-xs font-extrabold text-[var(--ink)]"
+              >
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ background: bag.color }}
+                />
+                <span>{bag.name}</span>
+              </span>
+            ))}
+          </div>
+          <p className="text-xs leading-5 text-[var(--ink-muted)]">
+            要返回幫它們放東西，還是先直接進入下一步？（之後到清單頁也都能隨時補放）
+          </p>
+          <div className="mt-1 flex gap-2">
+            <button
+              type="button"
+              className="wire-btn flex-1"
+              onClick={() => {
+                setEmptyBagConfirmOpen(false);
+                goToNameStep();
+              }}
+            >
+              仍要繼續下一步
+            </button>
+            <button
+              type="button"
+              className="wire-btn wire-btn-primary flex-1"
+              onClick={() => {
+                if (emptyBags[0]) setSelectedBagId(emptyBags[0].localId);
+                setEmptyBagConfirmOpen(false);
+              }}
+            >
+              返回裝入物品
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
+
       <ToastBar message={moveToast} />
     </div>
   );

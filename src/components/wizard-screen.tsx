@@ -198,7 +198,22 @@ export function WizardScreen() {
           <StepBags
             draft={draft}
             patch={patch}
-            requestRemoveBag={(localId) => setRemovingBagId(localId)}
+            requestRemoveBag={(localId) => {
+              const hasItems = draft.selections.some((selection) => selection.bagLocalId === localId);
+              if (!hasItems) {
+                patch({
+                  bags: draft.bags
+                    .filter((bag) => bag.localId !== localId)
+                    .map((bag) =>
+                      bag.parentBagLocalId === localId ? { ...bag, parentBagLocalId: null } : bag,
+                    ),
+                  editingBagId: draft.editingBagId === localId ? null : draft.editingBagId,
+                  error: "",
+                });
+                return;
+              }
+              setRemovingBagId(localId);
+            }}
             goItems={() => goItems(items)}
             goBack={() => goBack(flow)}
           />

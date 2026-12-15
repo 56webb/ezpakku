@@ -288,7 +288,10 @@ function precipSummaryLine(rainDays: number, snowDays: number, source: "forecast
   return `${prefix}${parts.join("、")}。`;
 }
 
-function buildSummary(result: Omit<WeatherResult, "summary">): string {
+function buildSummary(
+  result: Omit<WeatherResult, "summary">,
+  partialForecastEndDate?: string | null,
+): string {
   const range = `${Math.round(Math.min(...result.days.map((day) => day.tMin)))}～${Math.round(
     Math.max(...result.days.map((day) => day.tMax)),
   )}°C`;
@@ -296,7 +299,10 @@ function buildSummary(result: Omit<WeatherResult, "summary">): string {
     result.climate === "hot" ? "偏熱" : result.climate === "warm" ? "溫暖" : result.climate === "cool" ? "偏涼" : "偏冷";
   const precipLine = precipSummaryLine(result.rainDays, result.snowDays, result.source);
   if (result.source === "forecast") {
-    return `${result.placeName} 旅遊期間預報約 ${range}（${climateLabel}）。${precipLine}`;
+    const partialNote = partialForecastEndDate
+      ? `目前預報僅更新至 ${partialForecastEndDate.slice(5).replace("-", "/")}，僅顯示可查天數。`
+      : "";
+    return `${result.placeName} 旅遊期間預報約 ${range}（${climateLabel}）。${precipLine}${partialNote}`;
   }
   const ahead = result.forecastAvailableDaysBefore ?? WEATHER_FORECAST_HORIZON_DAYS;
   return `${result.placeName} 尚無旅遊期間預報，先參考去年同期約 ${range}（${climateLabel}）。${precipLine}出發前約 ${ahead} 天會更新為當地天氣預報。`;
@@ -325,17 +331,55 @@ export async function lookupWeather(input: {
   let source: "forecast" | "historical" = useForecast ? "forecast" : "historical";
   let rangeStart = input.startDate;
   let rangeEnd = endDate;
+  let partialForecastEndDate: string | null = null;
 
-  if (!useForecast) {
+  if (useForecast) {
+    // Open-Meteo 預報上限約為今天起算 15 天內；若回程日超過預報範圍，自動截斷只查可預報的天數
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const maxForecastDate = formatIso(addDays(today, WEATHER_FORECAST_HORIZON_DAYS - 1));
+    if (rangeEnd > maxForecastDate) {
+      rangeEnd = maxForecastDate;
+      partialForecastEndDate = maxForecastDate;
+    }
+    if (rangeStart > rangeEnd) {
+      source = "historical";
+      partialForecastEndDate = null;
+      const start = parseIsoDate(input.startDate)!;
+      const end = parseIsoDate(endDate)!;
+      rangeStart = formatIso(shiftYear(start, -1));
+      rangeEnd = formatIso(shiftYear(end, -1));
+    }
+  } else {
     const start = parseIsoDate(input.startDate)!;
     const end = parseIsoDate(endDate)!;
     rangeStart = formatIso(shiftYear(start, -1));
     rangeEnd = formatIso(shiftYear(end, -1));
   }
 
-  let days = await fetchDaily(geo.latitude, geo.longitude, rangeStart, rangeEnd, source);
+  let days: WeatherDay[] = [];
+  if (source === "forecast") {
+    try {
+      days = await fetchDaily(geo.latitude, geo.longitude, rangeStart, rangeEnd, "forecast");
+    } catch {
+      const prevEndDate = parseIsoDate(rangeEnd);
+      const fallbackEnd = prevEndDate ? formatIso(addDays(prevEndDate, -1)) : "";
+      if (fallbackEnd && fallbackEnd >= rangeStart) {
+        try {
+          days = await fetchDaily(geo.latitude, geo.longitude, rangeStart, fallbackEnd, "forecast");
+          partialForecastEndDate = fallbackEnd;
+        } catch {
+          days = [];
+        }
+      }
+    }
+  } else {
+    days = await fetchDaily(geo.latitude, geo.longitude, rangeStart, rangeEnd, "historical");
+  }
+
   if (days.length === 0 && source === "forecast") {
     source = "historical";
+    partialForecastEndDate = null;
     const start = parseIsoDate(input.startDate)!;
     const end = parseIsoDate(endDate)!;
     days = await fetchDaily(
@@ -365,5 +409,5 @@ export async function lookupWeather(input: {
     snowDays,
     forecastAvailableDaysBefore: source === "historical" ? WEATHER_FORECAST_HORIZON_DAYS : null,
   };
-  return { ...base, summary: buildSummary(base) };
+  return { ...base, summary: buildSummary(base, partialForecastEndDate) };
 }
