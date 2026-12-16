@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BAG_COLORS, BAG_TYPES, DIGITAL_DOCS_BAG_NAME, SUITCASE_SIZES, type BagZone } from "@/lib/constants";
+import { BAG_COLORS, BAG_TYPES, SUITCASE_SIZES, type BagZone } from "@/lib/constants";
 import type { BagType } from "@/lib/types";
 import { IconCheck, IconPlus, IconTrash } from "@/components/icons";
 import { BagColorPicker, BagGlyph, BottomSheet, bagLabel } from "@/components/ui";
@@ -246,57 +246,33 @@ export function BagStudio({
           </div>
         </div>
 
-        {/* 電子檔專屬區（預設內建，放手機截圖、QR Code 與電子憑證） */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold text-[#1B5E99]">電子檔</span>
-            <span className="text-[10.5px] font-medium text-[var(--ink-muted)]">機票・住宿・簽證 QR Code</span>
-          </div>
-          <div className="flex min-h-[52px] flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d6e4f0] bg-[#f4f8fc] px-3 py-2">
-            {digitalBags.length > 0 ? (
-              digitalBags.map((bag) => (
+        {/* 電子檔專屬區（出國預設內建、不可刪除，放手機截圖、QR Code 與電子憑證） */}
+        {digitalBags.length > 0 ? (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-[#1B5E99]">電子檔</span>
+              <span className="text-[10.5px] font-medium text-[var(--ink-muted)]">機票・住宿・簽證 QR Code</span>
+            </div>
+            <div className="flex min-h-[52px] flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d6e4f0] bg-[#f4f8fc] px-3 py-2">
+              {digitalBags.map((bag) => (
                 <div key={bag.localId} className="flex w-full items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <BagGlyph type="digital_docs" color={bag.color} size={24} />
                     <div className="min-w-0">
                       <p className="truncate text-xs font-extrabold text-[var(--ink)]">{bag.name}</p>
                       <p className="text-[10.5px] font-medium text-[var(--ink-soft)]">
-                        預設內建・存於手機截圖或相簿
+                        出國預設內建・存於手機截圖或相簿
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    data-testid="remove-digital-docs"
-                    onClick={() => onRequestRemoveBag(bag.localId)}
-                    className="shrink-0 rounded-full border border-[var(--line)] bg-white px-2.5 py-1 text-[11px] font-bold text-[var(--ink-soft)] transition hover:border-[var(--warn)] hover:text-[var(--warn)]"
-                  >
-                    移除
-                  </button>
+                  <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[10.5px] font-extrabold text-[#1B5E99]">
+                    必備
+                  </span>
                 </div>
-              ))
-            ) : (
-              <div className="flex w-full items-center justify-between gap-2">
-                <p className="text-xs font-medium text-[var(--ink-muted)]">已略過電子檔區塊</p>
-                <button
-                  type="button"
-                  data-testid="restore-digital-docs"
-                  onClick={() =>
-                    onAddBag({
-                      name: DIGITAL_DOCS_BAG_NAME,
-                      type: "digital_docs",
-                      color: "#1B5E99",
-                      parentBagLocalId: null,
-                    })
-                  }
-                  className="shrink-0 rounded-full border border-[#1B5E99]/40 bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#1B5E99] transition hover:border-[#1B5E99]"
-                >
-                  ＋ 加入電子檔
-                </button>
-              </div>
-            )}
+              ))}
+            </div>
           </div>
-        </div>
+        ) : null}
 
         {/* 編輯區：直接展開在所選包包區正下方 */}
         {editingBag ? (

@@ -163,7 +163,15 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     toastTimer.current = window.setTimeout(() => setToast(null), undoItem ? 5000 : 2600);
   }
 
-  const bags = useMemo(() => (journey ? bagsFor(store.state, journey.id) : []), [journey, store.state]);
+  const bags = useMemo(() => {
+    if (!journey) return [];
+    const raw = bagsFor(store.state, journey.id);
+    // 實體包包排前面、「電子檔」固定排最後面
+    return [
+      ...raw.filter((b) => b.type !== "digital_docs"),
+      ...raw.filter((b) => b.type === "digital_docs"),
+    ];
+  }, [journey, store.state]);
   const rows = useMemo(() => (journey ? itemsFor(store.state, journey.id) : []), [journey, store.state]);
   const catalogCategories = store.state.categories.length ? store.state.categories : systemCategories;
   const catalogItems = store.state.items.length ? store.state.items : systemItems;
@@ -826,7 +834,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                     )}
                   </span>
                   <span className="tabular rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11.5px] font-extrabold text-[var(--accent-strong)]">
-                    已封箱 {sealedCount} / {bags.length} 包
+                    已完成 {sealedCount} / {bags.length} 包
                   </span>
                 </div>
               </div>
@@ -1410,23 +1418,29 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
             }
           }}
         >
-          <label className="wire-field">
-            包包種類（全 16 款）
-            <select
-              value={bagType}
-              onChange={(event) => {
-                const next = event.target.value as BagType;
-                setBagType(next);
-                if (bagSheetMode === "create") setBagName(bagLabel(next));
-              }}
-            >
-              {BAG_TYPES.map((type) => (
-                <option key={type.id} value={type.id}>
-                  {type.label}（{type.hint}）
-                </option>
-              ))}
-            </select>
-          </label>
+          {bagType !== "digital_docs" ? (
+            <label className="wire-field">
+              包包種類（全 16 款）
+              <select
+                value={bagType}
+                onChange={(event) => {
+                  const next = event.target.value as BagType;
+                  setBagType(next);
+                  if (bagSheetMode === "create") setBagName(bagLabel(next));
+                }}
+              >
+                {BAG_TYPES.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.label}（{type.hint}）
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p className="rounded-xl bg-[#f4f8fc] px-3 py-2 text-xs font-semibold text-[#1B5E99]">
+              「電子檔」為出國必備區塊，僅可修改名稱與配色，無法刪除。
+            </p>
+          )}
 
           <label className="wire-field">
             自訂名稱
@@ -1438,18 +1452,21 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
             <BagColorPicker value={bagColor} onChange={setBagColor} />
           </div>
 
-          {bagSheetMode === "edit" && editingBagId && bags.length <= 1 ? (
+          {bagSheetMode === "edit" &&
+          editingBagId &&
+          bagType !== "digital_docs" &&
+          bags.filter((b) => b.type !== "digital_docs").length <= 1 ? (
             <p className="text-[11px] font-semibold text-[var(--ink-muted)]">
-              至少需保留 1 個包包，無法刪除最後一個包包。
+              至少需保留 1 個實體包包，無法刪除最後一個實體包包。
             </p>
           ) : null}
 
           <div className="mt-2 flex gap-2">
-            {bagSheetMode === "edit" && editingBagId ? (
+            {bagSheetMode === "edit" && editingBagId && bagType !== "digital_docs" ? (
               <button
                 type="button"
                 data-testid="request-delete-bag"
-                disabled={bags.length <= 1}
+                disabled={bags.filter((b) => b.type !== "digital_docs").length <= 1}
                 className="wire-btn wire-btn-danger disabled:cursor-not-allowed disabled:opacity-45"
                 onClick={() => {
                   const target = bags.find((entry) => entry.id === editingBagId) ?? null;
@@ -1785,10 +1802,10 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
         onClose={() => setDeleteBagConfirm(null)}
       >
         {deleteBagConfirm ? (
-          bags.length <= 1 ? (
+          bags.filter((b) => b.type !== "digital_docs").length <= 1 ? (
             <>
               <p className="text-sm leading-6 text-[var(--ink-soft)]">
-                「<strong className="text-[var(--ink)]">{deleteBagConfirm.name}</strong>」是這份清單裡最後一個包包，無法直接刪除。若要更換包款，請直接編輯或先新增其他包包後再刪除。
+                「<strong className="text-[var(--ink)]">{deleteBagConfirm.name}</strong>」是這份清單裡最後一個實體包包，無法直接刪除。若要更換包款，請直接編輯或先新增其他包包後再刪除。
               </p>
               <div className="mt-4 flex gap-2">
                 <button
@@ -1971,17 +1988,17 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
         </div>
       </BottomSheet>
 
-      {/* ============ Bottom Sheet 10：全部封箱完成 → 匯出清單 ============ */}
+      {/* ============ Bottom Sheet 10：全部完成 → 匯出清單 ============ */}
       <BottomSheet
         open={allSealedOpen}
-        title="全部封箱完成！"
+        title="全部完成！"
         onClose={() => setAllSealedOpen(false)}
       >
         <div className="flex flex-col items-center gap-3 text-center">
           <IllustrationPackedDone size={56} />
           <div>
             <p className="text-base font-black text-[var(--ink)]">
-              {bags.length} 個包包已全部封箱，準備出發！
+              {bags.length} 個包包已全部完成，準備出發！
             </p>
             <p className="mt-1 text-xs font-semibold text-[var(--ink-soft)]">
               共整理好 {rows.length} 件物品，隨時可以匯出這份清單留存或傳給旅伴。

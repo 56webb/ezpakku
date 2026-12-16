@@ -80,11 +80,14 @@ export function deleteBag(
 ): Result<{ state: AppState }> {
   const bag = state.bags.find((entry) => entry.id === bagId);
   if (!bag) return { ok: false, reason: "找不到包包" };
+  if (bag.type === "digital_docs") return { ok: false, reason: "「電子檔」為出國必備區塊，無法刪除" };
   if (!canEditJourney(state, userId, bag.journeyId)) return { ok: false, reason: "你沒有編輯權限" };
   const siblings = bagsFor(state, bag.journeyId).filter((entry) => entry.id !== bagId);
-  if (siblings.length === 0) return { ok: false, reason: "至少需保留一個包包" };
+  const physicalSiblings = siblings.filter((entry) => entry.type !== "digital_docs");
+  if (physicalSiblings.length === 0) return { ok: false, reason: "至少需保留一個實體包包" };
   const targetBag =
-    (transferToBagId ? siblings.find((entry) => entry.id === transferToBagId) : undefined) ?? siblings[0];
+    (transferToBagId ? physicalSiblings.find((entry) => entry.id === transferToBagId) : undefined) ??
+    physicalSiblings[0];
   return {
     ok: true,
     state: {

@@ -1,5 +1,6 @@
 import { clearDraft } from "@/lib/browser-state";
 import { DIGITAL_DOCS_BAG_NAME } from "@/lib/constants";
+import { isDomesticTaiwan } from "@/lib/country-requirements";
 import { isIsoDate } from "@/lib/dates";
 import { inferCountryFromText } from "@/lib/destinations";
 import { clampQuantity, defaultQuantityForItem } from "@/lib/quantity";
@@ -126,10 +127,13 @@ export function saveBasics(ctx: WizardFlowCtx) {
     .map((id) => TRAVEL_TYPES.find((entry) => entry.id === id)?.label)
     .filter((label): label is string => Boolean(label));
 
+  const domestic = isDomesticTaiwan({ country, city });
   const hasDigitalBag = ctx.draft.bags.some((bag) => bag.type === "digital_docs");
-  const nextBags =
-    !hasDigitalBag && !ctx.draft.digitalBagDismissed
-      ? [
+  const nextBags = domestic
+    ? ctx.draft.bags.filter((bag) => bag.type !== "digital_docs")
+    : hasDigitalBag
+      ? ctx.draft.bags
+      : [
           ...ctx.draft.bags,
           {
             localId: crypto.randomUUID(),
@@ -138,8 +142,7 @@ export function saveBasics(ctx: WizardFlowCtx) {
             color: "#1B5E99",
             parentBagLocalId: null,
           },
-        ]
-      : ctx.draft.bags;
+        ];
 
   ctx.patch({
     country,
@@ -154,13 +157,18 @@ export function saveBasics(ctx: WizardFlowCtx) {
 export function finish(ctx: WizardFlowCtx): boolean {
   if (!ctx.draft.mode || !ctx.userId) return false;
   const visibleCategoryIds = new Set(ctx.categories.map((category) => category.id));
+  // 送出時固定將實體包包排前面、「電子檔」排最後面
+  const orderedBags = [
+    ...ctx.draft.bags.filter((bag) => bag.type !== "digital_docs"),
+    ...ctx.draft.bags.filter((bag) => bag.type === "digital_docs"),
+  ];
   const items = ctx.draft.selections
     .filter((selection) => visibleCategoryIds.has(selection.categoryId))
     .map((selection) => ({
       itemId: selection.itemId,
       customName: selection.customName,
       categoryId: selection.categoryId,
-      bagIndex: ctx.draft.bags.findIndex((bag) => bag.localId === selection.bagLocalId),
+      bagIndex: orderedBags.findIndex((bag) => bag.localId === selection.bagLocalId),
       tags: selection.tags ?? [],
       note: selection.note ?? "",
       quantity: clampQuantity(selection.quantity ?? 1),
@@ -172,12 +180,12 @@ export function finish(ctx: WizardFlowCtx): boolean {
     purpose: ctx.draft.purpose,
     name: ctx.draft.name,
     startDate: ctx.draft.startDate,
-    bags: ctx.draft.bags.map((bag) => ({
+    bags: orderedBags.map((bag) => ({
       name: bag.name,
       type: bag.type,
       color: bag.color,
       parentBagIndex: bag.parentBagLocalId
-        ? ctx.draft.bags.findIndex((candidate) => candidate.localId === bag.parentBagLocalId)
+        ? orderedBags.findIndex((candidate) => candidate.localId === bag.parentBagLocalId)
         : null,
     })),
     categories: ctx.categories.map((category, index) => ({
