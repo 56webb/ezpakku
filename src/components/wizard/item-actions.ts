@@ -14,13 +14,14 @@ import {
 import type { WizardItemCtx } from "@/components/wizard/item-ctx";
 
 export function preferredBagLocalId(draft: Draft, name: string, categoryId: string): string | null {
-  if (draft.bags.length === 0) return null;
+  const physicalBags = draft.bags.filter((bag) => bag.type !== "digital_docs");
+  if (physicalBags.length === 0) return null;
   const prefs = bagPrefsForItem(name, categoryId);
   const index = resolveBagIndex(
     prefs,
-    draft.bags.map((bag) => ({ type: bag.type, name: bag.name })),
+    physicalBags.map((bag) => ({ type: bag.type, name: bag.name })),
   );
-  return draft.bags[index]?.localId ?? draft.bags[0]?.localId ?? null;
+  return physicalBags[index]?.localId ?? physicalBags[0]?.localId ?? null;
 }
 
 /** 依步驟 2 的地點、天數、氣候與 10 種旅行情境產出推薦物品（供細節控預勾與情境推薦頁籤使用）。 */
@@ -120,8 +121,9 @@ export function autoCheckRecommended(draft: Draft): DraftSelection[] {
 
 export function goItems(ctx: WizardItemCtx) {
   const { draft, patch } = ctx;
-  if (draft.bags.length < 1) {
-    patch({ error: "至少要一個包包" });
+  const physicalBags = draft.bags.filter((b) => b.type !== "digital_docs");
+  if (physicalBags.length < 1) {
+    patch({ error: "請至少加入 1 個實體包包（行李箱或隨身包）" });
     return;
   }
   if (draft.mode === "template" && !draft.templateApplied) {
@@ -132,7 +134,7 @@ export function goItems(ctx: WizardItemCtx) {
   const adults = Math.max(1, draft.adults ?? 1);
   const children = Math.max(0, draft.children ?? 0);
   const isDriving = draft.travelTypes.includes("roadtrip");
-  const essentialsKey = `${draft.country}|${draft.city}|${adults}|${children}|${isDriving}`;
+  const essentialsKey = `${draft.country}|${draft.city}|${adults}|${children}|${isDriving}|${physicalBags.map((b) => `${b.localId}:${b.type}`).join(",")}`;
 
   if (draft.essentialsSyncedKey !== essentialsKey) {
     const { items: essentials } = buildEssentialLockedItems({
@@ -145,15 +147,14 @@ export function goItems(ctx: WizardItemCtx) {
     });
 
     const digitalBag = draft.bags.find((b) => b.type === "digital_docs") ?? null;
+    // 實體必帶品（護照、紙本簽證、駕照）只會進實體隨身包或實體包，絕不掉進電子檔
     const carryonBag =
-      draft.bags.find((b) => b.type !== "digital_docs" && zoneOfBagType(b.type) !== "checked") ??
-      draft.bags.find((b) => b.type !== "digital_docs") ??
-      draft.bags[0];
+      physicalBags.find((b) => zoneOfBagType(b.type) !== "checked") ?? physicalBags[0];
     const fallbackDigitalTarget = digitalBag ?? carryonBag;
 
-    // 保留用戶原本手動選擇的非自動鎖定項目，避免重複帶入舊國家的簽證文件
+    // 保留用戶手動選的項目；舊的系統自動鎖定項目改由新版規則重新同步（避免改國／取消自駕後殘留）
     const nextSelections: DraftSelection[] = draft.selections.filter(
-      (sel) => !(sel.tags?.includes(ESSENTIAL_LOCK_TAG) && !sel.itemId),
+      (sel) => !sel.tags?.includes(ESSENTIAL_LOCK_TAG),
     );
 
     for (const entry of essentials) {

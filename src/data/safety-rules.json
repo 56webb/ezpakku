@@ -55,6 +55,14 @@
         { "name": { "zh-tw": "桃園國際機場：行李攜帶規定" }, "url": "https://www.taoyuan-airport.com/customsdeclarations" }
       ]
     },
+    "essential_docs": {
+      "icon": "",
+      "label": { "zh-tw": "證件隨身" },
+      "title": { "zh-tw": "重要證件不可託運" },
+      "detail": { "zh-tw": "護照正本、紙本簽證、台胞證與駕照在報到、登機與通關時皆須隨時出示，且託運行李有延誤或遺失風險，務必放在隨身小包或登機包，切勿放入託運行李箱。" },
+      "forbidChecked": true,
+      "sources": []
+    },
     "voltage": {
       "icon": "⚡",
       "label": { "zh-tw": "電壓不同" },

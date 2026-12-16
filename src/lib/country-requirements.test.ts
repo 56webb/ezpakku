@@ -6,6 +6,7 @@ import {
   isDomesticTaiwan,
   resolveCountryRequirement,
 } from "@/lib/country-requirements";
+import { packingWarnings } from "@/lib/rules/generator";
 
 describe("30 國入境把關、海外自駕與軟鎖定規則", () => {
   it("至少涵蓋 30 個熱門國家，且每國皆有入境摘要與紅線提醒", () => {
@@ -112,5 +113,28 @@ describe("30 國入境把關、海外自駕與軟鎖定規則", () => {
       isDriving: true,
     });
     expect(withDrive.items.map((i) => i.name)).toEqual(["駕照正本"]);
+  });
+
+  it("柬埔寨、土耳其、杜拜皆明確拆開紙本（實體隨身）與電子檔，且護照進 28 吋行李箱會觸發託運警告", () => {
+    const cambodia = buildEssentialLockedItems({
+      country: "柬埔寨",
+      adults: 1,
+      children: 0,
+      isDriving: false,
+    });
+    const khPaper = cambodia.items.find((i) => i.name === "柬埔寨紙本 e-Visa");
+    const khDigital = cambodia.items.find((i) => i.name === "柬埔寨 e-Arrival QR Code");
+    expect(khPaper?.target).toBe("carryon");
+    expect(khPaper?.tags).toContain("essential_docs");
+    expect(khDigital?.target).toBe("digital");
+
+    const passport = cambodia.items.find((i) => i.name === "護照正本");
+    expect(passport?.tags).toContain("essential_docs");
+    const warnings = packingWarnings(
+      [{ id: "bag-28", name: "28吋行李箱", type: "suitcase" }],
+      [{ bagId: "bag-28", tags: passport?.tags }],
+    );
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].itemTags).toContain("essential_docs");
   });
 });

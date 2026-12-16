@@ -341,11 +341,12 @@ export function generatePackingList(form: {
   };
 }
 
-/** 託運類包包：種類是行李箱，且名稱含託運（相容舊版托運）／或產生器標成 checked。 */
+/** 託運類包包：種類是大型行李箱（suitcase，排除名稱含登機者），或名稱含託運／產生器標成 checked。 */
 export function isCheckedBag(bag: { name: string; type: BagType; kind?: string }): boolean {
   if (bag.kind === "checked") return true;
   if (bag.kind === "personal" || bag.kind === "carryon") return false;
-  return bag.type === "suitcase" && /[托託]運/.test(bag.name);
+  if (bag.type === "suitcase" && !/登機/.test(bag.name)) return true;
+  return /[托託]運/.test(bag.name);
 }
 
 export function packingWarnings(

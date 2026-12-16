@@ -261,10 +261,17 @@ export const COUNTRY_REQUIREMENTS: readonly CountryRequirement[] = [
     requiredDocs: [
       {
         itemId: null,
-        name: "柬埔寨 e-Visa（紙本）與 e-Arrival QR Code",
+        name: "柬埔寨紙本 e-Visa",
         target: "carryon",
         perPerson: true,
-        note: "建議印出紙本電子簽證備查，並提前完成 e-Arrival 申報",
+        note: "核准後務必印出紙本隨身攜帶備查",
+      },
+      {
+        itemId: null,
+        name: "柬埔寨 e-Arrival QR Code",
+        target: "digital",
+        perPerson: true,
+        note: "抵達前 7 天內線上完成申報並截圖保存",
       },
     ],
     redLines: [
@@ -478,10 +485,17 @@ export const COUNTRY_REQUIREMENTS: readonly CountryRequirement[] = [
     requiredDocs: [
       {
         itemId: null,
-        name: "土耳其 e-Visa 紙本與電子檔",
+        name: "土耳其紙本 e-Visa",
         target: "carryon",
         perPerson: true,
-        note: "護照效期自預計離境日起須有 60 天以上，建議印出紙本備查",
+        note: "護照效期自預計離境日起須有 60 天以上，建議印出紙本隨身備查",
+      },
+      {
+        itemId: null,
+        name: "土耳其 e-Visa 電子檔",
+        target: "digital",
+        perPerson: true,
+        note: "手機備份 PDF 或截圖以防紙本遺失",
       },
     ],
     redLines: [
@@ -496,10 +510,17 @@ export const COUNTRY_REQUIREMENTS: readonly CountryRequirement[] = [
     requiredDocs: [
       {
         itemId: null,
-        name: "阿聯觀光簽證（紙本與電子檔）",
+        name: "阿聯觀光簽證紙本",
         target: "carryon",
         perPerson: true,
-        note: "須於出發前透過航空公司或旅行社提前申辦核准",
+        note: "須於出發前透過航空公司或旅行社提前申辦核准並印出紙本",
+      },
+      {
+        itemId: null,
+        name: "阿聯觀光簽證電子檔",
+        target: "digital",
+        perPerson: true,
+        note: "手機存一份電子檔方便報到與備查",
       },
     ],
     redLines: [
@@ -643,7 +664,7 @@ export function buildEssentialLockedItems(input: {
   }
 
   const items: EssentialLockedItem[] = [
-    // 出國通用「買不到」實體必帶
+    // 出國通用「買不到」實體必帶（隨身不可託運）
     {
       itemId: itemIds.passport,
       customName: null,
@@ -651,8 +672,8 @@ export function buildEssentialLockedItems(input: {
       categoryId: categoryIds.docs,
       target: "carryon",
       quantity: totalPeople,
-      note: "確認效期超過 6 個月（當地買不到）",
-      tags: [ESSENTIAL_LOCK_TAG],
+      note: "確認效期超過 6 個月（當地買不到，請務必隨身攜帶）",
+      tags: [ESSENTIAL_LOCK_TAG, "essential_docs"],
     },
     // 出國通用「電子檔」必備
     {
@@ -698,7 +719,7 @@ export function buildEssentialLockedItems(input: {
         target: doc.target,
         quantity: doc.perPerson ? totalPeople : 1,
         note: doc.note,
-        tags: [ESSENTIAL_LOCK_TAG],
+        tags: doc.target === "carryon" ? [ESSENTIAL_LOCK_TAG, "essential_docs"] : [ESSENTIAL_LOCK_TAG],
       });
     }
   }
@@ -721,7 +742,7 @@ export function buildEssentialLockedItems(input: {
           target: "carryon",
           quantity: 1,
           note: "日本自駕必備，須與日文譯本同時出示",
-          tags: [ESSENTIAL_LOCK_TAG],
+          tags: [ESSENTIAL_LOCK_TAG, "essential_docs"],
         },
         {
           itemId: null,
@@ -731,7 +752,7 @@ export function buildEssentialLockedItems(input: {
           target: "carryon",
           quantity: 1,
           note: "須由台灣監理所或駐日代表處核發（國際駕照在日本無效）",
-          tags: [ESSENTIAL_LOCK_TAG],
+          tags: [ESSENTIAL_LOCK_TAG, "essential_docs"],
         },
       );
     } else {
@@ -744,7 +765,7 @@ export function buildEssentialLockedItems(input: {
           target: "carryon",
           quantity: 1,
           note: "海外租車須與國際駕照同時出示",
-          tags: [ESSENTIAL_LOCK_TAG],
+          tags: [ESSENTIAL_LOCK_TAG, "essential_docs"],
         },
         {
           itemId: itemIds.intlLicense,
@@ -754,7 +775,7 @@ export function buildEssentialLockedItems(input: {
           target: "carryon",
           quantity: 1,
           note: "監理所申辦（效期最長 3 年），須搭配台灣駕照正本",
-          tags: [ESSENTIAL_LOCK_TAG],
+          tags: [ESSENTIAL_LOCK_TAG, "essential_docs"],
         },
       );
     }

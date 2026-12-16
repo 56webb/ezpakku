@@ -77,8 +77,15 @@ export function StepItems({
   addCustom,
   goBack,
 }: Props) {
+  // 實體包包排前面、「電子檔」排最後，避免一進步驟 4 誤把實體物品裝進電子檔
+  const orderedBags = useMemo(() => {
+    const physical = draft.bags.filter((b) => b.type !== "digital_docs");
+    const digital = draft.bags.filter((b) => b.type === "digital_docs");
+    return [...physical, ...digital];
+  }, [draft.bags]);
+
   const [query, setQuery] = useState("");
-  const [selectedBagId, setSelectedBagId] = useState<string>(draft.bags[0]?.localId ?? "");
+  const [selectedBagId, setSelectedBagId] = useState<string>(orderedBags[0]?.localId ?? "");
   const [rebindSelectionId, setRebindSelectionId] = useState<string | null>(null);
   const [qtyEditingSelectionId, setQtyEditingSelectionId] = useState<string | null>(null);
   const [customSheetOpen, setCustomSheetOpen] = useState(false);
@@ -125,9 +132,9 @@ export function StepItems({
 
   // 目前正在提問「您想在這個箱放什麼？」的目標包包
   const activeBag =
-    draft.bags.find((b) => b.localId === selectedBagId) ?? draft.bags[0] ?? null;
+    orderedBags.find((b) => b.localId === selectedBagId) ?? orderedBags[0] ?? null;
   const activeBagIndex = activeBag
-    ? draft.bags.findIndex((b) => b.localId === activeBag.localId)
+    ? orderedBags.findIndex((b) => b.localId === activeBag.localId)
     : 0;
   const activeBagParent = activeBag?.parentBagLocalId
     ? draft.bags.find((p) => p.localId === activeBag.parentBagLocalId) ?? null
@@ -329,8 +336,11 @@ export function StepItems({
   }
 
   const emptyBags = useMemo(
-    () => draft.bags.filter((bag) => (bagCountMap.get(bag.localId) ?? 0) === 0),
-    [draft.bags, bagCountMap],
+    () =>
+      orderedBags.filter(
+        (bag) => bag.type !== "digital_docs" && (bagCountMap.get(bag.localId) ?? 0) === 0,
+      ),
+    [orderedBags, bagCountMap],
   );
 
   function goToNameStep() {
@@ -342,8 +352,8 @@ export function StepItems({
   }
 
   function nextBag() {
-    if (draft.bags.length <= 1) return;
-    const next = draft.bags[(activeBagIndex + 1) % draft.bags.length];
+    if (orderedBags.length <= 1) return;
+    const next = orderedBags[(activeBagIndex + 1) % orderedBags.length];
     if (next) setSelectedBagId(next.localId);
   }
 
@@ -542,7 +552,7 @@ export function StepItems({
 
           {/* 全部包包切換列 */}
           <div className="destination-picks" role="radiogroup" aria-label="切換要裝的包包">
-            {draft.bags.map((bag) => {
+            {orderedBags.map((bag) => {
               const active = bag.localId === activeBag.localId;
               const count = bagCountMap.get(bag.localId) ?? 0;
               return (
@@ -574,6 +584,11 @@ export function StepItems({
               );
             })}
           </div>
+          {activeBag.type === "digital_docs" ? (
+            <p className="rounded-xl bg-[var(--paper)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ink-soft)]">
+              此區專放手機截圖、PDF、QR Code 與電子憑證；紙本簽證與護照正本請改放實體隨身包。
+            </p>
+          ) : null}
         </section>
       ) : null}
 
@@ -801,7 +816,7 @@ export function StepItems({
       >
         {rebindSelection ? (
           <div className="flex flex-col gap-2">
-            {draft.bags.map((bag) => {
+            {orderedBags.map((bag) => {
               const current = rebindSelection.bagLocalId === bag.localId;
               const parentBag = bag.parentBagLocalId
                 ? draft.bags.find((p) => p.localId === bag.parentBagLocalId)
