@@ -21,11 +21,15 @@ export async function GET(request: Request) {
 
   try {
     const weather = await lookupWeather({ country, city, location, startDate, days });
+    const cacheHeader =
+      weather.source === "historical"
+        ? "public, s-maxage=86400, stale-while-revalidate=86400"
+        : "public, s-maxage=3600, stale-while-revalidate=21600";
     return NextResponse.json(
       { ok: true, weather },
       {
         headers: {
-          "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=3600",
+          "Cache-Control": cacheHeader,
         },
       },
     );

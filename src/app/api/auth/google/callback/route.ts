@@ -130,15 +130,23 @@ export async function GET(request: Request) {
       return redirectLoginError(url.origin, "google_session_failed");
     }
 
-    // 同步顯示名稱與 public.users（不動既有 is_admin / points / slot_capacity）
-    await admin.auth.admin.updateUserById(verified.user.id, {
-      user_metadata: {
-        ...verified.user.user_metadata,
-        full_name: displayName,
-        name: displayName,
-        avatar_url: profile.picture ?? verified.user.user_metadata?.avatar_url ?? null,
-      },
-    });
+    // 僅在顯示名稱或大頭貼有變動時才呼叫 Admin API 更新 metadata，減輕高併發登入壓力
+    const currentMeta = verified.user.user_metadata ?? {};
+    const nextAvatar = profile.picture ?? currentMeta.avatar_url ?? null;
+    if (
+      currentMeta.full_name !== displayName ||
+      currentMeta.name !== displayName ||
+      currentMeta.avatar_url !== nextAvatar
+    ) {
+      await admin.auth.admin.updateUserById(verified.user.id, {
+        user_metadata: {
+          ...currentMeta,
+          full_name: displayName,
+          name: displayName,
+          avatar_url: nextAvatar,
+        },
+      });
+    }
     await admin.from("users").upsert(
       {
         id: verified.user.id,

@@ -58,6 +58,8 @@ export function HomeScreen() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [switchingProvider, setSwitchingProvider] = useState<"google" | "line" | null>(null);
   const [switchError, setSwitchError] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
+  const [pendingSignOutCount, setPendingSignOutCount] = useState<number | null>(null);
   const [editingJourney, setEditingJourney] = useState<Journey | null>(null);
   const [metaDraft, setMetaDraft] = useState({
     name: "",
@@ -425,19 +427,66 @@ export function HomeScreen() {
 
           <ErrorText>{switchError}</ErrorText>
 
-          <button
-            type="button"
-            data-testid="sign-out"
-            disabled={switchingProvider !== null}
-            className="wire-btn w-full text-[var(--ink-soft)]"
-            onClick={() => {
-              setAccountOpen(false);
-              store.signOut();
-            }}
-          >
-            <IconSignOut size={15} />
-            <span>{zhTW.signOut}</span>
-          </button>
+          {pendingSignOutCount !== null ? (
+            <div className="rounded-xl border border-[#f5c2b8] bg-[#fff5f2] p-3 text-xs">
+              <p className="font-bold text-[#a63420]">
+                目前還有 {pendingSignOutCount} 筆變更尚未同步到雲端（可能處於離線狀態）。
+              </p>
+              <p className="mt-1 text-[11px] text-[var(--ink-soft)]">
+                建議連上網路後再登出，避免遺失這台裝置上尚未上傳的異動。
+              </p>
+              <div className="mt-2.5 flex gap-2">
+                <button
+                  type="button"
+                  className="wire-btn flex-1 !min-h-[36px] !text-xs"
+                  onClick={() => setPendingSignOutCount(null)}
+                >
+                  稍後再登出
+                </button>
+                <button
+                  type="button"
+                  className="wire-btn wire-btn-danger flex-1 !min-h-[36px] !text-xs"
+                  disabled={signingOut}
+                  onClick={async () => {
+                    setSigningOut(true);
+                    setPendingSignOutCount(null);
+                    setAccountOpen(false);
+                    try {
+                      await store.signOut();
+                    } finally {
+                      setSigningOut(false);
+                    }
+                  }}
+                >
+                  仍要登出
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              data-testid="sign-out"
+              disabled={switchingProvider !== null || signingOut}
+              className="wire-btn w-full text-[var(--ink-soft)]"
+              onClick={async () => {
+                setSigningOut(true);
+                try {
+                  const { remaining } = await store.flushPendingSync();
+                  if (remaining > 0) {
+                    setPendingSignOutCount(remaining);
+                    return;
+                  }
+                  setAccountOpen(false);
+                  await store.signOut();
+                } finally {
+                  setSigningOut(false);
+                }
+              }}
+            >
+              <IconSignOut size={15} />
+              <span>{signingOut ? "正在同步並登出…" : zhTW.signOut}</span>
+            </button>
+          )}
         </div>
       </BottomSheet>
 

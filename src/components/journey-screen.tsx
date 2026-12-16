@@ -72,7 +72,8 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   const isCollaborative = Boolean(
     share?.permission === "editable" || (journey && user && journey.ownerId !== user.id),
   );
-  const editLock = useEditLock(journeyId, user?.id ?? null, mayEdit);
+  // 僅多人共編清單開啟 Realtime 編輯鎖與心跳，私人清單免鎖直寫大幅節省連線數
+  const editLock = useEditLock(journeyId, user?.id ?? null, mayEdit && isCollaborative);
   const writeBlocked = isCollaborative && (editLock.status === "blocked" || editLock.status === "acquiring");
 
   useEffect(() => {
@@ -347,8 +348,8 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     router.push(`/journey/${result.id}`);
   }
 
-  function publish(permission: "read_only" | "editable") {
-    const result = store.share(journeyId, permission);
+  async function publish(permission: "read_only" | "editable") {
+    const result = await store.shareCloud(journeyId, permission);
     if (!result.ok) {
       setError(result.reason);
       return;

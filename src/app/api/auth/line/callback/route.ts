@@ -132,21 +132,31 @@ export async function GET(request: Request) {
       return redirectLoginError(url.origin, "line_session_failed");
     }
 
-    // 若使用者改過 LINE 顯示名稱，同步更新 metadata 與 public.users
-    await admin.auth.admin.updateUserById(verified.user.id, {
-      user_metadata: {
-        ...verified.user.user_metadata,
-        full_name: displayName,
-        name: displayName,
-        provider: "line",
-        line_user_id: lineUserId,
-        avatar_url: profile.pictureUrl ?? null,
-      },
-    });
+    // 僅在顯示名稱或大頭貼有變動時才更新 Auth metadata，減輕高併發登入壓力
+    const currentMeta = verified.user.user_metadata ?? {};
+    const nextAvatar = profile.pictureUrl ?? null;
+    if (
+      currentMeta.full_name !== displayName ||
+      currentMeta.name !== displayName ||
+      currentMeta.avatar_url !== nextAvatar ||
+      currentMeta.line_user_id !== lineUserId
+    ) {
+      await admin.auth.admin.updateUserById(verified.user.id, {
+        user_metadata: {
+          ...currentMeta,
+          full_name: displayName,
+          name: displayName,
+          provider: "line",
+          line_user_id: lineUserId,
+          avatar_url: nextAvatar,
+        },
+      });
+    }
     await admin.from("users").upsert(
       {
         id: verified.user.id,
         name: displayName,
+        email: syntheticEmail,
       },
       { onConflict: "id" },
     );

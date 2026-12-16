@@ -34,15 +34,32 @@ export function ShareScreen({ token }: { token: string }) {
         )),
   );
 
-  // 已登入且是可編輯分享：自動加入並導向共編清單
+  // 已登入且是可編輯分享（本機或雲端遠端）：自動加入共編並導向清單頁
   useEffect(() => {
-    if (!store.user || !localShare || localShare.permission !== "editable") return;
-    if (!joined) {
-      store.acceptShare(token);
+    if (!store.user) return;
+    if (localShare?.permission === "editable") {
+      if (!joined) {
+        void store.acceptShareCloud(token);
+        return;
+      }
+      router.replace(`/journey/${localShare.journeyId}`);
       return;
     }
-    router.replace(`/journey/${localShare.journeyId}`);
-  }, [joined, localShare, router, store, token]);
+    if (remote?.permission === "editable") {
+      let cancelled = false;
+      void store.acceptShareCloud(token).then((res) => {
+        if (cancelled) return;
+        if (res.ok) {
+          router.replace(`/journey/${res.journeyId}`);
+        } else {
+          setRemoteError(res.reason || "無法加入這份共用清單。");
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [joined, localShare, remote?.permission, router, store, token]);
 
   // 若本地 store 尚未有此分享（例如未登入訪客、或尚未同步的公開連結），向唯讀公開 API 載入
   useEffect(() => {

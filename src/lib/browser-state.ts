@@ -46,7 +46,11 @@ export function updateAppState(recipe: (current: AppState) => AppState): void {
   booted = true;
   if (next === current) return;
   snapshot = next;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // 忽略無痕模式或瀏覽器儲存空間上限，確保前端狀態不崩潰
+  }
   listeners.forEach((listener) => listener());
 }
 
@@ -82,14 +86,22 @@ export function getDraftServerSnapshot(): DraftRecord | null {
 export function writeDraft(next: DraftRecord): void {
   draftSnapshot = next;
   draftBooted = true;
-  sessionStorage.setItem(DRAFT_KEY, JSON.stringify(next));
+  try {
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(next));
+  } catch {
+    // 忽略受限瀏覽器環境
+  }
   draftListeners.forEach((listener) => listener());
 }
 
 export function clearDraft(): void {
   draftSnapshot = null;
   draftBooted = true;
-  sessionStorage.removeItem(DRAFT_KEY);
+  try {
+    sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // 忽略受限瀏覽器環境
+  }
   draftListeners.forEach((listener) => listener());
 }
 

@@ -53,7 +53,7 @@ export async function GET(
   const { data: share, error: shareErr } = await admin
     .from("shares")
     .select("id, journey_id, permission")
-    .eq("token", trimmed)
+    .eq("share_token", trimmed)
     .maybeSingle();
 
   if (shareErr || !share) {

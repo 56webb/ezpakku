@@ -141,6 +141,39 @@ const GEO_HEADERS = {
   "User-Agent": "EZpakku/1.0 (packing weather; https://ezpakku.vercel.app)",
 };
 
+const WEATHER_FETCH_TIMEOUT_MS = 5000;
+const WEATHER_CACHE_MAX = 400;
+const FORECAST_TTL_MS = 60 * 60 * 1000;
+const HISTORICAL_TTL_MS = 24 * 60 * 60 * 1000;
+
+type WeatherCacheEntry = {
+  expiresAt: number;
+  days: WeatherDay[];
+};
+
+const dailyCache = new Map<string, WeatherCacheEntry>();
+
+function readDailyCache(key: string): WeatherDay[] | null {
+  const hit = dailyCache.get(key);
+  if (!hit) return null;
+  if (Date.now() > hit.expiresAt) {
+    dailyCache.delete(key);
+    return null;
+  }
+  // 簡單 LRU：命中後移至尾端
+  dailyCache.delete(key);
+  dailyCache.set(key, hit);
+  return hit.days;
+}
+
+function writeDailyCache(key: string, days: WeatherDay[], ttlMs: number): void {
+  if (dailyCache.size >= WEATHER_CACHE_MAX) {
+    const oldestKey = dailyCache.keys().next().value;
+    if (oldestKey) dailyCache.delete(oldestKey);
+  }
+  dailyCache.set(key, { expiresAt: Date.now() + ttlMs, days });
+}
+
 async function geocode(query: string): Promise<GeoHit | null> {
   const trimmed = query.trim();
   if (!trimmed) return null;
@@ -148,7 +181,11 @@ async function geocode(query: string): Promise<GeoHit | null> {
   url.searchParams.set("name", trimmed);
   url.searchParams.set("count", "1");
   url.searchParams.set("language", "zh");
-  const response = await fetch(url, { headers: GEO_HEADERS, next: { revalidate: 86400 } });
+  const response = await fetch(url, {
+    headers: GEO_HEADERS,
+    signal: AbortSignal.timeout(WEATHER_FETCH_TIMEOUT_MS),
+    next: { revalidate: 86400 },
+  });
   if (!response.ok) throw new Error("地點查詢失敗");
   const data = (await response.json()) as { results?: GeoHit[] };
   return data.results?.[0] ?? null;
@@ -230,6 +267,12 @@ async function fetchDaily(
   end: string,
   source: "forecast" | "historical",
 ): Promise<WeatherDay[]> {
+  const latKey = latitude.toFixed(2);
+  const lonKey = longitude.toFixed(2);
+  const cacheKey = `${source}:${latKey},${lonKey}:${start}:${end}`;
+  const cached = readDailyCache(cacheKey);
+  if (cached) return cached;
+
   const base =
     source === "forecast" ? "https://api.open-meteo.com/v1/forecast" : "https://archive-api.open-meteo.com/v1/archive";
   const url = new URL(base);
@@ -246,6 +289,7 @@ async function fetchDaily(
   url.searchParams.set("timezone", "auto");
   const response = await fetch(url, {
     headers: GEO_HEADERS,
+    signal: AbortSignal.timeout(WEATHER_FETCH_TIMEOUT_MS),
     next: { revalidate: source === "forecast" ? 3600 : 86400 },
   });
   if (!response.ok) throw new Error(source === "forecast" ? "天氣預報查詢失敗" : "歷史天氣查詢失敗");
@@ -273,6 +317,9 @@ async function fetchDaily(
       precipChance: chance == null ? null : chance,
       precip: classifyPrecip(precipMm, snowCm),
     });
+  }
+  if (days.length > 0) {
+    writeDailyCache(cacheKey, days, source === "forecast" ? FORECAST_TTL_MS : HISTORICAL_TTL_MS);
   }
   return days;
 }

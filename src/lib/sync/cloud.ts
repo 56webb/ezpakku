@@ -1,11 +1,28 @@
 import { decodeNoteWithQuantity, encodeNoteWithQuantity } from "@/lib/quantity";
 import { FREE_JOURNEY_LIMIT, LEGACY_BAG_TYPE_FALLBACK } from "@/lib/constants";
-import { systemItems } from "@/lib/seed";
+import { systemCategories, systemItems } from "@/lib/seed";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { journeyBundlePayload } from "@/lib/sync/bundle";
-import { bumpOutboxTries, listOutbox, removeOutboxJourney } from "@/lib/sync/outbox";
+import { acquireEditLock } from "@/lib/sync/lock";
+import {
+  bumpOutboxTries,
+  listOutbox,
+  listPendingCreateIds,
+  removeOutboxJourney,
+} from "@/lib/sync/outbox";
 import { getSyncSessionId } from "@/lib/sync/session";
-import type { AppState, Bag, BagType, Journey, JourneyCategory, JourneyItem, ListMode, User } from "@/lib/types";
+import type {
+  AppState,
+  Bag,
+  BagType,
+  Category,
+  Journey,
+  JourneyCategory,
+  JourneyItem,
+  ListMode,
+  SharePermission,
+  User,
+} from "@/lib/types";
 
 type DbJourney = {
   id: string;
@@ -53,6 +70,14 @@ type DbJourneyCategory = {
   collapse_checked: boolean;
 };
 
+type DbCategory = {
+  id: string;
+  name: string;
+  is_system: boolean;
+  user_id: string | null;
+  sort_order: number;
+};
+
 type DbShare = {
   id: string;
   journey_id: string;
@@ -70,21 +95,52 @@ function isDemoUserId(id: string): boolean {
   return id.startsWith("demo-");
 }
 
-/** 登入後以雲端旅程覆蓋正式帳資料；示範帳旅程留在本機且不匯入。 */
+/**
+ * 合併系統分類、雲端用戶自訂分類，以及待上傳旅程的本機自訂分類（去重）。
+ */
+export function mergeCategories(
+  existing: Category[],
+  cloudCustom: Category[],
+  pendingCategoryIds: Set<string>,
+): Category[] {
+  const byId = new Map<string, Category>();
+  for (const cat of systemCategories) {
+    byId.set(cat.id, cat);
+  }
+  for (const cat of cloudCustom) {
+    if (!cat.isSystem) byId.set(cat.id, cat);
+  }
+  for (const cat of existing) {
+    if (!cat.isSystem && pendingCategoryIds.has(cat.id) && !byId.has(cat.id)) {
+      byId.set(cat.id, cat);
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/** 登入後以雲端旅程覆蓋正式帳資料；保留示範帳與「尚未完成初次上雲」的本機新旅程絕不蒸發。 */
 export async function pullCloudIntoState(state: AppState, userId: string): Promise<AppState> {
   if (!isSupabaseConfigured() || isDemoUserId(userId)) return state;
   const { createClient } = await import("@/lib/supabase/client");
   const supabase = createClient();
 
-  const { data: profile } = await supabase
-    .from("users")
-    .select("id, name, email, points, slot_capacity, demo_points_claimed")
-    .eq("id", userId)
-    .maybeSingle();
+  const [{ data: profile }, { data: journeysData }, { data: customCatsData }] = await Promise.all([
+    supabase
+      .from("users")
+      .select("id, name, email, points, slot_capacity, demo_points_claimed")
+      .eq("id", userId)
+      .maybeSingle(),
+    supabase.from("journeys").select("*"),
+    supabase
+      .from("categories")
+      .select("id, name, is_system, user_id, sort_order")
+      .eq("is_system", false)
+      .eq("user_id", userId),
+  ]);
 
-  const { data: journeysData } = await supabase.from("journeys").select("*");
   const journeys = (journeysData as DbJourney[] | null) ?? [];
   const journeyIds = journeys.map((journey) => journey.id);
+  const cloudJourneyIdSet = new Set(journeyIds);
 
   const emptyBags: DbBag[] = [];
   const emptyItems: DbJourneyItem[] = [];
@@ -124,8 +180,28 @@ export async function pullCloudIntoState(state: AppState, userId: string): Promi
     updatedAt: journey.updated_at,
   }));
 
-  const demoJourneys = state.journeys.filter((journey) => isDemoUserId(journey.ownerId));
-  const demoJourneyIds = new Set(demoJourneys.map((journey) => journey.id));
+  // 保留示範帳旅程與尚未成功上雲的本機新旅程（kind="create"），防止網路中斷時被洗白
+  const pendingCreateIds = listPendingCreateIds();
+  const preservedJourneys = state.journeys.filter(
+    (journey) =>
+      isDemoUserId(journey.ownerId) ||
+      (journey.ownerId === userId && pendingCreateIds.has(journey.id) && !cloudJourneyIdSet.has(journey.id)),
+  );
+  const preservedJourneyIds = new Set(preservedJourneys.map((journey) => journey.id));
+
+  const pendingCatIds = new Set(
+    state.journeyCategories
+      .filter((row) => preservedJourneyIds.has(row.journeyId))
+      .map((row) => row.categoryId),
+  );
+  const cloudCustomCategories: Category[] = ((customCatsData as DbCategory[] | null) ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    isSystem: false,
+    userId: row.user_id,
+    sortOrder: row.sort_order,
+  }));
+  const mergedCategories = mergeCategories(state.categories, cloudCustomCategories, pendingCatIds);
 
   const cloudUser: User = profile
     ? {
@@ -149,15 +225,16 @@ export async function pullCloudIntoState(state: AppState, userId: string): Promi
     ? state.users.map((user) => (user.id === userId ? cloudUser : user))
     : [...state.users, cloudUser];
 
-  const fallbackCategory = state.categories[0]?.id ?? "";
+  const fallbackCategory = mergedCategories[0]?.id ?? "";
 
   return {
     ...state,
     users,
+    categories: mergedCategories,
     sessionUserId: userId,
-    journeys: [...demoJourneys, ...cloudJourneys],
+    journeys: [...preservedJourneys, ...cloudJourneys],
     bags: [
-      ...state.bags.filter((bag) => demoJourneyIds.has(bag.journeyId)),
+      ...state.bags.filter((bag) => preservedJourneyIds.has(bag.journeyId)),
       ...((bagsData as DbBag[] | null) ?? []).map(
         (bag): Bag => {
           const prevLocal = state.bags.find((entry) => entry.id === bag.id);
@@ -179,7 +256,7 @@ export async function pullCloudIntoState(state: AppState, userId: string): Promi
       ),
     ],
     journeyItems: [
-      ...state.journeyItems.filter((item) => demoJourneyIds.has(item.journeyId)),
+      ...state.journeyItems.filter((item) => preservedJourneyIds.has(item.journeyId)),
       ...((itemsData as DbJourneyItem[] | null) ?? []).map(
         (item): JourneyItem => {
           const decoded = decodeNoteWithQuantity(item.note);
@@ -200,7 +277,7 @@ export async function pullCloudIntoState(state: AppState, userId: string): Promi
       ),
     ],
     journeyCategories: [
-      ...state.journeyCategories.filter((row) => demoJourneyIds.has(row.journeyId)),
+      ...state.journeyCategories.filter((row) => preservedJourneyIds.has(row.journeyId)),
       ...((catsData as DbJourneyCategory[] | null) ?? []).map(
         (row): JourneyCategory => ({
           journeyId: row.journey_id,
@@ -211,7 +288,7 @@ export async function pullCloudIntoState(state: AppState, userId: string): Promi
       ),
     ],
     shares: [
-      ...state.shares.filter((share) => demoJourneyIds.has(share.journeyId)),
+      ...state.shares.filter((share) => preservedJourneyIds.has(share.journeyId)),
       ...shares.map((share) => ({
         id: share.id,
         journeyId: share.journey_id,
@@ -343,9 +420,27 @@ export async function pushJourneyBundle(
     p_items: payload.items,
   });
 
-  let { data, error } = await supabase.rpc("upsert_journey_bundle", buildArgs(false));
-  if (error && error.message.includes("invalid input value for enum bag_type")) {
-    ({ data, error } = await supabase.rpc("upsert_journey_bundle", buildArgs(true)));
+  const invoke = async () => {
+    let res = await supabase.rpc("upsert_journey_bundle", buildArgs(false));
+    if (res.error && res.error.message.includes("invalid input value for enum bag_type")) {
+      res = await supabase.rpc("upsert_journey_bundle", buildArgs(true));
+    }
+    return res;
+  };
+
+  let { data, error } = await invoke();
+
+  // 向下相容：私人清單不再長駐 Realtime 鎖，若線上尚未套用免鎖 SQL 導致回 edit lock required，自動按需補鎖一次再重送
+  if (error && /edit lock required/i.test(error.message) && state.sessionUserId) {
+    const share = state.shares.find((entry) => entry.journeyId === journeyId);
+    const isPrivateOwn =
+      targetJourney?.ownerId === state.sessionUserId && share?.permission !== "editable";
+    if (isPrivateOwn) {
+      const lock = await acquireEditLock(journeyId, state.sessionUserId);
+      if (lock.ok) {
+        ({ data, error } = await invoke());
+      }
+    }
   }
 
   if (error) return { ok: false, reason: error.message };
@@ -355,13 +450,71 @@ export async function pushJourneyBundle(
   return { ok: true, updatedAt: result.updated_at };
 }
 
-export async function flushOutbox(getState: () => AppState): Promise<void> {
-  if (!isSupabaseConfigured() || typeof navigator === "undefined" || !navigator.onLine) return;
+/** 透過雲端 RPC 建立或切換分享權限，回傳雲端真實 share_token。 */
+export async function setSharePermissionOnCloud(
+  journeyId: string,
+  permission: SharePermission,
+  sessionUserId?: string | null,
+): Promise<{ ok: true; token: string } | { ok: false; reason: string }> {
+  if (!isSupabaseConfigured() || !sessionUserId || isDemoUserId(sessionUserId)) {
+    return { ok: false, reason: "local_only" };
+  }
+  const { createClient } = await import("@/lib/supabase/client");
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc("set_share_permission", {
+    p_journey_id: journeyId,
+    p_permission: permission,
+  });
+  if (error) return { ok: false, reason: error.message };
+  if (typeof data !== "string" || !data) return { ok: false, reason: "雲端未回傳分享代碼" };
+  return { ok: true, token: data };
+}
+
+/** 透過雲端 RPC 加入共編或檢視分享清單。 */
+export async function openShareOnCloud(
+  token: string,
+  sessionUserId?: string | null,
+): Promise<{ ok: true; journeyId: string; permission: SharePermission } | { ok: false; reason: string }> {
+  if (!isSupabaseConfigured() || !sessionUserId || isDemoUserId(sessionUserId)) {
+    return { ok: false, reason: "local_only" };
+  }
+  const { createClient } = await import("@/lib/supabase/client");
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc("open_share", { p_token: token });
+  if (error) return { ok: false, reason: error.message };
+  const payload = data as { journey_id?: string; permission?: SharePermission } | null;
+  if (!payload?.journey_id) return { ok: false, reason: "找不到分享清單" };
+  return {
+    ok: true,
+    journeyId: payload.journey_id,
+    permission: payload.permission === "editable" ? "editable" : "read_only",
+  };
+}
+
+export async function flushOutbox(
+  getState: () => AppState,
+  onUploadCreate?: (localId: string) => Promise<string>,
+): Promise<{ remaining: number }> {
+  if (!isSupabaseConfigured() || typeof navigator === "undefined" || !navigator.onLine) {
+    return { remaining: listOutbox().length };
+  }
   for (const entry of listOutbox()) {
+    if (entry.kind === "create") {
+      if (onUploadCreate) {
+        const resultId = await onUploadCreate(entry.journeyId);
+        if (resultId !== entry.journeyId) {
+          removeOutboxJourney(entry.journeyId);
+        } else {
+          bumpOutboxTries(entry.journeyId);
+        }
+      }
+      continue;
+    }
     const result = await pushJourneyBundle(getState(), entry.journeyId);
     if (result.ok || result.conflict) removeOutboxJourney(entry.journeyId);
     else bumpOutboxTries(entry.journeyId);
   }
+  return { remaining: listOutbox().length };
 }
 
 export async function grantPointsOnCloud(amount: number): Promise<{ ok: boolean; points?: number; reason?: string }> {

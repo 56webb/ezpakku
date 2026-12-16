@@ -37,6 +37,7 @@ import {
   subscribeAppState,
   updateAppState,
 } from "@/lib/browser-state";
+import { systemCategories } from "@/lib/seed";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { touchJourneyUpdatedAt } from "@/lib/sync/bundle";
 import {
@@ -44,12 +45,22 @@ import {
   deleteJourneyOnCloud,
   flushOutbox,
   grantPointsOnCloud,
+  openShareOnCloud,
   pullCloudIntoState,
   pushJourneyBundle,
+  setSharePermissionOnCloud,
 } from "@/lib/sync/cloud";
 import { getLockSnapshot } from "@/lib/sync/lock-store";
-import { enqueueJourneySync, listOutbox, removeOutboxJourney } from "@/lib/sync/outbox";
+import {
+  clearOutbox,
+  enqueueJourneyCreate,
+  enqueueJourneySync,
+  isJourneyPendingCreate,
+  listOutbox,
+  removeOutboxJourney,
+} from "@/lib/sync/outbox";
 import { setSyncNotice } from "@/lib/sync/status";
+import { JourneySyncScheduler } from "@/lib/sync/sync-scheduler";
 import type { AppState, NewJourneyInput, Result, SharePermission, User } from "@/lib/types";
 
 type StoreValue = {
@@ -59,7 +70,8 @@ type StoreValue = {
   travelDayCount: number;
   quote: ReturnType<typeof quoteCreate> | null;
   signInDemo: (userId: string) => void;
-  signOut: () => void;
+  signOut: () => Promise<void>;
+  flushPendingSync: () => Promise<{ remaining: number }>;
   grantDemoPoints: () => void;
   buySlot: () => ReturnType<typeof buySlot>;
   resetDemo: () => void;
@@ -83,13 +95,91 @@ type StoreValue = {
   removeItem: (journeyItemId: string) => ReturnType<typeof removeJourneyItem>;
   restoreItem: (item: Parameters<typeof restoreJourneyItem>[2]) => ReturnType<typeof restoreJourneyItem>;
   share: (journeyId: string, permission: SharePermission) => ReturnType<typeof setSharePermission>;
+  shareCloud: (
+    journeyId: string,
+    permission: SharePermission,
+  ) => Promise<{ ok: true; token: string } | { ok: false; reason: string }>;
   acceptShare: (token: string) => ReturnType<typeof openShare>;
+  acceptShareCloud: (
+    token: string,
+  ) => Promise<{ ok: true; journeyId: string; permission: SharePermission } | { ok: false; reason: string }>;
   journeys: ReturnType<typeof visibleJourneys>;
   resolveJourneyId: (id: string) => string;
   syncNow: () => Promise<void>;
 };
 
 const StoreContext = createContext<StoreValue | null>(null);
+
+const replacedJourneyIds = new Map<string, string>();
+const inFlightCreates = new Map<string, Promise<string>>();
+
+function resolveCurrentJourneyId(id: string): string {
+  return replacedJourneyIds.get(id) ?? id;
+}
+
+function formatFriendlySyncError(raw?: string): string {
+  if (!raw) return "稍後會自動重試同步";
+  if (/permission denied|42501|42P17|infinite recursion/i.test(raw)) {
+    return "雲端同步暫時受限，變更已先存於本機";
+  }
+  if (/network|fetch|offline/i.test(raw)) {
+    return "網路不穩，變更已先存於本機";
+  }
+  return raw.length > 36 ? "雲端同步暫時異常，已先存於本機" : raw;
+}
+
+/** 實際將單一旅程推送到雲端的執行器（由防抖單飛排程器序列化呼叫，絕不併發互打）。 */
+async function executeJourneyPush(rawJourneyId: string): Promise<void> {
+  const journeyId = resolveCurrentJourneyId(rawJourneyId);
+  if (!isSupabaseConfigured()) return;
+  const current = getAppSnapshot();
+  if (!current) return;
+  const targetJourney = current.journeys.find((entry) => entry.id === journeyId);
+  if (!targetJourney) {
+    removeOutboxJourney(journeyId);
+    return;
+  }
+  if (current.sessionUserId?.startsWith("demo-") || targetJourney.ownerId.startsWith("demo-")) {
+    removeOutboxJourney(journeyId);
+    return;
+  }
+
+  // 若這趟新旅程尚未完成初次建檔上雲，先補跑 create_journey
+  if (isJourneyPendingCreate(journeyId)) {
+    await uploadNewJourney(journeyId);
+    return;
+  }
+
+  setSyncNotice({ kind: "syncing", message: "同步中…" });
+  const result = await pushJourneyBundle(current, journeyId);
+  if (result.ok) {
+    if (result.updatedAt) {
+      updateAppState((state) => touchJourneyUpdatedAt(state, journeyId, result.updatedAt));
+    }
+    removeOutboxJourney(journeyId);
+    const pending = listOutbox().length;
+    setSyncNotice(
+      pending
+        ? { kind: "pending", message: `還有 ${pending} 筆待同步` }
+        : { kind: "ok", message: "已同步到雲端" },
+    );
+    return;
+  }
+  if (result.conflict) {
+    removeOutboxJourney(journeyId);
+    setSyncNotice({ kind: "conflict", message: "雲端有較新版本，已改以雲端為準" });
+    const latest = getAppSnapshot();
+    const userId = latest?.sessionUserId;
+    if (latest && userId) {
+      const merged = await pullCloudIntoState(latest, userId);
+      updateAppState(() => merged);
+    }
+    return;
+  }
+  setSyncNotice({ kind: "pending", message: formatFriendlySyncError(result.reason) });
+}
+
+const syncScheduler = new JourneySyncScheduler(executeJourneyPush, 650);
 
 async function bootstrapCloudUser(profile: { id: string; name: string; email: string }) {
   updateAppState((current) => adoptUser(current, profile));
@@ -101,7 +191,7 @@ async function bootstrapCloudUser(profile: { id: string; name: string; email: st
   } catch {
     // 本機快取仍可用
   }
-  await flushOutbox(() => getAppSnapshot() ?? afterAdopt);
+  await flushOutbox(() => getAppSnapshot() ?? afterAdopt, uploadNewJourney);
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -131,12 +221,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     })();
 
     const onOnline = () => {
-      void flushOutbox(() => getAppSnapshot() ?? createInitialState());
+      void syncScheduler.flushAll().then(() =>
+        flushOutbox(() => getAppSnapshot() ?? createInitialState(), uploadNewJourney),
+      );
     };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        void syncScheduler.flushAll();
+      }
+    };
+    const onPageHide = () => {
+      void syncScheduler.flushAll();
+    };
+
     window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
     return () => {
       cancelled = true;
       window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", onPageHide);
     };
   }, []);
 
@@ -159,19 +264,6 @@ export function useStore() {
   return value;
 }
 
-const replacedJourneyIds = new Map<string, string>();
-
-function formatFriendlySyncError(raw?: string): string {
-  if (!raw) return "稍後會自動重試同步";
-  if (/permission denied|42501|42P17|infinite recursion/i.test(raw)) {
-    return "雲端同步暫時受限，變更已先存於本機";
-  }
-  if (/network|fetch|offline/i.test(raw)) {
-    return "網路不穩，變更已先存於本機";
-  }
-  return raw.length > 36 ? "雲端同步暫時異常，已先存於本機" : raw;
-}
-
 function guardEditLock(state: AppState, userId: string | null, journeyId: string): string | null {
   const journey = state.journeys.find((entry) => entry.id === journeyId);
   const share = state.shares.find((entry) => entry.journeyId === journeyId);
@@ -185,7 +277,8 @@ function guardEditLock(state: AppState, userId: string | null, journeyId: string
   return null;
 }
 
-function scheduleJourneyPush(journeyId: string) {
+function scheduleJourneyPush(rawJourneyId: string) {
+  const journeyId = resolveCurrentJourneyId(rawJourneyId);
   if (!isSupabaseConfigured()) return;
   const snapshot = getAppSnapshot();
   const targetJourney = snapshot?.journeys.find((entry) => entry.id === journeyId);
@@ -193,101 +286,114 @@ function scheduleJourneyPush(journeyId: string) {
     return;
   }
   enqueueJourneySync(journeyId);
-  setSyncNotice({ kind: "syncing", message: "同步中…" });
-  void (async () => {
-    const current = getAppSnapshot();
-    if (!current) return;
-    const result = await pushJourneyBundle(current, journeyId);
-    if (result.ok) {
-      if (result.updatedAt) {
-        updateAppState((state) => touchJourneyUpdatedAt(state, journeyId, result.updatedAt));
-      }
-      removeOutboxJourney(journeyId);
-      const pending = listOutbox().length;
-      setSyncNotice(
-        pending
-          ? { kind: "pending", message: `還有 ${pending} 筆待同步` }
-          : { kind: "ok", message: "已同步到雲端" },
-      );
-      return;
-    }
-    if (result.conflict) {
-      removeOutboxJourney(journeyId);
-      setSyncNotice({ kind: "conflict", message: "雲端有較新版本，已改以雲端為準" });
-      const latest = getAppSnapshot();
-      const userId = latest?.sessionUserId;
-      if (latest && userId) {
-        const merged = await pullCloudIntoState(latest, userId);
-        updateAppState(() => merged);
-      }
-      return;
-    }
-    setSyncNotice({ kind: "pending", message: formatFriendlySyncError(result.reason) });
-  })();
+  syncScheduler.schedule(journeyId);
 }
 
-async function uploadNewJourney(localId: string) {
-  if (!isSupabaseConfigured()) return localId;
-  const current = getAppSnapshot();
-  if (!current) return localId;
-  const localJourney = current.journeys.find((entry) => entry.id === localId);
-  if (current.sessionUserId?.startsWith("demo-") || localJourney?.ownerId.startsWith("demo-")) {
-    return localId;
-  }
-  setSyncNotice({ kind: "syncing", message: "上傳新清單…" });
+/** 登出時清理非示範帳號的本機旅程快取，避免同裝置切換帳號殘留前人資料。 */
+function stripCloudCacheOnSignOut(current: AppState): AppState {
+  const demoJourneys = current.journeys.filter((journey) => journey.ownerId.startsWith("demo-"));
+  const demoJourneyIds = new Set(demoJourneys.map((journey) => journey.id));
+  const demoShares = current.shares.filter((share) => demoJourneyIds.has(share.journeyId));
+  const demoShareIds = new Set(demoShares.map((share) => share.id));
+  return {
+    ...current,
+    sessionUserId: null,
+    categories: systemCategories,
+    journeys: demoJourneys,
+    bags: current.bags.filter((bag) => demoJourneyIds.has(bag.journeyId)),
+    journeyItems: current.journeyItems.filter((item) => demoJourneyIds.has(item.journeyId)),
+    journeyCategories: current.journeyCategories.filter((row) => demoJourneyIds.has(row.journeyId)),
+    shares: demoShares,
+    shareMembers: current.shareMembers.filter((member) => demoShareIds.has(member.shareId)),
+  };
+}
 
-  // 先記下本機包包的排序與包中包索引對照，確保雲端拉回後 parentBagId 絕對不遺失
-  const localBags = current.bags
-    .filter((bag) => bag.journeyId === localId)
-    .sort((a, b) => a.sortOrder - b.sortOrder);
-  const localBagIndexById = new Map(localBags.map((bag, idx) => [bag.id, idx]));
-  const localParentIndexByIdx = localBags.map((bag) =>
-    bag.parentBagId ? (localBagIndexById.get(bag.parentBagId) ?? null) : null,
-  );
+async function uploadNewJourney(localId: string): Promise<string> {
+  const existingFlight = inFlightCreates.get(localId);
+  if (existingFlight) return existingFlight;
 
-  const created = await createJourneyOnCloud(current, localId);
-  if (!created.ok) {
-    setSyncNotice({ kind: "error", message: formatFriendlySyncError(created.reason) });
-    return localId;
-  }
-  if (created.cloudId === localId) {
-    return localId;
-  }
-  replacedJourneyIds.set(localId, created.cloudId);
-  const userId = current.sessionUserId;
-  if (userId) {
-    // 先拉雲端資料再一次性替換，避免畫面出現找不到清單的空窗期
-    const after = getAppSnapshot() ?? current;
-    const pulled = await pullCloudIntoState(after, userId);
+  const task = (async () => {
+    if (!isSupabaseConfigured()) return localId;
+    const current = getAppSnapshot();
+    if (!current) return localId;
+    const localJourney = current.journeys.find((entry) => entry.id === localId);
+    if (!localJourney) {
+      removeOutboxJourney(localId);
+      return localId;
+    }
+    if (current.sessionUserId?.startsWith("demo-") || localJourney.ownerId.startsWith("demo-")) {
+      removeOutboxJourney(localId);
+      return localId;
+    }
 
-    const cloudBags = pulled.bags
-      .filter((bag) => bag.journeyId === created.cloudId)
+    // 先進 Outbox 標記為待建立，確保斷網或重整時不會被 pullCloudIntoState 覆蓋洗掉
+    enqueueJourneyCreate(localId);
+    setSyncNotice({ kind: "syncing", message: "上傳新清單…" });
+
+    const localBags = current.bags
+      .filter((bag) => bag.journeyId === localId)
       .sort((a, b) => a.sortOrder - b.sortOrder);
-    const parentPatchByCloudBagId = new Map<string, string>();
-    cloudBags.forEach((cloudBag, idx) => {
-      if (cloudBag.parentBagId) return;
-      const parentIdx = localParentIndexByIdx[idx];
-      if (parentIdx != null && cloudBags[parentIdx] && cloudBags[parentIdx].id !== cloudBag.id) {
-        parentPatchByCloudBagId.set(cloudBag.id, cloudBags[parentIdx].id);
-      }
-    });
+    const localBagIndexById = new Map(localBags.map((bag, idx) => [bag.id, idx]));
+    const localParentIndexByIdx = localBags.map((bag) =>
+      bag.parentBagId ? (localBagIndexById.get(bag.parentBagId) ?? null) : null,
+    );
 
-    updateAppState(() => ({
-      ...pulled,
-      journeys: pulled.journeys.filter((journey) => journey.id !== localId),
-      bags: pulled.bags
-        .filter((bag) => bag.journeyId !== localId)
-        .map((bag) =>
-          parentPatchByCloudBagId.has(bag.id)
-            ? { ...bag, parentBagId: parentPatchByCloudBagId.get(bag.id) ?? null }
-            : bag,
-        ),
-      journeyItems: pulled.journeyItems.filter((item) => item.journeyId !== localId),
-      journeyCategories: pulled.journeyCategories.filter((row) => row.journeyId !== localId),
-    }));
+    const created = await createJourneyOnCloud(current, localId);
+    if (!created.ok) {
+      setSyncNotice({ kind: "pending", message: formatFriendlySyncError(created.reason) });
+      return localId;
+    }
+    if (created.cloudId === localId) {
+      removeOutboxJourney(localId);
+      return localId;
+    }
+
+    removeOutboxJourney(localId);
+    replacedJourneyIds.set(localId, created.cloudId);
+    syncScheduler.cancel(localId);
+
+    const userId = current.sessionUserId;
+    if (userId) {
+      // 拉雲端剛建立的正式資料，再一次性替換假 ID
+      const after = getAppSnapshot() ?? current;
+      const pulled = await pullCloudIntoState(after, userId);
+
+      const cloudBags = pulled.bags
+        .filter((bag) => bag.journeyId === created.cloudId)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      const parentPatchByCloudBagId = new Map<string, string>();
+      cloudBags.forEach((cloudBag, idx) => {
+        if (cloudBag.parentBagId) return;
+        const parentIdx = localParentIndexByIdx[idx];
+        if (parentIdx != null && cloudBags[parentIdx] && cloudBags[parentIdx].id !== cloudBag.id) {
+          parentPatchByCloudBagId.set(cloudBag.id, cloudBags[parentIdx].id);
+        }
+      });
+
+      updateAppState(() => ({
+        ...pulled,
+        journeys: pulled.journeys.filter((journey) => journey.id !== localId),
+        bags: pulled.bags
+          .filter((bag) => bag.journeyId !== localId)
+          .map((bag) =>
+            parentPatchByCloudBagId.has(bag.id)
+              ? { ...bag, parentBagId: parentPatchByCloudBagId.get(bag.id) ?? null }
+              : bag,
+          ),
+        journeyItems: pulled.journeyItems.filter((item) => item.journeyId !== localId),
+        journeyCategories: pulled.journeyCategories.filter((row) => row.journeyId !== localId),
+      }));
+    }
+    setSyncNotice({ kind: "ok", message: "新清單已上雲" });
+    return created.cloudId;
+  })();
+
+  inFlightCreates.set(localId, task);
+  try {
+    return await task;
+  } finally {
+    inFlightCreates.delete(localId);
   }
-  setSyncNotice({ kind: "ok", message: "新清單已上雲" });
-  return created.cloudId;
 }
 
 function createStoreValue(state: AppState): StoreValue {
@@ -308,9 +414,10 @@ function createStoreValue(state: AppState): StoreValue {
 
   function applyJourneyMutation<T extends Result<{ state: AppState }>>(
     userId: string | null,
-    journeyId: string,
+    rawJourneyId: string,
     run: (current: AppState, userId: string) => T,
   ): T {
+    const journeyId = resolveCurrentJourneyId(rawJourneyId);
     const blocked = guardEditLock(state, userId, journeyId);
     if (blocked) return { ok: false, reason: blocked } as T;
     const result = apply(userId, (current, id) => {
@@ -329,22 +436,33 @@ function createStoreValue(state: AppState): StoreValue {
     travelDayCount: user ? travelDays(state, user.id) : 0,
     quote: user ? quoteCreate(user, ownedJourneyCount(state, user.id)) : null,
     journeys: user ? visibleJourneys(state, user.id) : [],
-    resolveJourneyId: (id) => replacedJourneyIds.get(id) ?? id,
+    resolveJourneyId: resolveCurrentJourneyId,
+    flushPendingSync: async () => {
+      await syncScheduler.flushAll();
+      return flushOutbox(() => getAppSnapshot() ?? state, uploadNewJourney);
+    },
     syncNow: async () => {
       if (!user || !isSupabaseConfigured()) return;
+      await syncScheduler.flushAll();
+      await flushOutbox(() => getAppSnapshot() ?? state, uploadNewJourney);
       const current = getAppSnapshot();
       if (!current) return;
       const merged = await pullCloudIntoState(current, user.id);
       updateAppState(() => merged);
-      await flushOutbox(() => getAppSnapshot() ?? merged);
     },
     signInDemo: (userId) => {
       updateAppState((current) => ({ ...current, sessionUserId: userId }));
     },
-    signOut: () => {
-      updateAppState((current) => ({ ...current, sessionUserId: null }));
+    signOut: async () => {
+      await syncScheduler.flushAll();
+      await flushOutbox(() => getAppSnapshot() ?? state, uploadNewJourney);
+      clearDraft();
+      clearOutbox();
+      replacedJourneyIds.clear();
+      updateAppState(stripCloudCacheOnSignOut);
       if (isSupabaseConfigured()) {
-        void import("@/lib/supabase/client").then(({ createClient }) => createClient().auth.signOut());
+        const { createClient } = await import("@/lib/supabase/client");
+        await createClient().auth.signOut();
       }
     },
     grantDemoPoints: () => {
@@ -395,23 +513,42 @@ function createStoreValue(state: AppState): StoreValue {
     },
     resetDemo: () => {
       clearDraft();
+      clearOutbox();
       updateAppState(() => createInitialState());
     },
     commit: (input) => {
       const result = apply(user?.id ?? null, (current, userId) => commitJourney(current, userId, input));
-      if (result.ok) void uploadNewJourney(result.id);
+      if (result.ok) {
+        if (isSupabaseConfigured() && !user?.id?.startsWith("demo-")) {
+          enqueueJourneyCreate(result.id);
+          void uploadNewJourney(result.id);
+        }
+      }
       return result;
     },
     copy: (journeyId, startDate, token) => {
       const result = apply(user?.id ?? null, (current, userId) =>
         copyJourney(current, userId, journeyId, startDate, token),
       );
-      if (result.ok) void uploadNewJourney(result.id);
+      if (result.ok && isSupabaseConfigured() && !user?.id?.startsWith("demo-")) {
+        enqueueJourneyCreate(result.id);
+        void uploadNewJourney(result.id);
+      }
       return result;
     },
-    remove: (journeyId) => {
+    remove: (rawJourneyId) => {
+      const journeyId = resolveCurrentJourneyId(rawJourneyId);
+      syncScheduler.cancel(journeyId);
+      const wasPendingCreate = isJourneyPendingCreate(journeyId);
+      removeOutboxJourney(journeyId);
       const result = apply(user?.id ?? null, (current, userId) => deleteJourney(current, userId, journeyId));
-      if (result.ok && isSupabaseConfigured() && !journeyId.startsWith("demo-") && !user?.id?.startsWith("demo-")) {
+      if (
+        result.ok &&
+        !wasPendingCreate &&
+        isSupabaseConfigured() &&
+        !journeyId.startsWith("demo-") &&
+        !user?.id?.startsWith("demo-")
+      ) {
         void deleteJourneyOnCloud(journeyId, user?.id).then((deleted) => {
           if (!deleted.ok) setSyncNotice({ kind: "error", message: deleted.reason ?? "雲端刪除失敗" });
         });
@@ -420,11 +557,11 @@ function createStoreValue(state: AppState): StoreValue {
     },
     updateMeta: (journeyId, patch) =>
       applyJourneyMutation(user?.id ?? null, journeyId, (current, userId) =>
-        updateJourneyMeta(current, userId, journeyId, patch),
+        updateJourneyMeta(current, userId, resolveCurrentJourneyId(journeyId), patch),
       ),
     createBag: (journeyId, bag) =>
       applyJourneyMutation(user?.id ?? null, journeyId, (current, userId) =>
-        addBag(current, userId, journeyId, bag),
+        addBag(current, userId, resolveCurrentJourneyId(journeyId), bag),
       ),
     editBag: (bagId, patch) => {
       const bag = state.bags.find((entry) => entry.id === bagId);
@@ -456,7 +593,7 @@ function createStoreValue(state: AppState): StoreValue {
     },
     addItem: (input) =>
       applyJourneyMutation(user?.id ?? null, input.journeyId, (current, userId) =>
-        addJourneyItem(current, userId, input),
+        addJourneyItem(current, userId, { ...input, journeyId: resolveCurrentJourneyId(input.journeyId) }),
       ),
     moveItem: (journeyItemId, bagId) => {
       const item = state.journeyItems.find((entry) => entry.id === journeyItemId);
@@ -498,7 +635,52 @@ function createStoreValue(state: AppState): StoreValue {
         restoreJourneyItem(current, userId, item),
       ),
     share: (journeyId, permission) =>
-      apply(user?.id ?? null, (current, userId) => setSharePermission(current, userId, journeyId, permission)),
+      apply(user?.id ?? null, (current, userId) =>
+        setSharePermission(current, userId, resolveCurrentJourneyId(journeyId), permission),
+      ),
+    shareCloud: async (rawJourneyId, permission) => {
+      if (!user) return { ok: false, reason: "請先登入" };
+      let journeyId = resolveCurrentJourneyId(rawJourneyId);
+      // 若這趟新旅程剛建立還在排隊上雲，先等上雲拿到正式 UUID 再開分享
+      if (isJourneyPendingCreate(journeyId)) {
+        journeyId = await uploadNewJourney(journeyId);
+      } else {
+        await syncScheduler.flush(journeyId);
+      }
+
+      if (isSupabaseConfigured() && !user.id.startsWith("demo-")) {
+        const remote = await setSharePermissionOnCloud(journeyId, permission, user.id);
+        if (!remote.ok) {
+          return { ok: false, reason: formatFriendlySyncError(remote.reason) };
+        }
+        const current = getAppSnapshot();
+        if (current) {
+          const merged = await pullCloudIntoState(current, user.id);
+          updateAppState(() => merged);
+        }
+        return { ok: true, token: remote.token };
+      }
+
+      const local = apply(user.id, (current, userId) => setSharePermission(current, userId, journeyId, permission));
+      if (!local.ok) return { ok: false, reason: local.reason };
+      return { ok: true, token: local.token };
+    },
     acceptShare: (token) => apply(user?.id ?? null, (current, userId) => openShare(current, userId, token)),
+    acceptShareCloud: async (token) => {
+      if (!user) return { ok: false, reason: "請先登入" };
+      if (isSupabaseConfigured() && !user.id.startsWith("demo-")) {
+        const remote = await openShareOnCloud(token, user.id);
+        if (!remote.ok) return { ok: false, reason: remote.reason };
+        const current = getAppSnapshot();
+        if (current) {
+          const merged = await pullCloudIntoState(current, user.id);
+          updateAppState(() => merged);
+        }
+        return remote;
+      }
+      const local = apply(user.id, (current, userId) => openShare(current, userId, token));
+      if (!local.ok) return { ok: false, reason: local.reason };
+      return { ok: true, journeyId: local.journeyId, permission: local.permission };
+    },
   };
 }
