@@ -26,8 +26,16 @@ export function Phone({
 }) {
   return (
     <div className={`phone-shell ${wide ? "shell-wide" : ""}`}>
-      {header}
-      <div className={fill ? "min-h-0 flex-1 overflow-hidden" : "min-h-0 flex-1 overflow-y-auto"}>
+      {header ? (
+        <div className="shrink-0 bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+          {header}
+        </div>
+      ) : null}
+      <div
+        className={`${fill ? "min-h-0 flex-1 overflow-hidden" : "min-h-0 flex-1 overflow-y-auto"} ${
+          header ? "" : "pt-[env(safe-area-inset-top)]"
+        }`}
+      >
         {children}
       </div>
       {footer}
