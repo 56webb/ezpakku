@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AffiliatesPanel } from "@/components/admin/affiliates-panel";
+import { BlogPanel } from "@/components/admin/blog-panel";
 import { ItemsPanel } from "@/components/admin/items-panel";
 import { OverviewPanel } from "@/components/admin/overview-panel";
 import { PresetsPanel } from "@/components/admin/presets-panel";
@@ -19,12 +20,13 @@ import {
 } from "@/lib/catalog/cloud";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
-type Tab = "overview" | "items" | "affiliates" | "presets" | "rules" | "preview";
+type Tab = "overview" | "items" | "affiliates" | "blog" | "presets" | "rules" | "preview";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "營運總覽" },
   { id: "items", label: "物品庫" },
   { id: "affiliates", label: "導購連結" },
+  { id: "blog", label: "部落格文章" },
   { id: "rules", label: "出現規則" },
   { id: "presets", label: "箱子組合" },
   { id: "preview", label: "清單預覽" },
@@ -263,6 +265,7 @@ export function AdminScreen() {
           />
         ) : null}
         {tab === "affiliates" ? <AffiliatesPanel onNotice={setMessage} /> : null}
+        {tab === "blog" ? <BlogPanel onNotice={setMessage} /> : null}
         {tab === "presets" ? <PresetsPanel onNotice={setMessage} /> : null}
         {tab === "rules" ? <RulesPanel onNotice={setMessage} /> : null}
         {tab === "preview" ? <PreviewPanel /> : null}
