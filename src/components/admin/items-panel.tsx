@@ -1,99 +1,345 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { IconCheck, IconEdit, IconPlus, IconSearch, IconTrash } from "@/components/icons";
+import { BottomSheet } from "@/components/ui";
+import { newId } from "@/components/admin/utils";
 import { useCatalog, useCatalogActions } from "@/hooks/use-catalog";
 import { categoryName } from "@/lib/catalog/local";
 import type { CatalogAffiliate, CatalogItemRow } from "@/lib/catalog/types";
+import { SAFETY_TAGS } from "@/lib/rules/generator";
 import { systemCategories } from "@/lib/seed";
-import { newId } from "@/components/admin/utils";
 
-export function ItemsPanel({ onNotice }: { onNotice: (text: string) => void }) {
+type StatusFilter = "all" | "affiliate" | "inactive";
+
+function buildBlankItem(sortOrder: number, presetName = ""): CatalogItemRow {
+  return {
+    id: newId("item"),
+    categoryId: systemCategories[0].id,
+    name: presetName,
+    description: "",
+    templateKey: null,
+    defaultBag: "main",
+    bagPrefs: ["suitcase", "backpack", "sling"],
+    tags: [],
+    note: "",
+    affiliateId: null,
+    affiliateUrl: null,
+    isActive: true,
+    sortOrder,
+  };
+}
+
+export function ItemsPanel({
+  onNotice,
+  quickAddName,
+  onConsumeQuickAdd,
+}: {
+  onNotice: (text: string) => void;
+  quickAddName?: string;
+  onConsumeQuickAdd?: () => void;
+}) {
   const catalog = useCatalog();
   const actions = useCatalogActions();
-  const [editing, setEditing] = useState<CatalogItemRow | null>(null);
+  const [query, setQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [editing, setEditing] = useState<CatalogItemRow | null>(() =>
+    quickAddName ? buildBlankItem(0, quickAddName) : null,
+  );
+  const [deleting, setDeleting] = useState<CatalogItemRow | null>(null);
+
+  const items = useMemo(() => catalog?.items ?? [], [catalog]);
+  const affiliates = useMemo(() => catalog?.affiliates ?? [], [catalog]);
+
+  const affiliateMap = useMemo(
+    () => new Map(affiliates.map((entry) => [entry.id, entry])),
+    [affiliates],
+  );
+
+  const categoryCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of items) {
+      map.set(item.categoryId, (map.get(item.categoryId) ?? 0) + 1);
+    }
+    return map;
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return items.filter((item) => {
+      if (categoryFilter !== "all" && item.categoryId !== categoryFilter) return false;
+      if (statusFilter === "inactive" && item.isActive) return false;
+      if (statusFilter === "affiliate" && !(item.affiliateId || item.affiliateUrl)) return false;
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.note.toLowerCase().includes(q) ||
+        categoryName(item.categoryId).toLowerCase().includes(q)
+      );
+    });
+  }, [items, query, categoryFilter, statusFilter]);
+
   if (!catalog) return null;
+
+  const inactiveCount = items.filter((i) => !i.isActive).length;
+  const affiliateCount = items.filter((i) => i.affiliateId || i.affiliateUrl).length;
+
+  function openNewItem(presetName = "") {
+    setEditing(buildBlankItem(items.length, presetName));
+  }
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="font-black">物品 {catalog.items.length}</h2>
+      {/* 標題列 ＋ 新增按鈕 */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-base font-black text-[var(--ink)]">
+            物品庫 <span className="tabular text-[var(--ink-soft)]">（{filtered.length} / {items.length}）</span>
+          </h2>
+          <p className="text-xs text-[var(--ink-soft)]">
+            修改後記得點「發布至雲端」，所有旅人的新建清單與物品庫都會同步更新
+          </p>
+        </div>
         <button
           type="button"
-          className="wire-btn wire-btn-primary px-3 py-2 text-sm"
-          onClick={() =>
-            setEditing({
-              id: newId("item"),
-              categoryId: systemCategories[0].id,
-              name: "",
-              description: "",
-              templateKey: null,
-              defaultBag: "main",
-              bagPrefs: ["suitcase", "backpack", "sling"],
-              tags: [],
-              note: "",
-              affiliateId: null,
-              affiliateUrl: null,
-              isActive: true,
-              sortOrder: catalog.items.length,
-            })
-          }
+          data-testid="admin-add-item"
+          className="wire-btn wire-btn-primary min-h-9 gap-1 px-3.5 py-1.5 text-xs"
+          onClick={() => openNewItem()}
         >
-          新增
+          <IconPlus size={14} />
+          <span>新增物品</span>
         </button>
       </div>
-      {editing ? (
-        <ItemForm
-          value={editing}
-          affiliates={catalog.affiliates}
-          onCancel={() => setEditing(null)}
-          onSave={(item) => {
-            if (!item.name.trim()) {
-              onNotice("名稱不能空白");
-              return;
-            }
-            actions.upsertItem(item);
-            setEditing(null);
-            onNotice("物品已儲存");
-          }}
-        />
-      ) : null}
-      <ul className="flex flex-col gap-2">
-        {catalog.items.map((item) => (
-          <li key={item.id} className="wire-card flex flex-col gap-1">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="font-bold">
-                  {item.name}
-                  {!item.isActive ? <span className="ml-2 text-xs text-[var(--warn)]">下架</span> : null}
-                </p>
-                <p className="text-xs text-[var(--ink-soft)]">
-                  {categoryName(item.categoryId)} · {item.defaultBag === "personal" ? "隨身" : "主行李"}
-                  {item.affiliateUrl ? " · 有導購" : ""}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <button type="button" className="text-sm underline" onClick={() => setEditing(item)}>
-                  編輯
-                </button>
-                <button
-                  type="button"
-                  className="text-sm underline text-[var(--warn)]"
-                  onClick={() => {
-                    actions.removeItem(item.id);
-                    onNotice(`已刪 ${item.name}`);
-                  }}
-                >
-                  刪
-                </button>
-              </div>
+
+      {/* 搜尋框 ＋ 狀態快捷篩選 */}
+      <div className="flex flex-col gap-2 rounded-2xl border border-[var(--line)] bg-white p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2">
+            <IconSearch size={15} className="shrink-0 text-[var(--ink-soft)]" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="搜尋物品名稱、說明或分類…"
+              className="w-full bg-transparent text-sm outline-none placeholder:text-[var(--ink-muted)]"
+            />
+            {query ? (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                className="text-xs font-bold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              >
+                清除
+              </button>
+            ) : null}
+          </label>
+
+          <div className="flex items-center gap-1">
+            {(
+              [
+                { id: "all", label: "全部" },
+                { id: "affiliate", label: `有導購 (${affiliateCount})` },
+                { id: "inactive", label: `已下架 (${inactiveCount})` },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setStatusFilter(opt.id)}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition ${
+                  statusFilter === opt.id
+                    ? "bg-[var(--accent)] text-white"
+                    : "bg-[var(--paper-subtle)] text-[var(--ink-soft)] hover:text-[var(--ink)]"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 分類橫向篩選 */}
+        <div className="destination-picks">
+          <button
+            type="button"
+            onClick={() => setCategoryFilter("all")}
+            className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+              categoryFilter === "all"
+                ? "border-[var(--ink)] bg-[var(--ink)] text-white"
+                : "border-[var(--line)] bg-white text-[var(--ink-soft)]"
+            }`}
+          >
+            全部分類（{items.length}）
+          </button>
+          {systemCategories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setCategoryFilter(cat.id)}
+              className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                categoryFilter === cat.id
+                  ? "border-[var(--ink)] bg-[var(--ink)] text-white"
+                  : "border-[var(--line)] bg-white text-[var(--ink-soft)]"
+              }`}
+            >
+              {cat.name}（{categoryCounts.get(cat.id) ?? 0}）
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 物品清單 */}
+      {filtered.length > 0 ? (
+        <ul className="divide-y divide-[var(--line-soft)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+          {filtered.map((item) => {
+            const aff = item.affiliateId ? affiliateMap.get(item.affiliateId) : null;
+            return (
+              <li
+                key={item.id}
+                className={`flex items-start justify-between gap-3 px-3.5 py-3 transition ${
+                  item.isActive ? "" : "bg-[var(--paper)]/70 opacity-75"
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-extrabold text-[var(--ink)]">{item.name}</span>
+                    {!item.isActive ? (
+                      <span className="rounded-full bg-[var(--warn-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--warn)]">
+                        已下架
+                      </span>
+                    ) : null}
+                    {aff || item.affiliateUrl ? (
+                      <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--accent-strong)]">
+                        導購{aff ? `：${aff.label}` : ""}
+                      </span>
+                    ) : null}
+                    {item.tags.map((tagId) => (
+                      <span
+                        key={tagId}
+                        className="rounded-full bg-[var(--paper-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--ink-soft)]"
+                      >
+                        {SAFETY_TAGS[tagId]?.label ?? tagId}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--ink-soft)]">
+                    {categoryName(item.categoryId)} · {item.defaultBag === "personal" ? "隨身" : "主行李"}
+                    {item.description ? ` · ${item.description}` : ""}
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    title={item.isActive ? "點此下架" : "點此重新上架"}
+                    onClick={() => {
+                      actions.upsertItem({ ...item, isActive: !item.isActive });
+                      onNotice(item.isActive ? `已下架「${item.name}」` : `已上架「${item.name}」`);
+                    }}
+                    className={`rounded-full border px-2 py-1 text-[11px] font-extrabold transition ${
+                      item.isActive
+                        ? "border-[#cfe3d9] bg-[var(--accent-soft)]/60 text-[var(--accent-strong)] hover:bg-[var(--accent-soft)]"
+                        : "border-[var(--line)] bg-white text-[var(--ink-muted)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                    }`}
+                  >
+                    {item.isActive ? "上架中" : "已下架"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`編輯 ${item.name}`}
+                    onClick={() => setEditing(item)}
+                    className="icon-btn !h-8 !w-8 !rounded-lg"
+                  >
+                    <IconEdit size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`刪除 ${item.name}`}
+                    onClick={() => setDeleting(item)}
+                    className="icon-btn !h-8 !w-8 !rounded-lg text-[var(--warn)] hover:!border-[var(--warn)]"
+                  >
+                    <IconTrash size={14} />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <div className="wire-card py-10 text-center text-xs font-semibold text-[var(--ink-muted)]">
+          沒有符合條件的物品
+        </div>
+      )}
+
+      {/* 新增／編輯 BottomSheet（原地彈出，不再跳回頁面最頂端） */}
+      <BottomSheet
+        open={Boolean(editing)}
+        title={editing && items.some((i) => i.id === editing.id) ? `編輯「${editing.name}」` : "新增物品"}
+        onClose={() => {
+          setEditing(null);
+          onConsumeQuickAdd?.();
+        }}
+      >
+        {editing ? (
+          <ItemForm
+            key={editing.id}
+            value={editing}
+            affiliates={affiliates}
+            onCancel={() => {
+              setEditing(null);
+              onConsumeQuickAdd?.();
+            }}
+            onSave={(item) => {
+              if (!item.name.trim()) {
+                onNotice("物品名稱不能空白");
+                return;
+              }
+              actions.upsertItem(item);
+              setEditing(null);
+              onConsumeQuickAdd?.();
+              onNotice(`已儲存「${item.name}」（記得點「發布至雲端」生效）`);
+            }}
+          />
+        ) : null}
+      </BottomSheet>
+
+      {/* 刪除二次確認 BottomSheet */}
+      <BottomSheet
+        open={Boolean(deleting)}
+        title="確定要刪除這項物品嗎？"
+        onClose={() => setDeleting(null)}
+      >
+        {deleting ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm leading-6 text-[var(--ink-soft)]">
+              即將刪除「<strong className="text-[var(--ink)]">{deleting.name}</strong>」及其專屬出現規則。若只是暫時不顯示，建議改用「下架」保留資料。
+            </p>
+            <div className="flex gap-2 pt-1">
+              <button type="button" className="wire-btn flex-1" onClick={() => setDeleting(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="wire-btn wire-btn-danger flex-1"
+                onClick={() => {
+                  const target = deleting;
+                  setDeleting(null);
+                  actions.removeItem(target.id);
+                  onNotice(`已刪除「${target.name}」`);
+                }}
+              >
+                確定刪除
+              </button>
             </div>
-            {item.description ? <p className="text-sm">{item.description}</p> : null}
-          </li>
-        ))}
-      </ul>
+          </div>
+        ) : null}
+      </BottomSheet>
     </section>
   );
 }
+
+const SAFETY_TAG_ENTRIES = Object.entries(SAFETY_TAGS);
 
 function ItemForm({
   value,
@@ -109,9 +355,18 @@ function ItemForm({
   const [draft, setDraft] = useState(value);
   const activeAffiliates = affiliates.filter((entry) => entry.isActive);
 
+  function toggleTag(tagId: string) {
+    setDraft((prev) => ({
+      ...prev,
+      tags: prev.tags.includes(tagId)
+        ? prev.tags.filter((entry) => entry !== tagId)
+        : [...prev.tags, tagId],
+    }));
+  }
+
   return (
     <form
-      className="wire-card flex flex-col gap-3"
+      className="flex flex-col gap-3.5"
       onSubmit={(event) => {
         event.preventDefault();
         const affiliate = activeAffiliates.find((entry) => entry.id === draft.affiliateId) ?? null;
@@ -122,93 +377,137 @@ function ItemForm({
           note: draft.note.trim(),
           templateKey: draft.templateKey?.trim() || null,
           tags: draft.tags.filter(Boolean),
-          affiliateUrl: affiliate?.url ?? draft.affiliateUrl,
+          affiliateUrl: affiliate?.url ?? (draft.affiliateUrl?.trim() || null),
         });
       }}
     >
       <label className="wire-field">
-        名稱
-        <input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} required />
-      </label>
-      <label className="wire-field">
-        說明
-        <input value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
-      </label>
-      <label className="wire-field">
-        分類
-        <select
-          value={draft.categoryId}
-          onChange={(event) => setDraft({ ...draft, categoryId: event.target.value })}
-        >
-          {systemCategories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="wire-field">
-        預設包包
-        <select
-          value={draft.defaultBag}
-          onChange={(event) => setDraft({ ...draft, defaultBag: event.target.value as "personal" | "main" })}
-        >
-          <option value="personal">隨身</option>
-          <option value="main">主行李</option>
-        </select>
-      </label>
-      <label className="wire-field">
-        template key
+        物品名稱
         <input
-          value={draft.templateKey ?? ""}
-          onChange={(event) => setDraft({ ...draft, templateKey: event.target.value })}
-          placeholder="例如 passport"
+          value={draft.name}
+          onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+          placeholder="例：萬國轉接頭（台灣用語、不加斜線）"
+          required
         />
       </label>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <label className="wire-field">
+          所屬分類
+          <select
+            value={draft.categoryId}
+            onChange={(event) => setDraft({ ...draft, categoryId: event.target.value })}
+          >
+            {systemCategories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="wire-field">
+          預設放置區
+          <select
+            value={draft.defaultBag}
+            onChange={(event) => setDraft({ ...draft, defaultBag: event.target.value as "personal" | "main" })}
+          >
+            <option value="personal">隨身包</option>
+            <option value="main">主行李箱</option>
+          </select>
+        </label>
+      </div>
+
       <label className="wire-field">
-        標籤（逗號分隔）
+        簡短說明
         <input
-          value={draft.tags.join(",")}
-          onChange={(event) =>
-            setDraft({
-              ...draft,
-              tags: event.target.value
-                .split(",")
-                .map((entry) => entry.trim())
-                .filter(Boolean),
-            })
-          }
-          placeholder="powerbank,liquids"
+          value={draft.description}
+          onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+          placeholder="顯示在物品下方的提醒文字"
         />
       </label>
+
       <label className="wire-field">
-        業配
+        綁定導購連結
         <select
           value={draft.affiliateId ?? ""}
           onChange={(event) => setDraft({ ...draft, affiliateId: event.target.value || null })}
         >
-          <option value="">無</option>
+          <option value="">不綁定導購</option>
           {activeAffiliates.map((affiliate) => (
             <option key={affiliate.id} value={affiliate.id}>
-              {affiliate.label}
+              {affiliate.label}（{affiliate.platform || "導購"}）
             </option>
           ))}
         </select>
       </label>
-      <label className="flex items-center gap-2 text-sm font-bold">
+
+      {/* 安檢標籤改為直覺中文膠囊點選 */}
+      <div className="space-y-1.5">
+        <p className="text-xs font-bold text-[var(--ink-soft)]">航空安檢提醒標籤（可複選）</p>
+        <div className="flex flex-wrap gap-1.5">
+          {SAFETY_TAG_ENTRIES.map(([id, tag]) => {
+            const active = draft.tags.includes(id);
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => toggleTag(id)}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition ${
+                  active
+                    ? tag.forbidChecked
+                      ? "border-[var(--warn)] bg-[var(--warn)] text-white"
+                      : "border-[var(--accent)] bg-[var(--accent)] text-white"
+                    : "border-[var(--line)] bg-white text-[var(--ink-soft)]"
+                }`}
+              >
+                {active ? <IconCheck size={11} /> : null}
+                <span>{tag.title}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <label className="flex items-center justify-between rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2.5 text-sm font-bold text-[var(--ink)]">
+        <span>前台顯示（上架中）</span>
         <input
           type="checkbox"
+          className="h-4 w-4 accent-[var(--accent)]"
           checked={draft.isActive}
           onChange={(event) => setDraft({ ...draft, isActive: event.target.checked })}
         />
-        上架中
       </label>
-      <div className="flex gap-2">
-        <button type="submit" className="wire-btn wire-btn-primary flex-1">
-          儲存
-        </button>
+
+      {/* 工程欄位收進折疊區，平時不干擾 */}
+      <details className="rounded-xl border border-[var(--line-soft)] bg-[var(--paper)]/60 px-3 py-2 text-xs">
+        <summary className="cursor-pointer font-bold text-[var(--ink-muted)]">進階設定（選填）</summary>
+        <div className="mt-2.5 flex flex-col gap-2.5">
+          <label className="wire-field">
+            清單備註預設值
+            <input
+              value={draft.note}
+              onChange={(event) => setDraft({ ...draft, note: event.target.value })}
+              placeholder="加入打包清單時預填的備註"
+            />
+          </label>
+          <label className="wire-field">
+            規則對應代碼（template key）
+            <input
+              value={draft.templateKey ?? ""}
+              onChange={(event) => setDraft({ ...draft, templateKey: event.target.value })}
+              placeholder="例如 passport（一般新增可留白）"
+            />
+          </label>
+        </div>
+      </details>
+
+      <div className="flex gap-2 pt-1">
         <button type="button" className="wire-btn flex-1" onClick={onCancel}>
           取消
+        </button>
+        <button type="submit" className="wire-btn wire-btn-primary flex-1">
+          儲存變更
         </button>
       </div>
     </form>

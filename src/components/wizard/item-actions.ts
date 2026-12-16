@@ -1,5 +1,5 @@
 import { resolveBagIndex } from "@/lib/bag-prefs";
-import { bagPrefsForItem } from "@/lib/catalog/local";
+import { bagPrefsForItem, getCatalogSnapshot } from "@/lib/catalog/local";
 import { buildEssentialLockedItems, ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
 import { defaultQuantityForItem } from "@/lib/quantity";
 import { generatePackingList } from "@/lib/rules/generator";
@@ -295,8 +295,11 @@ export function toggleItem(ctx: WizardItemCtx, itemId: string, targetBagLocalId?
     });
     return;
   }
-  const item = systemItems.find((entry) => entry.id === itemId);
+  const catalogItem = getCatalogSnapshot()?.items.find((entry) => entry.id === itemId && entry.isActive);
+  const seedItem = systemItems.find((entry) => entry.id === itemId);
+  const item = catalogItem ?? seedItem;
   if (!item) return;
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id);
   const validTarget =
     targetBagLocalId && draft.bags.some((b) => b.localId === targetBagLocalId) ? targetBagLocalId : null;
   const bagLocalId = validTarget ?? preferredBagLocalId(draft, item.name, item.categoryId);
@@ -309,10 +312,12 @@ export function toggleItem(ctx: WizardItemCtx, itemId: string, targetBagLocalId?
       ...draft.selections,
       {
         localId: crypto.randomUUID(),
-        itemId,
-        customName: null,
+        itemId: isUuid ? item.id : null,
+        customName: isUuid ? null : item.name,
         categoryId: item.categoryId,
         bagLocalId,
+        tags: catalogItem?.tags?.length ? catalogItem.tags : undefined,
+        note: catalogItem?.note || undefined,
         quantity: defaultQuantityForItem(item.name, Number(draft.days) || 1),
       },
     ],

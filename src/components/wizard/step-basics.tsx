@@ -21,7 +21,7 @@ type Props = {
   draft: Draft;
   patch: WizardPatch;
   saveBasics: () => void;
-  goBack: () => void;
+  goBack?: () => void;
 };
 
 /** 熱門 11 都市直接呈現，其餘透過「其他國家」彈出式選單挑選 */
@@ -48,7 +48,7 @@ const COUNTRY_REGIONS: { label: string; ids: string[] }[] = [
   { label: "中東與其他", ids: ["ae", "tr", "eg"] },
 ];
 
-export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
+export function StepBasics({ draft, patch, saveBasics }: Props) {
   const [countrySheetOpen, setCountrySheetOpen] = useState(false);
   const [pickedCountryId, setPickedCountryId] = useState<string | null>(null);
   const [entryNoticeOpen, setEntryNoticeOpen] = useState(false);
@@ -384,13 +384,10 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
       />
 
       <div className="flex gap-2 pt-1">
-        <button type="button" className="wire-btn w-[30%]" data-testid="wizard-back" onClick={goBack}>
-          上一步
-        </button>
         <button
           type="submit"
           data-testid={draft.mode === "template" ? "generate-template" : undefined}
-          className="wire-btn wire-btn-primary flex-1"
+          className="wire-btn wire-btn-primary w-full"
         >
           {draft.mode === "template" ? "產生打包清單" : "下一步：配置包包"}
         </button>

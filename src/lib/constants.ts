@@ -1,4 +1,4 @@
-export const FREE_JOURNEY_LIMIT = 2;
+export const FREE_JOURNEY_LIMIT = 5;
 export const POINTS_PER_SLOT = 100;
 export const STORAGE_KEY = "ezpakku-state-v1";
 export const DRAFT_KEY = "ezpakku-draft-v1";

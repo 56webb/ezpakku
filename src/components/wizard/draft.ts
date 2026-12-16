@@ -66,9 +66,10 @@ export type Draft = {
 
 export function emptyDraft(): Draft {
   return {
-    step: "mode",
+    // 「通用範本」暫時隱藏，新建流程直接由步驟 1（旅程資料）開始，共 4 步
+    step: "basics",
     mode: "detail",
-    modeLocked: false,
+    modeLocked: true,
     location: "",
     country: "",
     city: "",
@@ -111,7 +112,7 @@ export function previousStep(draft: Draft): Step | null {
     case "mode":
       return null;
     case "basics":
-      return "mode";
+      return null;
     case "bags":
       return "basics";
     case "bag-form":

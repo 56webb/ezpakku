@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AffiliatesPanel } from "@/components/admin/affiliates-panel";
 import { ItemsPanel } from "@/components/admin/items-panel";
+import { OverviewPanel } from "@/components/admin/overview-panel";
 import { PresetsPanel } from "@/components/admin/presets-panel";
 import { PreviewPanel } from "@/components/admin/preview-panel";
 import { RulesPanel } from "@/components/admin/rules-panel";
@@ -18,14 +19,15 @@ import {
 } from "@/lib/catalog/cloud";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
-type Tab = "items" | "affiliates" | "presets" | "rules" | "preview";
+type Tab = "overview" | "items" | "affiliates" | "presets" | "rules" | "preview";
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: "items", label: "物品" },
-  { id: "affiliates", label: "業配" },
-  { id: "presets", label: "箱子" },
-  { id: "rules", label: "規則" },
-  { id: "preview", label: "預覽" },
+  { id: "overview", label: "營運總覽" },
+  { id: "items", label: "物品庫" },
+  { id: "affiliates", label: "導購連結" },
+  { id: "rules", label: "出現規則" },
+  { id: "presets", label: "箱子組合" },
+  { id: "preview", label: "清單預覽" },
 ];
 
 function formatTimestamp(iso: string | null): string {
@@ -44,7 +46,8 @@ function formatTimestamp(iso: string | null): string {
 export function AdminScreen() {
   const catalog = useCatalog();
   const actions = useCatalogActions();
-  const [tab, setTab] = useState<Tab>("items");
+  const [tab, setTab] = useState<Tab>("overview");
+  const [quickAddName, setQuickAddName] = useState<string>("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const cloudReady = isSupabaseConfigured();
@@ -243,11 +246,47 @@ export function AdminScreen() {
           </div>
         ) : null}
 
-        {tab === "items" ? <ItemsPanel onNotice={setMessage} /> : null}
+        {tab === "overview" ? (
+          <OverviewPanel
+            onQuickAddItem={(name) => {
+              setQuickAddName(name);
+              setTab("items");
+            }}
+          />
+        ) : null}
+        {tab === "items" ? (
+          <ItemsPanel
+            key={quickAddName ? `qa-${quickAddName}` : "items-panel"}
+            quickAddName={quickAddName}
+            onConsumeQuickAdd={() => setQuickAddName("")}
+            onNotice={setMessage}
+          />
+        ) : null}
         {tab === "affiliates" ? <AffiliatesPanel onNotice={setMessage} /> : null}
         {tab === "presets" ? <PresetsPanel onNotice={setMessage} /> : null}
         {tab === "rules" ? <RulesPanel onNotice={setMessage} /> : null}
         {tab === "preview" ? <PreviewPanel /> : null}
+
+        {/* 若本機草稿有未發布變更，底部浮出醒目提醒列避免改完忘記發布 */}
+        {cloudReady && hasDraftAhead ? (
+          <div className="sticky bottom-3 z-20 mt-2 flex items-center justify-between gap-3 rounded-2xl border border-[var(--accent)] bg-[var(--ink)] px-4 py-3 text-white shadow-lg">
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold">有未發布的草稿變更（本機 v{catalog.version}）</p>
+              <p className="text-[11px] text-white/75">發布後全站旅人重整即刻套用最新版</p>
+            </div>
+            <button
+              type="button"
+              disabled={publishing}
+              onClick={() => {
+                setError("");
+                setPublishOpen(true);
+              }}
+              className="shrink-0 rounded-full bg-[var(--accent)] px-3.5 py-2 text-xs font-extrabold text-white transition hover:brightness-110"
+            >
+              立即發布
+            </button>
+          </div>
+        ) : null}
       </main>
 
       <BottomSheet

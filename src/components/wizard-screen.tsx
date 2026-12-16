@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import {
@@ -36,8 +37,8 @@ import { StepName } from "@/components/wizard/step-name";
 function stepProgress(step: Step, mode: Draft["mode"]): { current: number; total: number } {
   const sequence: Step[] =
     mode === "template"
-      ? ["mode", "basics"]
-      : ["mode", "basics", "bags", "items", "name"];
+      ? ["basics"]
+      : ["basics", "bags", "items", "name"];
   const normalized = step === "bag-form" ? "bags" : step;
   const idx = sequence.indexOf(normalized);
   return { current: idx >= 0 ? idx + 1 : 1, total: sequence.length };
@@ -53,10 +54,11 @@ export function WizardScreen() {
   const storedDraft = useSyncExternalStore(subscribeDraft, getDraftSnapshot, getDraftServerSnapshot);
   const draft = useMemo(() => {
     const merged = { ...emptyDraft(), ...(storedDraft ?? {}) } as Draft;
-    // 相容舊版暫存草稿：若停在已移除的 map 或 preset 步驟，自動導回 basics。
+    // 相容舊版暫存草稿：若停在已隱藏的 mode 或舊版 map／preset 步驟，自動導至 basics。
     const rawStep = merged.step as string;
-    const step: Step = rawStep === "preset" || rawStep === "map" ? "basics" : merged.step;
-    return { ...merged, step };
+    const step: Step =
+      rawStep === "mode" || rawStep === "preset" || rawStep === "map" ? "basics" : merged.step;
+    return { ...merged, step, mode: merged.mode ?? "detail", modeLocked: true };
   }, [storedDraft]);
 
   const categories = useMemo(
@@ -149,7 +151,13 @@ export function WizardScreen() {
                 <IconChevronLeft size={18} />
               </button>
             ) : (
-              <span className="w-8" />
+              <Link
+                href="/"
+                className="icon-btn !h-8 !w-8 !rounded-full"
+                aria-label="返回我的清單"
+              >
+                <IconChevronLeft size={18} />
+              </Link>
             )}
             <div className="text-center">
               <h1 className="text-[15px] font-black text-[var(--ink)]">{stepTitle(draft.step)}</h1>

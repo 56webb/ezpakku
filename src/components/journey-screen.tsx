@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useCatalog } from "@/hooks/use-catalog";
 import { useEditLock } from "@/hooks/use-edit-lock";
 import { BAG_COLORS, BAG_TYPES } from "@/lib/constants";
 import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
@@ -64,6 +65,7 @@ type ViewMode = "bags" | "all";
 
 export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }) {
   const store = useStore();
+  const liveCatalog = useCatalog();
   const router = useRouter();
   const journeyId = store.resolveJourneyId(rawJourneyId);
   const journey = store.state.journeys.find((entry) => entry.id === journeyId);
@@ -175,7 +177,49 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   }, [journey, store.state]);
   const rows = useMemo(() => (journey ? itemsFor(store.state, journey.id) : []), [journey, store.state]);
   const catalogCategories = store.state.categories.length ? store.state.categories : systemCategories;
-  const catalogItems = store.state.items.length ? store.state.items : systemItems;
+  const catalogItems = useMemo(() => {
+    if (liveCatalog && liveCatalog.items.length > 0) {
+      return liveCatalog.items
+        .filter((item) => item.isActive)
+        .map((item) => ({
+          id: item.id,
+          categoryId: item.categoryId,
+          name: item.name,
+          description: item.description,
+          affiliateUrl: item.affiliateUrl,
+          isActive: item.isActive,
+        }));
+    }
+    return store.state.items.length ? store.state.items : systemItems;
+  }, [liveCatalog, store.state.items]);
+
+  // 依 /rymin 發布的最新導購設定建立快速查詢表（依 itemId 與物品名稱皆可命中）
+  const affiliateUrlMap = useMemo(() => {
+    const byId = new Map<string, string>();
+    const byName = new Map<string, string>();
+    if (liveCatalog) {
+      const activeAff = new Map(
+        liveCatalog.affiliates
+          .filter((entry) => entry.isActive && /^https?:\/\//i.test(entry.url.trim()))
+          .map((entry) => [entry.id, entry.url.trim()]),
+      );
+      for (const item of liveCatalog.items) {
+        if (!item.isActive) continue;
+        const url = (item.affiliateId ? activeAff.get(item.affiliateId) : null) ?? item.affiliateUrl?.trim() ?? null;
+        if (url && /^https?:\/\//i.test(url)) {
+          byId.set(item.id, url);
+          byName.set(item.name.trim(), url);
+        }
+      }
+    }
+    for (const item of store.state.items) {
+      if (item.affiliateUrl && /^https?:\/\//i.test(item.affiliateUrl.trim())) {
+        if (!byId.has(item.id)) byId.set(item.id, item.affiliateUrl.trim());
+        if (!byName.has(item.name.trim())) byName.set(item.name.trim(), item.affiliateUrl.trim());
+      }
+    }
+    return { byId, byName };
+  }, [liveCatalog, store.state.items]);
 
   const checkedCount = rows.filter((row) => row.isChecked).length;
   const remainingCount = rows.length - checkedCount;
@@ -504,6 +548,13 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     const menuOpen = openMenuId === row.id;
     const qty = row.quantity && row.quantity > 1 ? row.quantity : 1;
     const qtyOpen = qtyEditingId === row.id;
+    const itemName = journeyItemName(store.state, row);
+    const affiliateUrl =
+      !row.isChecked
+        ? (row.itemId ? affiliateUrlMap.byId.get(row.itemId) : undefined) ??
+          affiliateUrlMap.byName.get(itemName.trim()) ??
+          null
+        : null;
     return (
       <li key={row.id} className={`pack-item ${row.isChecked ? "is-checked" : ""}`}>
         <div className="flex items-start justify-between gap-2">
@@ -527,7 +578,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-center gap-1.5">
                 <span className="pack-item-name text-sm font-bold text-[var(--ink)]">
-                  {journeyItemName(store.state, row)}
+                  {itemName}
                 </span>
                 {qty > 1 ? (
                   <button
@@ -579,6 +630,18 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                     </button>
                   );
                 })}
+                {affiliateUrl ? (
+                  <a
+                    href={affiliateUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="item-affiliate-link"
+                    onClick={(event) => event.stopPropagation()}
+                    className="inline-flex shrink-0 items-center rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
+                  >
+                    推薦 ↗
+                  </a>
+                ) : null}
               </span>
               {row.note ? (
                 <span className="mt-0.5 block text-xs font-medium text-[var(--ink-soft)]">{row.note}</span>

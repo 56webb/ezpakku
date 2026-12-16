@@ -12,6 +12,7 @@ import {
 import { SpotlightTour, type SpotlightStep } from "@/components/spotlight-tour";
 import { BagGlyph, BottomSheet, ToastBar } from "@/components/ui";
 import { recommendedCatalogItems } from "@/components/wizard/item-actions";
+import { useCatalog } from "@/hooks/use-catalog";
 import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
 import { TRAVEL_TYPES, type TravelType } from "@/lib/rules/generator";
 import { clampQuantity, defaultQuantityForItem } from "@/lib/quantity";
@@ -77,6 +78,29 @@ export function StepItems({
   addCustom,
   goBack,
 }: Props) {
+  const liveCatalog = useCatalog();
+  // 優先使用 /rymin 發布的最新上架 Catalog，確保後台新增／改名／下架即時同步
+  const activeCatalogItems = useMemo(() => {
+    if (liveCatalog && liveCatalog.items.length > 0) {
+      return liveCatalog.items
+        .filter((item) => item.isActive)
+        .map((item) => ({
+          id: item.id,
+          categoryId: item.categoryId,
+          name: item.name,
+          note: item.note || item.description || "",
+          tags: item.tags,
+        }));
+    }
+    return systemItems.map((item) => ({
+      id: item.id,
+      categoryId: item.categoryId,
+      name: item.name,
+      note: item.description || "",
+      tags: [] as string[],
+    }));
+  }, [liveCatalog]);
+
   // 實體包包排前面、「電子檔」排最後，避免一進步驟 4 誤把實體物品裝進電子檔
   const orderedBags = useMemo(() => {
     const physical = draft.bags.filter((b) => b.type !== "digital_docs");
@@ -205,7 +229,7 @@ export function StepItems({
     const map = new Map<string, ItemRow[]>();
     for (const category of categories) {
       const list: ItemRow[] = [
-        ...systemItems
+        ...activeCatalogItems
           .filter((item) => item.categoryId === category.id)
           .map((item) => ({
             key: `item:${item.id}`,
@@ -213,10 +237,20 @@ export function StepItems({
             categoryId: category.id,
             categoryName: category.name,
             itemId: item.id,
-            selection: draft.selections.find((sel) => sel.itemId === item.id) ?? null,
+            note: item.note || undefined,
+            tags: item.tags.length > 0 ? item.tags : undefined,
+            selection:
+              draft.selections.find((sel) => sel.itemId === item.id) ??
+              draft.selections.find((sel) => !sel.itemId && sel.customName === item.name) ??
+              null,
           })),
         ...draft.selections
-          .filter((sel) => sel.customName && sel.categoryId === category.id)
+          .filter(
+            (sel) =>
+              sel.customName &&
+              sel.categoryId === category.id &&
+              !activeCatalogItems.some((item) => item.name === sel.customName),
+          )
           .map((sel) => ({
             key: `custom-row:${sel.localId}`,
             label: sel.customName ?? "",
@@ -229,7 +263,7 @@ export function StepItems({
       map.set(category.id, list);
     }
     return map;
-  }, [categories, draft.selections]);
+  }, [categories, activeCatalogItems, draft.selections]);
 
   const allFlatRows: ItemRow[] = useMemo(() => {
     const list: ItemRow[] = [];
@@ -256,6 +290,7 @@ export function StepItems({
 
   const rebindLabel = rebindSelection
     ? rebindSelection.customName ??
+      activeCatalogItems.find((item) => item.id === rebindSelection.itemId)?.name ??
       systemItems.find((item) => item.id === rebindSelection.itemId)?.name ??
       "物品"
     : "";
