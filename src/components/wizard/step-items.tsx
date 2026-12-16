@@ -5,12 +5,14 @@ import {
   IconCheck,
   IconChevronDown,
   IconChevronRight,
+  IconLock,
   IconPlus,
   IconSearch,
 } from "@/components/icons";
 import { SpotlightTour, type SpotlightStep } from "@/components/spotlight-tour";
 import { BagGlyph, BottomSheet, ToastBar } from "@/components/ui";
 import { recommendedCatalogItems } from "@/components/wizard/item-actions";
+import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
 import { TRAVEL_TYPES, type TravelType } from "@/lib/rules/generator";
 import { clampQuantity, defaultQuantityForItem } from "@/lib/quantity";
 import { systemItems } from "@/lib/seed";
@@ -64,6 +66,8 @@ type ItemRow = {
   selection: DraftSelection | null;
 };
 
+const INFANT_ONLY_NAMES = new Set(["尿布", "嬰兒濕紙巾", "奶粉", "奶瓶", "安撫玩具"]);
+
 export function StepItems({
   draft,
   patch,
@@ -79,6 +83,7 @@ export function StepItems({
   const [qtyEditingSelectionId, setQtyEditingSelectionId] = useState<string | null>(null);
   const [customSheetOpen, setCustomSheetOpen] = useState(false);
   const [emptyBagConfirmOpen, setEmptyBagConfirmOpen] = useState(false);
+  const [removingEssentialRow, setRemovingEssentialRow] = useState<ItemRow | null>(null);
   const [moveToast, setMoveToast] = useState("");
   const moveToastTimer = useRef<number | null>(null);
 
@@ -165,7 +170,12 @@ export function StepItems({
     const baseItems = recommendedCatalogItems({ ...draft, travelTypes: ["city"] });
     const baseKeys = new Set(baseItems.map((e) => (e.itemId ? `id:${e.itemId}` : `name:${e.name}`)));
     const fullItems = recommendedCatalogItems(draft);
-    const extras = fullItems.filter((e) => !baseKeys.has(e.itemId ? `id:${e.itemId}` : `name:${e.name}`));
+    const filterInfant = draft.children > 0 && !draft.hasInfant;
+    const extras = fullItems.filter((e) => {
+      if (baseKeys.has(e.itemId ? `id:${e.itemId}` : `name:${e.name}`)) return false;
+      if (filterInfant && INFANT_ONLY_NAMES.has(e.name)) return false;
+      return true;
+    });
     return extras.map((entry) => {
       const selection = entry.itemId
         ? draft.selections.find((sel) => sel.itemId === entry.itemId) ?? null
@@ -243,21 +253,31 @@ export function StepItems({
       "物品"
     : "";
 
+  function confirmRemoveRow(row: ItemRow) {
+    if (!activeBag || !row.selection) return;
+    if (row.itemId) {
+      toggleItem(row.itemId, activeBag.localId);
+    } else {
+      patch({
+        selections: draft.selections.filter((sel) => sel.localId !== row.selection?.localId),
+        error: "",
+      });
+    }
+  }
+
   /** 點擊任一物品：若尚未放入 → 直接放進目前這個包；若已在目前這個包 → 移出；若在別的包 → 改移進目前這個包 */
   function handleRowToggle(row: ItemRow) {
     if (!activeBag) return;
 
     if (row.selection) {
       if (row.selection.bagLocalId === activeBag.localId) {
-        // 已在目前這個包 → 取消勾選（移出）
-        if (row.itemId) {
-          toggleItem(row.itemId, activeBag.localId);
-        } else {
-          patch({
-            selections: draft.selections.filter((sel) => sel.localId !== row.selection?.localId),
-            error: "",
-          });
+        // 當地買不到的「必帶」鎖定項目：跳出二次確認防止誤刪
+        if (row.selection.tags?.includes(ESSENTIAL_LOCK_TAG)) {
+          setRemovingEssentialRow(row);
+          return;
         }
+        // 已在目前這個包 → 取消勾選（移出）
+        confirmRemoveRow(row);
         return;
       }
       // 已在其他包 → 直接移進目前這個包，並跳輕量提示避免無聲轉移
@@ -345,7 +365,7 @@ export function StepItems({
       title: "③ 找不到就搜尋或自己新增",
       description:
         specialRows.length > 0
-          ? "想找的東西不在列表時，點右側「＋ 新增物品」就能立刻加入；海島／滑雪等專屬裝備則排在分類最後面的「✨ 特殊情境」。"
+          ? "想找的東西不在列表時，點右側「＋ 新增物品」就能立刻加入；海島／滑雪等專屬裝備則排在分類最後面的「特殊情境」。"
           : "想找的東西可直接搜尋，若清單裡沒有，點右側「＋ 新增物品」就能立刻放進這個包！",
       target: toolbarRef,
     },
@@ -374,8 +394,16 @@ export function StepItems({
               onChange={() => handleRowToggle(row)}
             />
             <span className="min-w-0 flex-1">
-              <span className={`block truncate ${inOtherBag ? "text-[var(--ink-soft)]" : ""}`}>
-                {row.label}
+              <span className="flex items-center gap-1.5">
+                <span className={`truncate ${inOtherBag ? "text-[var(--ink-soft)]" : ""}`}>
+                  {row.label}
+                </span>
+                {row.selection?.tags?.includes(ESSENTIAL_LOCK_TAG) ? (
+                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--gold-soft)] px-1.5 py-0.5 text-[10px] font-extrabold text-[var(--accent-gold)]">
+                    <IconLock size={9} />
+                    <span>必帶</span>
+                  </span>
+                ) : null}
               </span>
               {inOtherBag ? (
                 <span className="block text-[10.5px] font-semibold text-[var(--ink-muted)]">
@@ -638,7 +666,7 @@ export function StepItems({
                   : "border-[#e6c98e] bg-[var(--gold-soft)] text-[var(--accent-gold)]"
               }`}
             >
-              <span>✨ 特殊情境（{specialTypeLabels.slice(0, 2).join("・")}{specialTypeLabels.length > 2 ? "…" : ""}）</span>
+              <span>特殊情境（{specialTypeLabels.slice(0, 2).join("・")}{specialTypeLabels.length > 2 ? "…" : ""}）</span>
               <span className="tabular text-[10.5px] opacity-85">
                 {specialRows.filter((r) => r.selection).length}/{specialRows.length}
               </span>
@@ -703,7 +731,7 @@ export function StepItems({
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="truncate text-sm font-black text-[var(--accent-gold)]">
-                      ✨ 特殊情境（{specialTypeLabels.slice(0, 2).join("・")}{specialTypeLabels.length > 2 ? "…" : ""}）
+                      特殊情境（{specialTypeLabels.slice(0, 2).join("・")}{specialTypeLabels.length > 2 ? "…" : ""}）
                     </span>
                     <span className="tabular shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-extrabold text-[var(--accent-gold)]">
                       {specialRows.filter((r) => r.selection).length}/{specialRows.length}
@@ -939,6 +967,44 @@ export function StepItems({
             </button>
           </div>
         </div>
+      </BottomSheet>
+
+      {/* 軟鎖定「必帶」項目防誤刪確認 BottomSheet */}
+      <BottomSheet
+        open={Boolean(removingEssentialRow)}
+        title="確定要略過這項必帶文件嗎？"
+        onClose={() => setRemovingEssentialRow(null)}
+      >
+        {removingEssentialRow ? (
+          <div className="flex flex-col gap-3">
+            <div className="rounded-xl border border-[#e6c98e] bg-[var(--gold-soft)]/70 px-3.5 py-2.5 text-sm font-extrabold text-[var(--accent-gold)]">
+              {removingEssentialRow.label}
+            </div>
+            <p className="text-sm leading-6 text-[var(--ink-soft)]">
+              這屬於抵達當地後無法臨時購買的重要證件或入境憑證。若您本次行程確實不需要（例如由旅伴統一保管或免辦），仍可選擇略過。
+            </p>
+            <div className="mt-1 flex gap-2">
+              <button
+                type="button"
+                className="wire-btn flex-1 text-[#9b2c2c]"
+                onClick={() => {
+                  const target = removingEssentialRow;
+                  setRemovingEssentialRow(null);
+                  confirmRemoveRow(target);
+                }}
+              >
+                確定略過
+              </button>
+              <button
+                type="button"
+                className="wire-btn wire-btn-primary flex-1"
+                onClick={() => setRemovingEssentialRow(null)}
+              >
+                保留在清單
+              </button>
+            </div>
+          </div>
+        ) : null}
       </BottomSheet>
 
       <SpotlightTour

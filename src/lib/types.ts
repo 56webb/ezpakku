@@ -1,7 +1,8 @@
 import type { BAG_TYPES } from "@/lib/constants";
 
 export type LegacyBagType = "gear_bag" | "tote" | "packing_cube";
-export type BagType = (typeof BAG_TYPES)[number]["id"] | LegacyBagType;
+export type VirtualBagType = "digital_docs";
+export type BagType = (typeof BAG_TYPES)[number]["id"] | LegacyBagType | VirtualBagType;
 export type ListMode = "detail" | "template";
 export type SharePermission = "read_only" | "editable";
 

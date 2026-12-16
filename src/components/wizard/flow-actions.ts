@@ -1,4 +1,5 @@
 import { clearDraft } from "@/lib/browser-state";
+import { DIGITAL_DOCS_BAG_NAME } from "@/lib/constants";
 import { isIsoDate } from "@/lib/dates";
 import { inferCountryFromText } from "@/lib/destinations";
 import { clampQuantity, defaultQuantityForItem } from "@/lib/quantity";
@@ -125,10 +126,26 @@ export function saveBasics(ctx: WizardFlowCtx) {
     .map((id) => TRAVEL_TYPES.find((entry) => entry.id === id)?.label)
     .filter((label): label is string => Boolean(label));
 
+  const hasDigitalBag = ctx.draft.bags.some((bag) => bag.type === "digital_docs");
+  const nextBags =
+    !hasDigitalBag && !ctx.draft.digitalBagDismissed
+      ? [
+          ...ctx.draft.bags,
+          {
+            localId: crypto.randomUUID(),
+            name: DIGITAL_DOCS_BAG_NAME,
+            type: "digital_docs" as const,
+            color: "#1B5E99",
+            parentBagLocalId: null,
+          },
+        ]
+      : ctx.draft.bags;
+
   ctx.patch({
     country,
     location: city,
     purpose: detailTypeLabels.join("、"),
+    bags: nextBags,
     step: "bags",
     error: "",
   });

@@ -1,9 +1,11 @@
 import { resolveBagIndex } from "@/lib/bag-prefs";
 import { bagPrefsForItem } from "@/lib/catalog/local";
+import { buildEssentialLockedItems, ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
 import { defaultQuantityForItem } from "@/lib/quantity";
 import { generatePackingList } from "@/lib/rules/generator";
 import { systemItems } from "@/lib/seed";
 import { matchCatalogItemId, templateItemIds } from "@/lib/templates";
+import { zoneOfBagType } from "@/components/bag-studio";
 import {
   selectionKey,
   type Draft,
@@ -117,16 +119,85 @@ export function autoCheckRecommended(draft: Draft): DraftSelection[] {
 }
 
 export function goItems(ctx: WizardItemCtx) {
-  if (ctx.draft.bags.length < 1) {
-    ctx.patch({ error: "至少要一個包包" });
+  const { draft, patch } = ctx;
+  if (draft.bags.length < 1) {
+    patch({ error: "至少要一個包包" });
     return;
   }
-  if (ctx.draft.mode === "template" && !ctx.draft.templateApplied) {
-    ctx.patch({ error: "請先產生通用範本清單" });
+  if (draft.mode === "template" && !draft.templateApplied) {
+    patch({ error: "請先產生通用範本清單" });
     return;
   }
-  // 細節控模式交由使用者逐包挑選「想在這個箱放什麼」，不再強迫預先塞滿託運行李箱。
-  ctx.patch({ step: "items", error: "" });
+
+  const adults = Math.max(1, draft.adults ?? 1);
+  const children = Math.max(0, draft.children ?? 0);
+  const isDriving = draft.travelTypes.includes("roadtrip");
+  const essentialsKey = `${draft.country}|${draft.city}|${adults}|${children}|${isDriving}`;
+
+  if (draft.essentialsSyncedKey !== essentialsKey) {
+    const { items: essentials } = buildEssentialLockedItems({
+      country: draft.country,
+      city: draft.city,
+      location: draft.location,
+      adults,
+      children,
+      isDriving,
+    });
+
+    const digitalBag = draft.bags.find((b) => b.type === "digital_docs") ?? null;
+    const carryonBag =
+      draft.bags.find((b) => b.type !== "digital_docs" && zoneOfBagType(b.type) !== "checked") ??
+      draft.bags.find((b) => b.type !== "digital_docs") ??
+      draft.bags[0];
+    const fallbackDigitalTarget = digitalBag ?? carryonBag;
+
+    // 保留用戶原本手動選擇的非自動鎖定項目，避免重複帶入舊國家的簽證文件
+    const nextSelections: DraftSelection[] = draft.selections.filter(
+      (sel) => !(sel.tags?.includes(ESSENTIAL_LOCK_TAG) && !sel.itemId),
+    );
+
+    for (const entry of essentials) {
+      const targetBag = entry.target === "digital" ? fallbackDigitalTarget : carryonBag;
+      if (!targetBag) continue;
+
+      const existingIdx = entry.itemId
+        ? nextSelections.findIndex((sel) => sel.itemId === entry.itemId)
+        : nextSelections.findIndex((sel) => !sel.itemId && sel.customName === entry.name);
+
+      if (existingIdx >= 0) {
+        const existing = nextSelections[existingIdx];
+        const mergedTags = Array.from(new Set([...(existing.tags ?? []), ...entry.tags]));
+        nextSelections[existingIdx] = {
+          ...existing,
+          tags: mergedTags,
+          quantity: Math.max(existing.quantity ?? 1, entry.quantity),
+          note: existing.note || entry.note,
+        };
+      } else {
+        nextSelections.push({
+          localId: crypto.randomUUID(),
+          itemId: entry.itemId,
+          customName: entry.customName,
+          categoryId: entry.categoryId,
+          bagLocalId: targetBag.localId,
+          tags: entry.tags,
+          note: entry.note,
+          quantity: entry.quantity,
+        });
+      }
+    }
+
+    patch({
+      selections: nextSelections,
+      essentialsSyncedKey: essentialsKey,
+      step: "items",
+      error: "",
+    });
+    return;
+  }
+
+  // 細節控模式交由使用者逐包挑選「想在這個箱放什麼」，不額外塞入日常雜物。
+  patch({ step: "items", error: "" });
 }
 
 export function assignBag(ctx: WizardItemCtx, bagLocalId: string) {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useEditLock } from "@/hooks/use-edit-lock";
 import { BAG_COLORS, BAG_TYPES } from "@/lib/constants";
+import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
 import { isIsoDate, todayISO } from "@/lib/dates";
 import {
   buildPackingText,
@@ -106,6 +107,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteBagConfirm, setDeleteBagConfirm] = useState<Bag | null>(null);
   const [sealConfirm, setSealConfirm] = useState<{ bag: Bag; openCount: number } | null>(null);
+  const [removingEssentialItem, setRemovingEssentialItem] = useState<JourneyItem | null>(null);
   const [safetyModalTag, setSafetyModalTag] = useState<SafetyTag | null>(null);
   const [expandedSealedBagIds, setExpandedSealedBagIds] = useState<Set<string>>(() => new Set());
 
@@ -438,7 +440,13 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     }
     const result = store.sealBag(bag.id, !bag.sealed);
     setError(result.ok ? "" : result.reason);
-    if (result.ok) showToast(bag.sealed ? `已開箱「${bag.name}」` : `已封箱「${bag.name}」`);
+    if (result.ok) {
+      if (bag.type === "digital_docs") {
+        showToast(bag.sealed ? `已重新開啟編輯「${bag.name}」` : `已確認「${bag.name}」全數存妥`);
+      } else {
+        showToast(bag.sealed ? `已開箱「${bag.name}」` : `已封箱「${bag.name}」`);
+      }
+    }
   }
 
   function openCreateBagSheet() {
@@ -457,7 +465,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     setBagColor(bag.color || BAG_COLORS[0]);
   }
 
-  function handleRemoveItem(row: JourneyItem) {
+  function executeRemoveItem(row: JourneyItem) {
     const label = journeyItemName(store.state, row);
     const result = store.removeItem(row.id);
     if (!result.ok) {
@@ -466,6 +474,15 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     }
     setOpenMenuId(null);
     showToast(`已移出「${label}」`, row);
+  }
+
+  function handleRemoveItem(row: JourneyItem) {
+    if (row.tags?.includes(ESSENTIAL_LOCK_TAG)) {
+      setOpenMenuId(null);
+      setRemovingEssentialItem(row);
+      return;
+    }
+    executeRemoveItem(row);
   }
 
   function renderItemRow(row: JourneyItem, bag: Bag | undefined) {
@@ -515,6 +532,23 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                   </button>
                 ) : null}
                 {(row.tags ?? []).map((tagId) => {
+                  if (tagId === ESSENTIAL_LOCK_TAG) {
+                    return (
+                      <button
+                        key={tagId}
+                        type="button"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          showToast("當地買不到的必帶證件或入境憑證，移出前會二次確認防誤刪");
+                        }}
+                        className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--gold-soft)] px-1.5 py-0.5 text-[10px] font-extrabold text-[var(--accent-gold)]"
+                      >
+                        <IconLock size={9} />
+                        <span>必帶</span>
+                      </button>
+                    );
+                  }
                   const tag = SAFETY_TAGS[tagId];
                   return (
                     <button
@@ -936,6 +970,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 const bagTotal = allBagRows.length + childBags.length;
                 const bagProgress = bagTotal === 0 ? 0 : Math.round((bagDone / bagTotal) * 100);
                 const sealedExpanded = expandedSealedBagIds.has(bag.id);
+                const isDigitalBag = bag.type === "digital_docs";
                 const visibleChildBags = childBags.filter((child) => {
                   if (onlyUnchecked && child.packedIntoParent) return false;
                   if (query && !child.name.toLowerCase().includes(query.toLowerCase())) return false;
@@ -971,7 +1006,13 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
 
                       <div className="flex shrink-0 items-center gap-1.5">
                         <span className={`seal-badge ${bag.sealed ? "sealed" : "unsealed"}`}>
-                          {bag.sealed ? "已封箱" : "未封箱"}
+                          {isDigitalBag
+                            ? bag.sealed
+                              ? "已備妥"
+                              : "待備妥"
+                            : bag.sealed
+                              ? "已封箱"
+                              : "未封箱"}
                         </span>
                         {!writeBlocked ? (
                           <button
@@ -1072,7 +1113,9 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                       <div className="mt-3 flex flex-col gap-2">
                         <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--accent-soft)]/60 px-3 py-2">
                           <p className="text-xs font-bold text-[var(--accent-strong)]">
-                            已封箱鎖定（共 {bagTotal} 項）
+                            {isDigitalBag
+                              ? `已確認全數存妥（共 ${bagTotal} 項）`
+                              : `已封箱鎖定（共 ${bagTotal} 項）`}
                           </p>
                           {bagTotal > 0 ? (
                             <button
@@ -1155,7 +1198,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                               }}
                             >
                               <IconPlus size={14} />
-                              <span>塞入新物品</span>
+                              <span>{isDigitalBag ? "新增電子檔" : "塞入新物品"}</span>
                             </button>
                           ) : null}
                           <button
@@ -1168,11 +1211,15 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                           >
                             {bag.sealed ? <IconUnlock size={14} /> : <IconLock size={14} />}
                             <span>
-                              {bag.sealed
-                                ? "開箱調整"
-                                : bagAllPacked
-                                  ? "完成！一鍵封箱"
-                                  : "一鍵封箱"}
+                              {isDigitalBag
+                                ? bag.sealed
+                                  ? "重新編輯"
+                                  : "確認全數存妥"
+                                : bag.sealed
+                                  ? "開箱調整"
+                                  : bagAllPacked
+                                    ? "完成！一鍵封箱"
+                                    : "一鍵封箱"}
                             </span>
                           </button>
                         </div>
@@ -1622,12 +1669,19 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
       {/* ============ Bottom Sheet 6：封箱確認（取代 window.confirm） ============ */}
       <BottomSheet
         open={Boolean(sealConfirm)}
-        title="仍有物品未打勾，確定封箱？"
+        title={
+          sealConfirm?.bag.type === "digital_docs"
+            ? "仍有電子檔未打勾，確定標記已備妥？"
+            : "仍有物品未打勾，確定封箱？"
+        }
         onClose={() => setSealConfirm(null)}
       >
         <p className="text-sm leading-6 text-[var(--ink-soft)]">
           「<strong className="text-[var(--ink)]">{sealConfirm?.bag.name}</strong>」裡還有{" "}
-          <strong className="text-[var(--ink)]">{sealConfirm?.openCount}</strong> 項尚未打勾。封箱後仍可隨時開箱修改。
+          <strong className="text-[var(--ink)]">{sealConfirm?.openCount}</strong> 項尚未打勾。
+          {sealConfirm?.bag.type === "digital_docs"
+            ? "標記備妥後仍可隨時點「重新編輯」修改。"
+            : "封箱後仍可隨時開箱修改。"}
         </p>
         <div className="mt-4 flex gap-2">
           <button type="button" className="wire-btn flex-1" onClick={() => setSealConfirm(null)}>
@@ -1638,15 +1692,59 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
             className="wire-btn wire-btn-primary flex-1"
             onClick={() => {
               if (!sealConfirm) return;
+              const isDigital = sealConfirm.bag.type === "digital_docs";
               const result = store.sealBag(sealConfirm.bag.id, true);
               setSealConfirm(null);
               if (!result.ok) setError(result.reason);
-              else showToast(`已封箱「${sealConfirm.bag.name}」`);
+              else
+                showToast(
+                  isDigital
+                    ? `已確認「${sealConfirm.bag.name}」全數存妥`
+                    : `已封箱「${sealConfirm.bag.name}」`,
+                );
             }}
           >
-            仍要封箱
+            {sealConfirm?.bag.type === "digital_docs" ? "仍要標記備妥" : "仍要封箱"}
           </button>
         </div>
+      </BottomSheet>
+
+      {/* ============ Bottom Sheet 6b：軟鎖定「必帶」項目防誤刪確認 ============ */}
+      <BottomSheet
+        open={Boolean(removingEssentialItem)}
+        title="確定要移出這項必帶文件嗎？"
+        onClose={() => setRemovingEssentialItem(null)}
+      >
+        {removingEssentialItem ? (
+          <div className="flex flex-col gap-3">
+            <div className="rounded-xl border border-[#e6c98e] bg-[var(--gold-soft)]/70 px-3.5 py-2.5 text-sm font-extrabold text-[var(--accent-gold)]">
+              {journeyItemName(store.state, removingEssentialItem)}
+            </div>
+            <p className="text-sm leading-6 text-[var(--ink-soft)]">
+              這屬於抵達當地後無法臨時購買的重要證件或入境憑證。若您本次行程確實不需要（例如由旅伴統一保管或免辦），仍可選擇移出。
+            </p>
+            <div className="mt-1 flex gap-2">
+              <button
+                type="button"
+                className="wire-btn flex-1 text-[#9b2c2c]"
+                onClick={() => {
+                  const target = removingEssentialItem;
+                  setRemovingEssentialItem(null);
+                  executeRemoveItem(target);
+                }}
+              >
+                確定移出
+              </button>
+              <button
+                type="button"
+                className="wire-btn wire-btn-primary flex-1"
+                onClick={() => setRemovingEssentialItem(null)}
+              >
+                保留在清單
+              </button>
+            </div>
+          </div>
+        ) : null}
       </BottomSheet>
 
       {/* ============ Bottom Sheet 7：刪除清單確認 ============ */}

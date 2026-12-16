@@ -37,12 +37,15 @@ export const BAG_TYPES = [
   { id: "custom", label: "自訂包包", hint: "自由命名隨身或小包", zone: "organizer" as BagZone },
 ] as const;
 
-/** 舊版包款向下相容對照（供已存舊旅程顯示正確名稱） */
+/** 舊版包款與虛擬包款對照（供顯示正確名稱） */
 export const LEGACY_BAG_LABELS: Record<string, string> = {
   gear_bag: "戶外裝備袋",
   tote: "折疊購物袋",
   packing_cube: "衣物壓縮袋",
+  digital_docs: "電子檔",
 };
+
+export const DIGITAL_DOCS_BAG_NAME = "電子檔";
 
 /** 行李箱常見尺寸選項 */
 export const SUITCASE_SIZES = ["24吋", "26吋", "28吋", "29吋以上"] as const;
@@ -109,5 +112,6 @@ export const LEGACY_BAG_TYPE_FALLBACK: Record<string, "suitcase" | "backpack" | 
   tech_pouch: "pouch",
   packing_cube: "pouch",
   diaper_bag: "backpack",
+  digital_docs: "wallet",
   custom: "custom",
 };

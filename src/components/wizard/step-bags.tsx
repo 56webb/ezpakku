@@ -44,6 +44,7 @@ export function StepBags({
                 parentBagLocalId: bag.parentBagLocalId,
               },
             ],
+            digitalBagDismissed: bag.type === "digital_docs" ? false : draft.digitalBagDismissed,
             editingBagId: null,
             error: "",
           })

@@ -201,6 +201,7 @@ export function WizardScreen() {
             draft={draft}
             patch={patch}
             requestRemoveBag={(localId) => {
+              const targetBag = draft.bags.find((bag) => bag.localId === localId);
               const hasItems = draft.selections.some((selection) => selection.bagLocalId === localId);
               if (!hasItems) {
                 patch({
@@ -209,6 +210,8 @@ export function WizardScreen() {
                     .map((bag) =>
                       bag.parentBagLocalId === localId ? { ...bag, parentBagLocalId: null } : bag,
                     ),
+                  digitalBagDismissed:
+                    targetBag?.type === "digital_docs" ? true : draft.digitalBagDismissed,
                   editingBagId: draft.editingBagId === localId ? null : draft.editingBagId,
                   error: "",
                 });
@@ -294,6 +297,7 @@ export function WizardScreen() {
             className="wire-btn wire-btn-danger flex-1"
             onClick={() => {
               if (!removingBagId) return;
+              const targetBag = draft.bags.find((bag) => bag.localId === removingBagId);
               patch({
                 bags: draft.bags
                   .filter((bag) => bag.localId !== removingBagId)
@@ -301,6 +305,8 @@ export function WizardScreen() {
                     bag.parentBagLocalId === removingBagId ? { ...bag, parentBagLocalId: null } : bag,
                   ),
                 selections: draft.selections.filter((selection) => selection.bagLocalId !== removingBagId),
+                digitalBagDismissed:
+                  targetBag?.type === "digital_docs" ? true : draft.digitalBagDismissed,
                 editingBagId: draft.editingBagId === removingBagId ? null : draft.editingBagId,
               });
               setRemovingBagId(null);

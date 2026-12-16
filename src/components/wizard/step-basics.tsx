@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { IconCheck, IconChevronDown, IconPin } from "@/components/icons";
+import { IconAlert, IconCheck, IconChevronDown, IconChevronRight, IconPin } from "@/components/icons";
 import { PowerPlugBadge } from "@/components/plug-badge";
 import { BottomSheet } from "@/components/ui";
 import { WeatherHint } from "@/components/weather-hint";
+import { resolveCountryRequirement } from "@/lib/country-requirements";
 import { addDays, isIsoDate, todayISO } from "@/lib/dates";
 import {
   destinations,
@@ -50,6 +51,7 @@ const COUNTRY_REGIONS: { label: string; ids: string[] }[] = [
 export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
   const [countrySheetOpen, setCountrySheetOpen] = useState(false);
   const [pickedCountryId, setPickedCountryId] = useState<string | null>(null);
+  const [entryNoticeOpen, setEntryNoticeOpen] = useState(false);
 
   const inferredCountry = inferCountryFromText(draft.city)?.name ?? draft.country.trim();
   const countryInfo = inferredCountry
@@ -57,6 +59,14 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
         (entry) => entry.name === inferredCountry || entry.name.startsWith(inferredCountry),
       )
     : undefined;
+  const countryReq = resolveCountryRequirement({
+    country: inferredCountry,
+    city: draft.city,
+    location: draft.location,
+  });
+  const adults = Math.max(1, draft.adults ?? 1);
+  const children = Math.max(0, draft.children ?? 0);
+  const isDriving = draft.travelTypes.includes("roadtrip");
 
   const pickedCountry: DestinationCountry | undefined = pickedCountryId
     ? getDestinationById(pickedCountryId) ?? destinations.find((c) => c.id === pickedCountryId)
@@ -151,6 +161,25 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
             <IconChevronDown size={13} />
           </button>
         </div>
+
+        {countryReq ? (
+          <button
+            type="button"
+            data-testid="entry-notice-btn"
+            onClick={() => setEntryNoticeOpen(true)}
+            className="flex items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent-soft)]/55 px-3 py-2 text-left transition hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-[var(--accent-strong)]">
+                {countryReq.country} 入境須知
+              </p>
+              <p className="mt-0.5 truncate text-[11px] font-medium text-[var(--ink-soft)]">
+                {countryReq.entrySummary}
+              </p>
+            </div>
+            <IconChevronRight size={15} className="shrink-0 text-[var(--accent-strong)]" />
+          </button>
+        ) : null}
       </div>
 
       {/* 日期、天數與 10 種旅行情境（可複選） */}
@@ -211,6 +240,97 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
           </p>
         ) : null}
 
+        {/* 同行人數（成人 / 小孩；決定護照與簽證等必帶份數及親子建議） */}
+        <div className="flex flex-col gap-2">
+          <p className="text-xs font-extrabold tracking-wide text-[var(--ink)]">
+            同行人數（自動計算護照、機票與簽證份數）
+          </p>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="flex items-center justify-between rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2">
+              <span className="text-xs font-bold text-[var(--ink)]">成人</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="減少成人人數"
+                  data-testid="adults-minus"
+                  disabled={adults <= 1}
+                  onClick={() => patch({ adults: Math.max(1, adults - 1) })}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--line)] bg-white text-sm font-black text-[var(--ink)] disabled:opacity-40"
+                >
+                  −
+                </button>
+                <span data-testid="adults-count" className="tabular min-w-[18px] text-center text-sm font-black text-[var(--ink)]">
+                  {adults}
+                </span>
+                <button
+                  type="button"
+                  aria-label="增加成人人數"
+                  data-testid="adults-plus"
+                  disabled={adults >= 20}
+                  onClick={() => patch({ adults: Math.min(20, adults + 1) })}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--line)] bg-white text-sm font-black text-[var(--ink)] disabled:opacity-40"
+                >
+                  ＋
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2">
+              <span className="text-xs font-bold text-[var(--ink)]">小孩</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="減少小孩人數"
+                  data-testid="children-minus"
+                  disabled={children <= 0}
+                  onClick={() => {
+                    const nextChildren = Math.max(0, children - 1);
+                    patch({
+                      children: nextChildren,
+                      hasInfant: nextChildren === 0 ? false : draft.hasInfant,
+                    });
+                  }}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--line)] bg-white text-sm font-black text-[var(--ink)] disabled:opacity-40"
+                >
+                  −
+                </button>
+                <span data-testid="children-count" className="tabular min-w-[18px] text-center text-sm font-black text-[var(--ink)]">
+                  {children}
+                </span>
+                <button
+                  type="button"
+                  aria-label="增加小孩人數"
+                  data-testid="children-plus"
+                  disabled={children >= 20}
+                  onClick={() => {
+                    const nextChildren = Math.min(20, children + 1);
+                    const nextTypes = draft.travelTypes.includes("kids")
+                      ? draft.travelTypes
+                      : [...draft.travelTypes, "kids" as const];
+                    patch({ children: nextChildren, travelTypes: nextTypes });
+                  }}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--line)] bg-white text-sm font-black text-[var(--ink)] disabled:opacity-40"
+                >
+                  ＋
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {children > 0 ? (
+            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-2 text-xs">
+              <span className="font-bold text-[var(--ink)]">含 3 歲以下嬰幼兒（推薦尿布、奶瓶等備品）</span>
+              <input
+                type="checkbox"
+                data-testid="has-infant-toggle"
+                checked={Boolean(draft.hasInfant)}
+                onChange={(event) => patch({ hasInfant: event.target.checked })}
+                className="h-4 w-4 accent-[var(--accent)]"
+              />
+            </label>
+          ) : null}
+        </div>
+
         <fieldset className="flex flex-col gap-2">
           <legend className="text-xs font-extrabold tracking-wide text-[var(--ink)]">
             旅行情境（可複選，系統會依此提醒必帶物品）
@@ -242,6 +362,16 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
               );
             })}
           </div>
+          {isDriving && countryReq?.drivingRule === "not_recognized" ? (
+            <p
+              role="status"
+              data-testid="driving-not-recognized-warn"
+              className="mt-1 flex items-start gap-1.5 rounded-xl border border-[#f5c2b8] bg-[#fff5f2] px-3 py-2 text-xs font-bold leading-5 text-[#a63420]"
+            >
+              <IconAlert size={15} className="mt-0.5 shrink-0" />
+              <span>{countryReq.drivingNote}</span>
+            </p>
+          ) : null}
         </fieldset>
       </div>
 
@@ -338,6 +468,63 @@ export function StepBasics({ draft, patch, saveBasics, goBack }: Props) {
             })}
           </div>
         )}
+      </BottomSheet>
+
+      {/* 入境須知彈出式抽屜 */}
+      <BottomSheet
+        open={entryNoticeOpen && Boolean(countryReq)}
+        title={countryReq ? `${countryReq.country} 入境須知` : "入境須知"}
+        onClose={() => setEntryNoticeOpen(false)}
+      >
+        {countryReq ? (
+          <div className="flex flex-col gap-3">
+            <div className="rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] p-3">
+              <p className="text-[11px] font-extrabold text-[var(--ink-soft)]">簽證與入境摘要</p>
+              <p className="mt-1 text-xs font-semibold leading-5 text-[var(--ink)]">{countryReq.entrySummary}</p>
+            </div>
+
+            {countryReq.requiredDocs.length > 0 ? (
+              <div className="rounded-xl border border-[var(--accent)]/25 bg-[var(--accent-soft)]/45 p-3">
+                <p className="text-[11px] font-extrabold text-[var(--accent-strong)]">
+                  系統將於步驟 4 自動帶入的必備文件
+                </p>
+                <ul className="mt-1.5 flex flex-col gap-1.5 text-xs">
+                  {countryReq.requiredDocs.map((doc) => (
+                    <li key={doc.name} className="leading-5 text-[var(--ink)]">
+                      <span className="font-extrabold">{doc.name}</span>
+                      <span className="ml-1.5 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[var(--ink-soft)]">
+                        {doc.target === "digital" ? "電子檔" : "隨身攜帶"}
+                      </span>
+                      <p className="text-[11px] text-[var(--ink-soft)]">{doc.note}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {countryReq.redLines.length > 0 ? (
+              <div className="rounded-xl border border-[#f5c2b8] bg-[#fff5f2] p-3">
+                <p className="text-[11px] font-extrabold text-[#a63420]">必看注意事項與紅線</p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs leading-5 text-[var(--ink)]">
+                  {countryReq.redLines.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {countryReq.drivingNote ? (
+              <div className="rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] p-3">
+                <p className="text-[11px] font-extrabold text-[var(--ink-soft)]">當地自駕駕照規定</p>
+                <p className="mt-1 text-xs leading-5 text-[var(--ink)]">{countryReq.drivingNote}</p>
+              </div>
+            ) : null}
+
+            <p className="text-[11px] leading-5 text-[var(--ink-muted)]">
+              ※ 以上以台灣護照短期觀光為基準整理，各國法規可能調整，出發前請以該國官方最新公告為準。
+            </p>
+          </div>
+        ) : null}
       </BottomSheet>
     </form>
   );

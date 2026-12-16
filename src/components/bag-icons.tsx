@@ -33,6 +33,18 @@ export function BagSvg({
   };
 
   switch (type) {
+    case "digital_docs":
+      return (
+        <svg {...common}>
+          <rect x="13" y="6" width="22" height="36" rx="4.5" fill={theme.tint} />
+          <rect x="16.5" y="11" width="15" height="23" rx="2" fill="#FFFFFF" stroke={theme.accent} strokeWidth="1.5" />
+          <line x1="20" y1="17" x2="28" y2="17" stroke={theme.accent} strokeWidth="1.8" />
+          <line x1="20" y1="22" x2="28" y2="22" stroke={theme.accent} strokeWidth="1.8" />
+          <line x1="20" y1="27" x2="25" y2="27" stroke={theme.accent} strokeWidth="1.8" />
+          <circle cx="24" cy="38" r="1.4" fill={stroke} stroke="none" />
+        </svg>
+      );
+
     case "suitcase":
       return (
         <svg {...common}>

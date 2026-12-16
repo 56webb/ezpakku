@@ -34,6 +34,11 @@ export type Draft = {
   days: string;
   purpose: string;
   startDate: string;
+  adults: number;
+  children: number;
+  hasInfant: boolean;
+  digitalBagDismissed: boolean;
+  essentialsSyncedKey: string;
   bags: DraftBag[];
   editingBagId: string | null;
   bagName: string;
@@ -70,6 +75,11 @@ export function emptyDraft(): Draft {
     days: "7",
     purpose: "",
     startDate: "",
+    adults: 1,
+    children: 0,
+    hasInfant: false,
+    digitalBagDismissed: false,
+    essentialsSyncedKey: "",
     bags: [],
     editingBagId: null,
     bagName: "行李箱",
