@@ -90,6 +90,7 @@ function defaultItems(): CatalogItemRow[] {
     return {
       id: item.id,
       categoryId: item.categoryId,
+      subgroup: null,
       name: item.name,
       description: item.description,
       templateKey: key,
@@ -194,6 +195,7 @@ function readStored(): CatalogState {
       items: Array.isArray(parsed.items)
         ? parsed.items.map((item) => ({
             ...item,
+            subgroup: typeof item.subgroup === "string" && item.subgroup.trim() ? item.subgroup.trim() : null,
             bagPrefs: Array.isArray(item.bagPrefs) ? item.bagPrefs : [],
           }))
         : base.items,

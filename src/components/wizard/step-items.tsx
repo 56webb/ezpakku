@@ -61,6 +61,7 @@ type ItemRow = {
   label: string;
   categoryId: string;
   categoryName: string;
+  subgroup?: string | null;
   itemId: string | null;
   note?: string;
   tags?: string[];
@@ -88,6 +89,7 @@ export function StepItems({
         .map((item) => ({
           id: item.id,
           categoryId: item.categoryId,
+          subgroup: item.subgroup ?? null,
           name: item.name,
           note: item.note || item.description || "",
           tags: item.tags,
@@ -98,6 +100,7 @@ export function StepItems({
       .map((item) => ({
         id: item.id,
         categoryId: item.categoryId,
+        subgroup: null as string | null,
         name: item.name,
         note: item.description || "",
         tags: [] as string[],
@@ -239,6 +242,7 @@ export function StepItems({
             label: item.name,
             categoryId: category.id,
             categoryName: category.name,
+            subgroup: item.subgroup ?? null,
             itemId: item.id,
             note: item.note || undefined,
             tags: item.tags.length > 0 ? item.tags : undefined,
@@ -769,7 +773,7 @@ export function StepItems({
                   </button>
                   {expanded ? (
                     <div className="border-t border-[var(--line-soft)] bg-white">
-                      {groupBySubgroup(category.id, list, (row) => row.label).map((group) => (
+                      {groupBySubgroup(category.id, list, (row) => row.label, (row) => row.subgroup).map((group) => (
                         <div key={group.label || "default"}>
                           {group.label ? (
                             <p className="border-b border-[var(--line-soft)] bg-[var(--paper)]/90 px-3.5 py-1.5 text-[11px] font-extrabold tracking-wide text-[var(--ink-muted)]">
@@ -829,7 +833,7 @@ export function StepItems({
             {displayedRows.length > 0 ? (
               !q && activeTab !== "special" && activeTab !== "all" ? (
                 <div>
-                  {groupBySubgroup(activeTab, displayedRows, (row) => row.label).map((group) => (
+                  {groupBySubgroup(activeTab, displayedRows, (row) => row.label, (row) => row.subgroup).map((group) => (
                     <div key={group.label || "default"}>
                       {group.label ? (
                         <p className="border-b border-[var(--line-soft)] bg-[var(--paper)]/90 px-3.5 py-1.5 text-[11px] font-extrabold tracking-wide text-[var(--ink-muted)]">

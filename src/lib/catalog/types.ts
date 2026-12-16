@@ -14,6 +14,8 @@ export type CatalogAffiliate = {
 export type CatalogItemRow = {
   id: string;
   categoryId: string;
+  /** 選填子分組小標（由 /rymin 指定；留白時自動依預設對照表歸組）。 */
+  subgroup?: string | null;
   name: string;
   description: string;
   templateKey: string | null;

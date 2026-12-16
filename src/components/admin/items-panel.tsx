@@ -7,7 +7,12 @@ import { newId } from "@/components/admin/utils";
 import { useCatalog, useCatalogActions } from "@/hooks/use-catalog";
 import { categoryName } from "@/lib/catalog/local";
 import type { CatalogAffiliate, CatalogItemRow } from "@/lib/catalog/types";
-import { canonicalItemRank, groupBySubgroup } from "@/lib/item-subgroups";
+import {
+  canonicalItemRank,
+  getSubgroupOptions,
+  groupBySubgroup,
+  resolveDefaultSubgroup,
+} from "@/lib/item-subgroups";
 import { SAFETY_TAGS } from "@/lib/rules/generator";
 import { systemCategories } from "@/lib/seed";
 
@@ -17,6 +22,7 @@ function buildBlankItem(sortOrder: number, presetName = ""): CatalogItemRow {
   return {
     id: newId("item"),
     categoryId: systemCategories[0].id,
+    subgroup: null,
     name: presetName,
     description: "",
     templateKey: null,
@@ -78,6 +84,7 @@ export function ItemsPanel({
           item.name.toLowerCase().includes(q) ||
           item.description.toLowerCase().includes(q) ||
           item.note.toLowerCase().includes(q) ||
+          (item.subgroup ?? "").toLowerCase().includes(q) ||
           categoryName(item.categoryId).toLowerCase().includes(q)
         );
       })
@@ -205,7 +212,7 @@ export function ItemsPanel({
       {filtered.length > 0 ? (
         !query.trim() && categoryFilter !== "all" ? (
           <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
-            {groupBySubgroup(categoryFilter, filtered, (item) => item.name).map((group) => (
+            {groupBySubgroup(categoryFilter, filtered, (item) => item.name, (item) => item.subgroup).map((group) => (
               <div key={group.label || "default"}>
                 {group.label ? (
                   <p className="border-b border-[var(--line-soft)] bg-[var(--paper)]/90 px-3.5 py-1.5 text-[11px] font-extrabold tracking-wide text-[var(--ink-muted)]">
@@ -455,6 +462,12 @@ function ItemForm({
 }) {
   const [draft, setDraft] = useState(value);
   const activeAffiliates = affiliates.filter((entry) => entry.isActive);
+  const presetSubgroups = getSubgroupOptions(draft.categoryId);
+  const defaultSubgroup = resolveDefaultSubgroup(draft.categoryId, draft.name);
+  const initialCustomMode = Boolean(
+    value.subgroup && !getSubgroupOptions(value.categoryId).includes(value.subgroup),
+  );
+  const [customSubgroupMode, setCustomSubgroupMode] = useState(initialCustomMode);
 
   function toggleTag(tagId: string) {
     setDraft((prev) => ({
@@ -474,6 +487,7 @@ function ItemForm({
         onSave({
           ...draft,
           name: draft.name.trim(),
+          subgroup: draft.subgroup?.trim() || null,
           description: draft.description.trim(),
           note: draft.note.trim(),
           templateKey: draft.templateKey?.trim() || null,
@@ -497,7 +511,14 @@ function ItemForm({
           所屬分類
           <select
             value={draft.categoryId}
-            onChange={(event) => setDraft({ ...draft, categoryId: event.target.value })}
+            onChange={(event) => {
+              const nextCat = event.target.value;
+              const nextPresets = getSubgroupOptions(nextCat);
+              const keepSubgroup =
+                draft.subgroup && nextPresets.includes(draft.subgroup) ? draft.subgroup : null;
+              setDraft({ ...draft, categoryId: nextCat, subgroup: keepSubgroup });
+              setCustomSubgroupMode(false);
+            }}
           >
             {systemCategories.map((category) => (
               <option key={category.id} value={category.id}>
@@ -517,6 +538,44 @@ function ItemForm({
             <option value="main">主行李箱</option>
           </select>
         </label>
+      </div>
+
+      {/* 子分組設定（支援選現有子分組或自訂） */}
+      <div className="flex flex-col gap-2">
+        <label className="wire-field">
+          子分組（顯示於分類內的小標）
+          <select
+            value={customSubgroupMode ? "__custom__" : (draft.subgroup ?? "")}
+            onChange={(event) => {
+              const v = event.target.value;
+              if (v === "__custom__") {
+                setCustomSubgroupMode(true);
+                setDraft({ ...draft, subgroup: draft.subgroup ?? "" });
+              } else {
+                setCustomSubgroupMode(false);
+                setDraft({ ...draft, subgroup: v || null });
+              }
+            }}
+          >
+            <option value="">
+              自動依預設（目前：{defaultSubgroup ?? "其他／自訂"}）
+            </option>
+            {presetSubgroups.map((label) => (
+              <option key={label} value={label}>
+                {label}
+              </option>
+            ))}
+            <option value="__custom__">＋ 自訂子分組名稱…</option>
+          </select>
+        </label>
+        {customSubgroupMode ? (
+          <input
+            value={draft.subgroup ?? ""}
+            onChange={(event) => setDraft({ ...draft, subgroup: event.target.value })}
+            placeholder="輸入自訂子分組小標，例如：生理用品、美髮工具"
+            className="w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+          />
+        ) : null}
       </div>
 
       <label className="wire-field">

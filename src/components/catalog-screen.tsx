@@ -130,7 +130,7 @@ export function CatalogScreen() {
           </p>
         ) : !q && activeCategory !== "all" ? (
           <div className="flex flex-col gap-4">
-            {groupBySubgroup(activeCategory, filteredItems, (item) => item.name).map((group) => (
+            {groupBySubgroup(activeCategory, filteredItems, (item) => item.name, (item) => item.subgroup).map((group) => (
               <div key={group.label || "default"} className="flex flex-col gap-2">
                 {group.label ? (
                   <p className="px-1 text-xs font-extrabold tracking-wide text-[var(--ink-muted)]">

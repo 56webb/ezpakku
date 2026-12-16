@@ -50,7 +50,7 @@ export const CATEGORY_SUBGROUPS: Record<string, readonly SubgroupDef[]> = {
       label: "洗沐與毛巾",
       items: ["洗髮精", "護髮乳", "沐浴乳", "洗面乳", "毛巾", "快乾浴巾", "速乾擦頭巾", "沐浴巾"],
     },
-    { label: "生理用品", items: ["衛生棉", "衛生棉條", "生理褲", "晚安褲"] },
+    { label: "生理用品", items: ["衛生棉", "衛生棉條", "生理褲", "安睡褲"] },
     { label: "刮除與理容", items: ["刮鬍刀", "除毛刀", "髮夾", "髮圈", "隨身鏡子", "粉刺棒"] },
     { label: "隨身清潔與工具", items: ["純水濕紙巾", "抽取式衛生紙", "棉花棒", "化妝棉", "洗臉海綿"] },
   ],
@@ -141,11 +141,33 @@ export function canonicalItemRank(categoryId: string, name: string): number {
   return 9999;
 }
 
-/** 將單一分類的物品列依子分組整理並排序；未知／自訂物品自動歸入最後「其他／自訂」區，絕不遺漏。 */
+/** 取得某分類下所有預設子分組名稱（供 /rymin 後台下拉選單使用）。 */
+export function getSubgroupOptions(categoryId: string): string[] {
+  return (CATEGORY_SUBGROUPS[categoryId] ?? []).map((def) => def.label);
+}
+
+/** 依預設名稱對照表推斷物品應屬的子分組（未對照到時回傳 null）。 */
+export function resolveDefaultSubgroup(categoryId: string, name: string): string | null {
+  const defs = CATEGORY_SUBGROUPS[categoryId];
+  if (!defs) return null;
+  const trimmed = name.trim();
+  for (const def of defs) {
+    if (def.items.includes(trimmed)) return def.label;
+  }
+  return null;
+}
+
+/**
+ * 將單一分類的物品列依子分組整理並排序：
+ * 1. 若物品本身有在 /rymin 指定 subgroup，優先歸入該子分組（支援現有子分組與自訂子分組）。
+ * 2. 否則依預設名稱對照表歸組並照標準順序排列。
+ * 3. 其餘未知／用戶自訂物品自動歸入最後「其他／自訂」區，絕不遺漏。
+ */
 export function groupBySubgroup<T>(
   categoryId: string,
   rows: readonly T[],
   getName: (row: T) => string,
+  getSubgroup?: (row: T) => string | null | undefined,
 ): { label: string; rows: T[] }[] {
   const defs = CATEGORY_SUBGROUPS[categoryId];
   if (!defs || defs.length === 0) {
@@ -157,9 +179,24 @@ export function groupBySubgroup<T>(
     order: new Map(def.items.map((name, i) => [name, i])),
     rows: [] as T[],
   }));
+  const bucketByLabel = new Map(buckets.map((b) => [b.label, b]));
+  const customBuckets = new Map<string, T[]>();
   const overflow: T[] = [];
 
   for (const row of rows) {
+    const explicit = getSubgroup?.(row)?.trim() || "";
+    if (explicit) {
+      const preset = bucketByLabel.get(explicit);
+      if (preset) {
+        preset.rows.push(row);
+      } else {
+        const list = customBuckets.get(explicit) ?? [];
+        list.push(row);
+        customBuckets.set(explicit, list);
+      }
+      continue;
+    }
+
     const name = getName(row).trim();
     const bucket = buckets.find((b) => b.order.has(name));
     if (bucket) {
@@ -174,6 +211,9 @@ export function groupBySubgroup<T>(
     if (b.rows.length === 0) continue;
     b.rows.sort((a, z) => (b.order.get(getName(a).trim()) ?? 999) - (b.order.get(getName(z).trim()) ?? 999));
     result.push({ label: b.label, rows: b.rows });
+  }
+  for (const [label, list] of customBuckets) {
+    if (list.length > 0) result.push({ label, rows: list });
   }
   if (overflow.length > 0) {
     result.push({ label: "其他／自訂", rows: overflow });

@@ -43,6 +43,7 @@ function mapItemRow(item: Record<string, unknown>, index: number): CatalogItemRo
   return {
     id: item.id as string,
     categoryId: item.category_id as string,
+    subgroup: typeof item.subgroup === "string" && item.subgroup.trim() ? item.subgroup.trim() : null,
     name: item.name as string,
     description: (item.description as string) ?? "",
     templateKey: (item.template_key as string | null) ?? null,
@@ -142,7 +143,7 @@ export async function fetchCloudCatalog(): Promise<Partial<CatalogState> | null>
       supabase
         .from("items")
         .select(
-          "id, category_id, name, description, template_key, default_bag, bag_prefs, tags, note, affiliate_id, affiliate_url, is_active, sort_order",
+          "id, category_id, subgroup, name, description, template_key, default_bag, bag_prefs, tags, note, affiliate_id, affiliate_url, is_active, sort_order",
         )
         .eq("is_active", true)
         .order("sort_order"),
@@ -196,7 +197,7 @@ export async function fetchAdminCloudCatalog(): Promise<AdminCloudFetchResult | 
       supabase
         .from("items")
         .select(
-          "id, category_id, name, description, template_key, default_bag, bag_prefs, tags, note, affiliate_id, affiliate_url, is_active, sort_order",
+          "id, category_id, subgroup, name, description, template_key, default_bag, bag_prefs, tags, note, affiliate_id, affiliate_url, is_active, sort_order",
         )
         .order("sort_order"),
       supabase.from("affiliates").select("id, key, label, url, platform, is_active").order("key"),
@@ -321,6 +322,7 @@ export async function publishCloudCatalog(
       const itemRows = normalizedItems.map((item) => ({
         id: item.id,
         category_id: item.categoryId,
+        subgroup: item.subgroup?.trim() || null,
         name: item.name.trim(),
         description: item.description.trim(),
         template_key: item.templateKey,

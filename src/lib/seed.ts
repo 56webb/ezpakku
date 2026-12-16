@@ -308,7 +308,7 @@ export const systemItems: CatalogItem[] = [
   item(itemIds.sanitaryPad, categoryIds.toiletry, "衛生棉", "依生理期準備"),
   item(itemIds.tampon, categoryIds.toiletry, "衛生棉條", "選用"),
   item(itemIds.periodUnderwear, categoryIds.toiletry, "生理褲", "生理期防護"),
-  item(itemIds.nightPeriodPants, categoryIds.toiletry, "晚安褲", "夜間防漏備用"),
+  item(itemIds.nightPeriodPants, categoryIds.toiletry, "安睡褲", "夜間防漏備用"),
   item(itemIds.cottonSwab, categoryIds.toiletry, "棉花棒", "盥洗清潔小物"),
   item(itemIds.cottonPad, categoryIds.toiletry, "化妝棉", "卸妝與濕敷"),
   item(itemIds.faceSponge, categoryIds.toiletry, "洗臉海綿", "洗臉清潔輔助"),
