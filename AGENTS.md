@@ -12,6 +12,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # EZpakku 專案開發與產品鐵律
 
+## 0. 線上真實用戶保護紅線（最高原則，絕不可違反）
+EZpakku **已有真實用戶在線使用**，任何更新都必須確保「**舊資料不遺失、舊版快取不崩潰、服務零中斷**」：
+- **資料庫只增不破壞（Expand-and-Contract）**：絕不對線上 Supabase 執行破壞性變更（不 `DROP TABLE`、不 `DROP COLUMN`、不刪除／改名既有 enum 值、不清空用戶資料表）。新增欄位一律提供安全預設值或允許 `NULL`。
+- **向下相容舊資料與舊快取**：讀取 `localStorage`（`STORAGE_KEY`、`DRAFT_KEY`）與雲端舊旅程時，必須對缺漏欄位做安全 fallback（例如舊版包型 `gear_bag`、`tote`、`packing_cube` 永遠保留顯示與圖示對照；舊草稿停在已隱藏步驟時自動安全導向）。
+- **API 與 RPC 契約相容**：擴充現有 RPC 或 API 時，新參數一律設預設值，不刪除既有回傳欄位，避免用戶手機尚未重整的舊前端在部署切換瞬間報錯。
+- **部署前強制驗收**：每次上線前必跑 `npm run lint && npm run typecheck && npm test -- --run && npm run build` 全部零錯誤才部署；嚴禁拿線上真實用戶資料做測試，測試一律使用本機環境或獨立測試帳號並事後清理。
+
 ## 1. 語言與文案規範（最高優先）
 - 全站自然語言、註解、文件與 Git Commit Message 一律使用**繁體中文（台灣用語）**，**絕不使用中國用語**。
 - 固定專有名詞：一律用「**託運**」（不用托運）、一律用「**包中包**」（不用袋中袋）、數位憑證區簡潔只稱「**電子檔**」。
