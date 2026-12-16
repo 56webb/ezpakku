@@ -154,7 +154,7 @@ export const TRAVEL_TYPES: { id: TravelType; label: string }[] = [
   { id: "onsen", label: "泡湯溫泉" },
   { id: "camping", label: "露營山系" },
   { id: "photo", label: "攝影追景" },
-  { id: "concert", label: "演唱會／追星" },
+  { id: "concert", label: "演唱會追星" },
 ];
 
 export const LUGGAGE_PLANS: { id: LuggagePlan; label: string }[] = [

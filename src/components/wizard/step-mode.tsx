@@ -89,7 +89,7 @@ export function StepMode({ draft, patch, openSlotsAfter, lockMode }: Props) {
           確定使用這個模式
         </button>
         <p className="mt-2 text-center text-[11px] font-medium text-[var(--ink-muted)]">
-          不確定怎麼選？多數旅人會從「通用範本」開始，產生後都能自由微調。
+          建立完成後，所有包包與物品仍可隨時自由增減與調整。
         </p>
       </div>
     </div>

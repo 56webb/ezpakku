@@ -114,7 +114,8 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   // 互動式說明（Spotlight Tour）
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStepIndex, setTourStepIndex] = useState(0);
-  const [tourDontShowAgain, setTourDontShowAgain] = useState(false);
+  const [tourDontShowAgain, setTourDontShowAgain] = useState(true);
+  const tourAutoOpenedRef = useRef(false);
   const progressCardRef = useRef<HTMLElement | null>(null);
   const addBagBtnRef = useRef<HTMLButtonElement | null>(null);
   const firstBagCardRef = useRef<HTMLElement | null>(null);
@@ -215,20 +216,25 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     [],
   );
 
-  // 第一次進入清單頁自動展開聚光燈互動教學
+  // 第一次進入清單頁自動展開聚光燈互動教學（同頁最多自動展開一次，避免操作中途重複跳出）
+  const activeJourneyId = journey?.id ?? null;
   useEffect(() => {
-    if (!journey || typeof window === "undefined") return;
+    if (!activeJourneyId || tourAutoOpenedRef.current || typeof window === "undefined") return;
     try {
-      if (window.localStorage.getItem(JOURNEY_TOUR_STORAGE_KEY) === "1") return;
+      if (window.localStorage.getItem(JOURNEY_TOUR_STORAGE_KEY) === "1") {
+        tourAutoOpenedRef.current = true;
+        return;
+      }
     } catch {
       return;
     }
+    tourAutoOpenedRef.current = true;
     const timer = window.setTimeout(() => {
       setTourStepIndex(0);
       setTourOpen(true);
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [journey]);
+  }, [activeJourneyId]);
 
   // 打包進度跨過 90% 且仍有未收物品時，貼心詢問是否加入「出發前行事曆提醒」
   useEffect(() => {
