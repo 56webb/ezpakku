@@ -206,6 +206,7 @@ export const itemIds = {
   milkPowder: itemId(187),
   babyBottle: itemId(188),
   comfortToy: itemId(189),
+  thermalPants: itemId(190),
 } as const;
 
 export const systemCategories: Category[] = [
@@ -226,34 +227,37 @@ const affiliate = (slug: string) => `https://example.com/go/${slug}`;
 
 /** 全系統預設物品清單（道地台灣用語、嚴格單一明確品項無斜線） */
 export const systemItems: CatalogItem[] = [
-  // ============ 衣物 ============
-  item(itemIds.underwear, categoryIds.clothes, "內褲", "依行程天數準備"),
-  item(itemIds.disposableUnderwear, categoryIds.clothes, "免洗內褲", "長途旅行備用"),
-  item(itemIds.bras, categoryIds.clothes, "內衣", "依天數準備"),
-  item(itemIds.braTop, categoryIds.clothes, "Bra top", "層次穿搭"),
+  // ============ 衣物（由上而下、由外而裡） ============
+  item(itemIds.sunHat, categoryIds.clothes, "遮陽帽", "強烈日照防曬"),
+  item(itemIds.beanie, categoryIds.clothes, "毛帽", "寒冷或滑雪行程"),
+  item(itemIds.scarfSet, categoryIds.clothes, "圍巾", "低溫防風"),
+  item(itemIds.photoShawl, categoryIds.clothes, "披肩", "保暖或搭配"),
+  item(itemIds.gloves, categoryIds.clothes, "手套", "寒冷天氣"),
+  item(itemIds.heavyCoat, categoryIds.clothes, "厚外套", "冬季低溫行程"),
+  item(itemIds.windbreaker, categoryIds.clothes, "防風外套", "溫差大或戶外行程"),
+  item(itemIds.fleece, categoryIds.clothes, "刷毛外套", "登山或中層保暖"),
+  item(itemIds.jacket, categoryIds.clothes, "薄外套", "晚上或冷氣房"),
   item(itemIds.shirt, categoryIds.clothes, "上衣", "依天數替換"),
+  item(itemIds.thermal, categoryIds.clothes, "發熱衣", "低溫行程保暖"),
+  item(itemIds.braTop, categoryIds.clothes, "Bra top", "層次穿搭"),
+  item(itemIds.bras, categoryIds.clothes, "內衣", "依天數準備"),
+  item(itemIds.invisibleBra, categoryIds.clothes, "隱形胸罩", "搭配禮服或拍攝"),
+  item(itemIds.jumpsuit, categoryIds.clothes, "洋裝", "晚宴或拍照穿搭"),
+  item(itemIds.suit, categoryIds.clothes, "正式服裝", "商務或正式場合"),
+  item(itemIds.pajamas, categoryIds.clothes, "睡衣", "住宿舒適穿著"),
+  item(itemIds.swimsuit, categoryIds.clothes, "泳衣", "海邊、泳池或溫泉"),
   item(itemIds.pants, categoryIds.clothes, "長褲", "日常穿搭"),
   item(itemIds.shorts, categoryIds.clothes, "短褲", "炎熱或海島行程"),
   item(itemIds.skirt, categoryIds.clothes, "裙子", "日常或拍照穿搭"),
-  item(itemIds.socks, categoryIds.clothes, "襪子", "依天數準備"),
-  item(itemIds.pajamas, categoryIds.clothes, "睡衣", "住宿舒適穿著"),
-  item(itemIds.thermal, categoryIds.clothes, "發熱衣", "低溫行程保暖"),
-  item(itemIds.scarfSet, categoryIds.clothes, "圍巾", "低溫防風"),
-  item(itemIds.beanie, categoryIds.clothes, "毛帽", "寒冷或滑雪行程"),
-  item(itemIds.gloves, categoryIds.clothes, "手套", "寒冷天氣"),
-  item(itemIds.jacket, categoryIds.clothes, "薄外套", "晚上或冷氣房"),
-  item(itemIds.fleece, categoryIds.clothes, "刷毛外套", "登山或中層保暖"),
-  item(itemIds.heavyCoat, categoryIds.clothes, "厚外套", "冬季低溫行程"),
-  item(itemIds.windbreaker, categoryIds.clothes, "防風外套", "溫差大或戶外行程"),
-  item(itemIds.photoShawl, categoryIds.clothes, "披肩", "保暖或搭配"),
-  item(itemIds.swimsuit, categoryIds.clothes, "泳衣", "海邊、泳池或溫泉"),
-  item(itemIds.suit, categoryIds.clothes, "正式服裝", "商務或正式場合"),
-  item(itemIds.outfit, categoryIds.clothes, "約會套裝", "晚宴或拍照穿搭"),
-  item(itemIds.jumpsuit, categoryIds.clothes, "洋裝", "晚宴或拍照穿搭"),
+  item(itemIds.thermalPants, categoryIds.clothes, "發熱褲", "冬季低溫或滑雪保暖"),
+  item(itemIds.underwear, categoryIds.clothes, "內褲", "依行程天數準備"),
+  item(itemIds.disposableUnderwear, categoryIds.clothes, "免洗內褲", "長途旅行備用"),
   item(itemIds.walkingShoes, categoryIds.clothes, "運動鞋", "長距離步行"),
-  item(itemIds.casualSlippers, categoryIds.clothes, "拖鞋", "海邊或輕鬆外出"),
-  item(itemIds.sandals, categoryIds.clothes, "涼鞋", "夏季或戲水行程"),
   item(itemIds.formalShoes, categoryIds.clothes, "正式皮鞋", "商務或儀式場合"),
+  item(itemIds.sandals, categoryIds.clothes, "涼鞋", "夏季或戲水行程"),
+  item(itemIds.casualSlippers, categoryIds.clothes, "拖鞋", "海邊或輕鬆外出"),
+  item(itemIds.socks, categoryIds.clothes, "襪子", "依天數準備"),
+  item(itemIds.outfit, categoryIds.clothes, "約會套裝", "晚宴或拍照穿搭", null, false),
 
   // ============ 盥洗 ============
   item(itemIds.toothbrush, categoryIds.toiletry, "牙刷", "個人盥洗"),
@@ -273,7 +277,6 @@ export const systemItems: CatalogItem[] = [
   item(itemIds.nightPeriodPants, categoryIds.toiletry, "晚安褲", "夜間防漏備用"),
   item(itemIds.cottonSwab, categoryIds.toiletry, "棉花棒", "盥洗清潔小物"),
   item(itemIds.cottonPad, categoryIds.toiletry, "化妝棉", "卸妝與濕敷"),
-  item(itemIds.makeupSponge, categoryIds.toiletry, "化妝海綿", "上妝工具"),
   item(itemIds.faceSponge, categoryIds.toiletry, "洗臉海綿", "洗臉清潔輔助"),
   item(itemIds.pocketMirror, categoryIds.toiletry, "隨身鏡子", "外出補妝用"),
   item(itemIds.hairClip, categoryIds.toiletry, "髮夾", "髮型固定"),
@@ -311,6 +314,7 @@ export const systemItems: CatalogItem[] = [
   item(itemIds.browPencil, categoryIds.makeup, "眉筆", "眉型描繪"),
   item(itemIds.contour, categoryIds.makeup, "修容餅", "立體輪廓"),
   item(itemIds.makeupBrushes, categoryIds.makeup, "化妝刷具組", "上妝工具"),
+  item(itemIds.makeupSponge, categoryIds.makeup, "化妝海綿", "上妝工具"),
   item(itemIds.blush, categoryIds.makeup, "腮紅", "增加氣色"),
   item(itemIds.mascara, categoryIds.makeup, "睫毛膏", "眼妝"),
   item(itemIds.lipstick, categoryIds.makeup, "唇膏", "日常或正式場合"),
@@ -403,7 +407,6 @@ export const systemItems: CatalogItem[] = [
   item(itemIds.umbrella, categoryIds.misc, "雨傘", "防雨或遮陽"),
   item(itemIds.raincoat, categoryIds.misc, "輕便雨衣", "遊樂園或戶外雨天"),
   item(itemIds.sunglasses, categoryIds.misc, "太陽眼鏡", "強光或開車防曬"),
-  item(itemIds.sunHat, categoryIds.misc, "遮陽帽", "強烈日照防曬"),
   item(itemIds.heatPack, categoryIds.misc, "暖暖包", "寒冷戶外保暖"),
   item(itemIds.neckPillow, categoryIds.misc, "頸枕", "長途飛行或車程"),
   item(itemIds.eyeMask, categoryIds.misc, "眼罩", "機上或飯店助眠"),
@@ -427,9 +430,6 @@ export const systemItems: CatalogItem[] = [
   item(itemIds.milkPowder, categoryIds.misc, "奶粉", "親子出遊備品"),
   item(itemIds.babyBottle, categoryIds.misc, "奶瓶", "親子出遊備品"),
   item(itemIds.comfortToy, categoryIds.misc, "安撫玩具", "親子搭機與車程安撫"),
-
-  // ============ 活動拍攝 ============
-  item(itemIds.invisibleBra, categoryIds.event, "隱形胸罩", "搭配禮服或拍攝"),
 ];
 
 function item(
@@ -438,6 +438,7 @@ function item(
   name: string,
   description: string,
   affiliateUrl: string | null = null,
+  isActive = true,
 ): CatalogItem {
   return {
     id,
@@ -445,6 +446,6 @@ function item(
     name,
     description,
     affiliateUrl,
-    isActive: true,
+    isActive,
   };
 }

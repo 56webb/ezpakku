@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useCatalog } from "@/hooks/use-catalog";
 import { fetchCloudCatalog } from "@/lib/catalog/cloud";
 import { updateCatalog } from "@/lib/catalog/local";
+import { canonicalItemRank, groupBySubgroup } from "@/lib/item-subgroups";
 import { SAFETY_TAGS } from "@/lib/rules/generator";
 import { systemCategories } from "@/lib/seed";
 import { IconSearch } from "@/components/icons";
@@ -36,16 +37,29 @@ export function CatalogScreen() {
   }, []);
 
   const q = query.trim().toLowerCase();
+  const visibleCategories = useMemo(
+    () => systemCategories.filter((cat) => items.some((item) => item.categoryId === cat.id)),
+    [items],
+  );
   const filteredItems = useMemo(
     () =>
-      items.filter((item) => {
-        if (activeCategory !== "all" && item.categoryId !== activeCategory) return false;
-        if (!q) return true;
-        return (
-          item.name.toLowerCase().includes(q) ||
-          (item.description ?? "").toLowerCase().includes(q)
-        );
-      }),
+      items
+        .filter((item) => {
+          if (activeCategory !== "all" && item.categoryId !== activeCategory) return false;
+          if (!q) return true;
+          return (
+            item.name.toLowerCase().includes(q) ||
+            (item.description ?? "").toLowerCase().includes(q)
+          );
+        })
+        .sort((a, b) => {
+          if (a.categoryId !== b.categoryId) {
+            const ca = systemCategories.findIndex((c) => c.id === a.categoryId);
+            const cb = systemCategories.findIndex((c) => c.id === b.categoryId);
+            return ca - cb;
+          }
+          return canonicalItemRank(a.categoryId, a.name) - canonicalItemRank(b.categoryId, b.name);
+        }),
     [activeCategory, items, q],
   );
 
@@ -90,7 +104,7 @@ export function CatalogScreen() {
             >
               全部
             </button>
-            {systemCategories.map((category) => (
+            {visibleCategories.map((category) => (
               <button
                 key={category.id}
                 type="button"
@@ -114,6 +128,73 @@ export function CatalogScreen() {
           <p className="wire-card py-8 text-center text-sm font-medium text-[var(--ink-soft)]">
             沒有符合條件的物品。
           </p>
+        ) : !q && activeCategory !== "all" ? (
+          <div className="flex flex-col gap-4">
+            {groupBySubgroup(activeCategory, filteredItems, (item) => item.name).map((group) => (
+              <div key={group.label || "default"} className="flex flex-col gap-2">
+                {group.label ? (
+                  <p className="px-1 text-xs font-extrabold tracking-wide text-[var(--ink-muted)]">
+                    {group.label}
+                  </p>
+                ) : null}
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {group.rows.map((item) => {
+                    const catName =
+                      systemCategories.find((c) => c.id === item.categoryId)?.name ?? "其他";
+                    const affiliate = item.affiliateId
+                      ? affiliates.find((entry) => entry.id === item.affiliateId && entry.isActive)
+                      : null;
+                    const url = affiliate?.url ?? item.affiliateUrl;
+                    const hasRealUrl = Boolean(url && !url.includes("example.com"));
+                    const tags = item.tags ?? [];
+
+                    return (
+                      <article key={item.id} className="wire-card flex flex-col justify-between gap-2">
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <h2 className="text-sm font-extrabold text-[var(--ink)]">{item.name}</h2>
+                            <span className="shrink-0 rounded-md bg-[var(--paper-subtle)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--ink-soft)]">
+                              {catName}
+                            </span>
+                          </div>
+                          {tags.length > 0 ? (
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              {tags.map((tagId) => {
+                                const tag = SAFETY_TAGS[tagId];
+                                return (
+                                  <span
+                                    key={tagId}
+                                    className={`tag-chip ${tag?.forbidChecked ? "is-danger" : ""}`}
+                                  >
+                                    {tag?.label ?? tagId}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          ) : null}
+                          {item.description ? (
+                            <p className="mt-1.5 text-xs leading-5 text-[var(--ink-soft)]">
+                              {item.description}
+                            </p>
+                          ) : null}
+                        </div>
+                        {hasRealUrl && url ? (
+                          <a
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-extrabold text-[var(--accent-strong)]"
+                          >
+                            精選推薦 ↗
+                          </a>
+                        ) : null}
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {filteredItems.map((item) => {

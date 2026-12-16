@@ -14,6 +14,7 @@ import { BagGlyph, BottomSheet, ToastBar } from "@/components/ui";
 import { recommendedCatalogItems } from "@/components/wizard/item-actions";
 import { useCatalog } from "@/hooks/use-catalog";
 import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
+import { groupBySubgroup } from "@/lib/item-subgroups";
 import { TRAVEL_TYPES, type TravelType } from "@/lib/rules/generator";
 import { clampQuantity, defaultQuantityForItem } from "@/lib/quantity";
 import { systemItems } from "@/lib/seed";
@@ -92,13 +93,15 @@ export function StepItems({
           tags: item.tags,
         }));
     }
-    return systemItems.map((item) => ({
-      id: item.id,
-      categoryId: item.categoryId,
-      name: item.name,
-      note: item.description || "",
-      tags: [] as string[],
-    }));
+    return systemItems
+      .filter((item) => item.isActive)
+      .map((item) => ({
+        id: item.id,
+        categoryId: item.categoryId,
+        name: item.name,
+        note: item.description || "",
+        tags: [] as string[],
+      }));
   }, [liveCatalog]);
 
   // 實體包包排前面、「電子檔」排最後，避免一進步驟 4 誤把實體物品裝進電子檔
@@ -673,7 +676,9 @@ export function StepItems({
             <span>全部物品</span>
           </button>
 
-          {categories.map((category) => {
+          {categories
+            .filter((category) => (allCategoryRowsMap.get(category.id)?.length ?? 0) > 0)
+            .map((category) => {
             const list = allCategoryRowsMap.get(category.id) ?? [];
             const selectedCount = list.filter((row) => Boolean(row.selection)).length;
             const active = activeTab === category.id;
@@ -763,9 +768,20 @@ export function StepItems({
                     />
                   </button>
                   {expanded ? (
-                    <ul className="divide-y divide-[var(--line-soft)] border-t border-[var(--line-soft)] bg-white px-3">
-                      {list.map((row) => renderItemRow(row, false))}
-                    </ul>
+                    <div className="border-t border-[var(--line-soft)] bg-white">
+                      {groupBySubgroup(category.id, list, (row) => row.label).map((group) => (
+                        <div key={group.label || "default"}>
+                          {group.label ? (
+                            <p className="border-b border-[var(--line-soft)] bg-[var(--paper)]/90 px-3.5 py-1.5 text-[11px] font-extrabold tracking-wide text-[var(--ink-muted)]">
+                              {group.label}
+                            </p>
+                          ) : null}
+                          <ul className="divide-y divide-[var(--line-soft)] px-3">
+                            {group.rows.map((row) => renderItemRow(row, false))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
                   ) : null}
                 </div>
               );
@@ -811,9 +827,26 @@ export function StepItems({
             ) : null}
 
             {displayedRows.length > 0 ? (
-              <ul className="divide-y divide-[var(--line-soft)] px-3">
-                {displayedRows.map((row) => renderItemRow(row, Boolean(q || activeTab === "special")))}
-              </ul>
+              !q && activeTab !== "special" && activeTab !== "all" ? (
+                <div>
+                  {groupBySubgroup(activeTab, displayedRows, (row) => row.label).map((group) => (
+                    <div key={group.label || "default"}>
+                      {group.label ? (
+                        <p className="border-b border-[var(--line-soft)] bg-[var(--paper)]/90 px-3.5 py-1.5 text-[11px] font-extrabold tracking-wide text-[var(--ink-muted)]">
+                          {group.label}
+                        </p>
+                      ) : null}
+                      <ul className="divide-y divide-[var(--line-soft)] px-3">
+                        {group.rows.map((row) => renderItemRow(row, false))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <ul className="divide-y divide-[var(--line-soft)] px-3">
+                  {displayedRows.map((row) => renderItemRow(row, Boolean(q || activeTab === "special")))}
+                </ul>
+              )
             ) : (
               <p className="px-4 py-8 text-center text-xs font-semibold text-[var(--ink-muted)]">
                 {q ? `找不到「${query}」，點右上角「＋ 新增物品」即可直接放進「${activeBag?.name}」` : "這個分類目前沒有物品"}

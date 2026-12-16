@@ -7,6 +7,7 @@ import { newId } from "@/components/admin/utils";
 import { useCatalog, useCatalogActions } from "@/hooks/use-catalog";
 import { categoryName } from "@/lib/catalog/local";
 import type { CatalogAffiliate, CatalogItemRow } from "@/lib/catalog/types";
+import { canonicalItemRank, groupBySubgroup } from "@/lib/item-subgroups";
 import { SAFETY_TAGS } from "@/lib/rules/generator";
 import { systemCategories } from "@/lib/seed";
 
@@ -67,18 +68,27 @@ export function ItemsPanel({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return items.filter((item) => {
-      if (categoryFilter !== "all" && item.categoryId !== categoryFilter) return false;
-      if (statusFilter === "inactive" && item.isActive) return false;
-      if (statusFilter === "affiliate" && !(item.affiliateId || item.affiliateUrl)) return false;
-      if (!q) return true;
-      return (
-        item.name.toLowerCase().includes(q) ||
-        item.description.toLowerCase().includes(q) ||
-        item.note.toLowerCase().includes(q) ||
-        categoryName(item.categoryId).toLowerCase().includes(q)
-      );
-    });
+    return items
+      .filter((item) => {
+        if (categoryFilter !== "all" && item.categoryId !== categoryFilter) return false;
+        if (statusFilter === "inactive" && item.isActive) return false;
+        if (statusFilter === "affiliate" && !(item.affiliateId || item.affiliateUrl)) return false;
+        if (!q) return true;
+        return (
+          item.name.toLowerCase().includes(q) ||
+          item.description.toLowerCase().includes(q) ||
+          item.note.toLowerCase().includes(q) ||
+          categoryName(item.categoryId).toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        if (a.categoryId !== b.categoryId) {
+          const ca = systemCategories.findIndex((c) => c.id === a.categoryId);
+          const cb = systemCategories.findIndex((c) => c.id === b.categoryId);
+          return ca - cb;
+        }
+        return canonicalItemRank(a.categoryId, a.name) - canonicalItemRank(b.categoryId, b.name);
+      });
   }, [items, query, categoryFilter, statusFilter]);
 
   if (!catalog) return null;
@@ -172,7 +182,9 @@ export function ItemsPanel({
           >
             全部分類（{items.length}）
           </button>
-          {systemCategories.map((cat) => (
+          {systemCategories
+            .filter((cat) => (categoryCounts.get(cat.id) ?? 0) > 0)
+            .map((cat) => (
             <button
               key={cat.id}
               type="button"
@@ -189,8 +201,96 @@ export function ItemsPanel({
         </div>
       </div>
 
-      {/* 物品清單 */}
+      {/* 物品清單（選單一分類且無搜尋字時，同步以淡灰子分組小標分區呈現） */}
       {filtered.length > 0 ? (
+        !query.trim() && categoryFilter !== "all" ? (
+          <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+            {groupBySubgroup(categoryFilter, filtered, (item) => item.name).map((group) => (
+              <div key={group.label || "default"}>
+                {group.label ? (
+                  <p className="border-b border-[var(--line-soft)] bg-[var(--paper)]/90 px-3.5 py-1.5 text-[11px] font-extrabold tracking-wide text-[var(--ink-muted)]">
+                    {group.label}（{group.rows.length}）
+                  </p>
+                ) : null}
+                <ul className="divide-y divide-[var(--line-soft)]">
+                  {group.rows.map((item) => {
+                    const aff = item.affiliateId ? affiliateMap.get(item.affiliateId) : null;
+                    return (
+                      <li
+                        key={item.id}
+                        className={`flex items-start justify-between gap-3 px-3.5 py-3 transition ${
+                          item.isActive ? "" : "bg-[var(--paper)]/70 opacity-75"
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-extrabold text-[var(--ink)]">{item.name}</span>
+                            {!item.isActive ? (
+                              <span className="rounded-full bg-[var(--warn-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--warn)]">
+                                已下架
+                              </span>
+                            ) : null}
+                            {aff || item.affiliateUrl ? (
+                              <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--accent-strong)]">
+                                導購{aff ? `：${aff.label}` : ""}
+                              </span>
+                            ) : null}
+                            {item.tags.map((tagId) => (
+                              <span
+                                key={tagId}
+                                className="rounded-full bg-[var(--paper-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--ink-soft)]"
+                              >
+                                {SAFETY_TAGS[tagId]?.label ?? tagId}
+                              </span>
+                            ))}
+                          </div>
+                          <p className="mt-0.5 text-xs text-[var(--ink-soft)]">
+                            {categoryName(item.categoryId)} · {item.defaultBag === "personal" ? "隨身" : "主行李"}
+                            {item.description ? ` · ${item.description}` : ""}
+                          </p>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            title={item.isActive ? "點此下架" : "點此重新上架"}
+                            onClick={() => {
+                              actions.upsertItem({ ...item, isActive: !item.isActive });
+                              onNotice(item.isActive ? `已下架「${item.name}」` : `已上架「${item.name}」`);
+                            }}
+                            className={`rounded-full border px-2 py-1 text-[11px] font-extrabold transition ${
+                              item.isActive
+                                ? "border-[#cfe3d9] bg-[var(--accent-soft)]/60 text-[var(--accent-strong)] hover:bg-[var(--accent-soft)]"
+                                : "border-[var(--line)] bg-white text-[var(--ink-muted)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                            }`}
+                          >
+                            {item.isActive ? "上架中" : "已下架"}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`編輯 ${item.name}`}
+                            onClick={() => setEditing(item)}
+                            className="icon-btn !h-8 !w-8 !rounded-lg"
+                          >
+                            <IconEdit size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`刪除 ${item.name}`}
+                            onClick={() => setDeleting(item)}
+                            className="icon-btn !h-8 !w-8 !rounded-lg text-[var(--warn)] hover:!border-[var(--warn)]"
+                          >
+                            <IconTrash size={14} />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ) : (
         <ul className="divide-y divide-[var(--line-soft)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
           {filtered.map((item) => {
             const aff = item.affiliateId ? affiliateMap.get(item.affiliateId) : null;
@@ -266,6 +366,7 @@ export function ItemsPanel({
             );
           })}
         </ul>
+        )
       ) : (
         <div className="wire-card py-10 text-center text-xs font-semibold text-[var(--ink-muted)]">
           沒有符合條件的物品
