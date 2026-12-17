@@ -4,12 +4,24 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { systemItems } from "@/lib/seed";
 import type { BagType } from "@/lib/types";
 
+export type PublicShareItem = {
+  id: string;
+  name: string;
+  itemId: string | null;
+  customName: string | null;
+  categoryId: string | null;
+  note: string;
+  tags: string[];
+  quantity: number;
+};
+
 type PublicShareBag = {
   id: string;
   name: string;
   type: BagType;
   color: string;
-  items: { id: string; name: string }[];
+  parentBagId: string | null;
+  items: PublicShareItem[];
 };
 
 export type PublicSharePayload =
@@ -25,6 +37,7 @@ export type PublicSharePayload =
         id: string;
         name: string;
         location: string;
+        purpose: string;
         days: number;
         startDate: string;
         endDate: string;
@@ -76,17 +89,17 @@ export async function GET(
   const [{ data: journey }, { data: bags }, { data: journeyItems }] = await Promise.all([
     admin
       .from("journeys")
-      .select("id, name, location, days, start_date, end_date")
+      .select("id, name, location, purpose, days, start_date, end_date")
       .eq("id", share.journey_id)
       .maybeSingle(),
     admin
       .from("bags")
-      .select("id, name, type, color, sort_order")
+      .select("id, name, type, color, sort_order, parent_bag_id")
       .eq("journey_id", share.journey_id)
       .order("sort_order", { ascending: true }),
     admin
       .from("journey_items")
-      .select("id, bag_id, item_id, custom_name, note, sort_order")
+      .select("id, bag_id, item_id, custom_name, category_id, tags, note, sort_order")
       .eq("journey_id", share.journey_id)
       .order("sort_order", { ascending: true }),
   ]);
@@ -119,6 +132,7 @@ export async function GET(
     name: bag.name as string,
     type: bag.type as BagType,
     color: (bag.color as string) || "#168F5A",
+    parentBagId: (bag.parent_bag_id as string | null) ?? null,
     items: (journeyItems ?? [])
       .filter((item) => item.bag_id === bag.id)
       .map((item) => {
@@ -126,10 +140,16 @@ export async function GET(
           (item.custom_name as string | null)?.trim() ||
           (item.item_id ? nameMap.get(item.item_id as string) : undefined) ||
           "未命名物品";
-        const { quantity } = decodeNoteWithQuantity(item.note as string | null | undefined);
+        const { note: cleanNote, quantity } = decodeNoteWithQuantity(item.note as string | null | undefined);
         return {
           id: item.id as string,
           name: quantity > 1 ? `${baseName} ×${quantity}` : baseName,
+          itemId: (item.item_id as string | null) ?? null,
+          customName: (item.custom_name as string | null)?.trim() || null,
+          categoryId: (item.category_id as string | null) ?? null,
+          note: cleanNote,
+          tags: Array.isArray(item.tags) ? (item.tags as string[]) : [],
+          quantity,
         };
       }),
   }));
@@ -142,6 +162,7 @@ export async function GET(
         id: journey.id as string,
         name: journey.name as string,
         location: (journey.location as string) || "",
+        purpose: (journey.purpose as string) || "",
         days: Number(journey.days ?? 1),
         startDate: (journey.start_date as string) || "",
         endDate: (journey.end_date as string) || "",

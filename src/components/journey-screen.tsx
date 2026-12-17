@@ -45,6 +45,7 @@ import {
   IconUnlock,
   IllustrationPackedDone,
 } from "@/components/icons";
+import { HomeDepartureCard } from "@/components/home-departure-card";
 import {
   BagColorPicker,
   BagGlyph,
@@ -123,12 +124,11 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   const firstBagCardRef = useRef<HTMLElement | null>(null);
   const headerActionsRef = useRef<HTMLDivElement | null>(null);
 
-  // 達 90% 出發前行事曆提醒 & 全部封箱匯出抽屜
+  // 出發前行事曆提醒（由離家檢查卡片開啟）& 全部封箱匯出抽屜
   const [reminderOpen, setReminderOpen] = useState(false);
   const [reminderDate, setReminderDate] = useState(() => journey?.startDate || todayISO());
   const [reminderTime, setReminderTime] = useState("07:00");
   const [allSealedOpen, setAllSealedOpen] = useState(false);
-  const prevProgressRef = useRef<number | null>(null);
   const prevAllSealedRef = useRef<boolean | null>(null);
 
   // 新增／編輯包包抽屜
@@ -279,30 +279,6 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     }, 450);
     return () => window.clearTimeout(timer);
   }, [activeJourneyId]);
-
-  // 打包進度跨過 90% 且仍有未收物品時，貼心詢問是否加入「出發前行事曆提醒」
-  useEffect(() => {
-    if (!journey) return;
-    const prev = prevProgressRef.current;
-    prevProgressRef.current = totalProgress;
-    if (prev === null) return;
-    if (prev < 90 && totalProgress >= 90 && remainingCount > 0) {
-      const storageKey = `ezpakku_reminder_prompted_${journey.id}`;
-      try {
-        if (window.localStorage.getItem(storageKey) === "1") return;
-        window.localStorage.setItem(storageKey, "1");
-      } catch {
-        // 忽略無痕模式儲存限制
-      }
-      const nextDate = journey.startDate || todayISO();
-      const timer = window.setTimeout(() => {
-        setReminderDate(nextDate);
-        setReminderTime("07:00");
-        setReminderOpen(true);
-      }, 240);
-      return () => window.clearTimeout(timer);
-    }
-  }, [journey, remainingCount, totalProgress]);
 
   // 全部包包封箱完成瞬間，彈出完成與匯出清單抽屜
   useEffect(() => {
@@ -1305,6 +1281,16 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                   </section>
                 );
               })}
+
+              {/* 離家檢查：固定顯示在最底下，單純讓用戶瀏覽或自由打勾，不影響行李進度 */}
+              <HomeDepartureCard
+                journeyId={journey.id}
+                onOpenCalendarReminder={() => {
+                  setReminderDate(journey.startDate || todayISO());
+                  setReminderTime("07:00");
+                  setReminderOpen(true);
+                }}
+              />
             </div>
           ) : (
             <section className="pack-bag-card">

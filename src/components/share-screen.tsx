@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import type { PublicSharePayload } from "@/app/api/share/[token]/route";
 import { isIsoDate, todayISO } from "@/lib/dates";
 import { bagsFor, itemsFor, journeyItemName, ownedJourneyCount, quoteCreate } from "@/lib/domain";
+import { systemCategories } from "@/lib/seed";
 import { useStore } from "@/lib/store";
 import { BrandLockup } from "@/components/brand-logo";
 import { IconChevronLeft, IconCopy } from "@/components/icons";
@@ -124,7 +125,7 @@ export function ShareScreen({ token }: { token: string }) {
             name: remote.journey.name,
             location: remote.journey.location,
             days: remote.journey.days,
-            canDirectCopy: false,
+            canDirectCopy: Boolean(store.user),
             bags: remote.bags,
           }
         : null;
@@ -230,7 +231,7 @@ export function ShareScreen({ token }: { token: string }) {
             ) : (
               <Link href={loginHref} data-testid="login-to-copy" className="wire-btn wire-btn-primary w-full">
                 <IconCopy size={16} />
-                <span>{store.user ? "登入同步並複製這份清單" : "免費登入並複製成我的清單"}</span>
+                <span>登入並複製成我的清單</span>
               </Link>
             )}
           </>
@@ -247,7 +248,7 @@ export function ShareScreen({ token }: { token: string }) {
                 旅伴邀請你共同編輯這份打包清單
               </p>
               <p className="text-xs leading-5 text-[var(--ink-soft)]">
-                使用 Google 或 LINE 免費登入後，即可即時一起勾選與整理行李（不佔用你的免費旅程欄位）。
+                使用 Google 或 LINE 登入後，即可即時一起勾選與整理行李（不佔用你的旅程欄位）。
               </p>
               <Link href={loginHref} className="wire-btn wire-btn-primary w-full max-w-xs">
                 登入加入共編
@@ -262,18 +263,70 @@ export function ShareScreen({ token }: { token: string }) {
           className="flex flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!localJourney) return;
             if (!isIsoDate(copyDate)) {
               setCopyError("請選出發日");
               return;
             }
-            const result = store.copy(localJourney.id, copyDate, token);
-            if (!result.ok) {
-              setCopyError(result.reason);
+            if (localJourney) {
+              const result = store.copy(localJourney.id, copyDate, token);
+              if (!result.ok) {
+                setCopyError(result.reason);
+                return;
+              }
+              setCopyOpen(false);
+              router.push(`/journey/${result.id}`);
               return;
             }
-            setCopyOpen(false);
-            router.push(`/journey/${result.id}`);
+            if (remote?.permission === "read_only") {
+              const bagIndexById = new Map<string, number>();
+              remote.bags.forEach((bag, idx) => bagIndexById.set(bag.id, idx));
+              const baseCategories = store.state.categories.length
+                ? store.state.categories
+                : systemCategories;
+              const fallbackCategoryId =
+                baseCategories[0]?.id ?? "10000000-0000-4000-8000-000000000006";
+
+              const result = store.commit({
+                name: remote.journey.name,
+                location: remote.journey.location || "旅行",
+                days: Math.max(1, remote.journey.days || 1),
+                purpose: remote.journey.purpose || "",
+                startDate: copyDate,
+                mode: "detail",
+                bags: remote.bags.map((bag) => ({
+                  name: bag.name,
+                  type: bag.type,
+                  color: bag.color,
+                  parentBagIndex: bag.parentBagId ? (bagIndexById.get(bag.parentBagId) ?? null) : null,
+                })),
+                categories: baseCategories.map((cat, idx) => ({
+                  id: cat.id,
+                  name: cat.name,
+                  isSystem: cat.isSystem,
+                  sortOrder: idx,
+                  collapseChecked: false,
+                })),
+                items: remote.bags.flatMap((bag, bagIndex) =>
+                  bag.items.map((item) => ({
+                    itemId: item.itemId,
+                    customName: item.itemId
+                      ? item.customName
+                      : item.customName || item.name.replace(/\s*×\d+$/, ""),
+                    categoryId: item.categoryId || fallbackCategoryId,
+                    bagIndex,
+                    note: item.note || "",
+                    tags: item.tags ?? [],
+                    quantity: item.quantity > 1 ? item.quantity : undefined,
+                  })),
+                ),
+              });
+              if (!result.ok) {
+                setCopyError(result.reason);
+                return;
+              }
+              setCopyOpen(false);
+              router.push(`/journey/${result.id}`);
+            }
           }}
         >
           <p className="text-xs leading-5 text-[var(--ink-soft)]">
