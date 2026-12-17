@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { startGoogleAuth, startLineAuth } from "@/lib/auth-client";
 import { LOGIN_DISCLAIMER } from "@/lib/constants";
 import { DEMO_USERS } from "@/lib/domain";
@@ -10,7 +10,14 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { useStore } from "@/lib/store";
 import { BrandLogo } from "@/components/brand-logo";
 import { IconAlert, IconBolt, IconGoogle, IconLine, IconUsers } from "@/components/icons";
-import { ErrorText, Phone } from "@/components/ui";
+import { InteractiveDemo } from "@/components/interactive-demo";
+import { BottomSheet, ErrorText, Phone } from "@/components/ui";
+
+const subscribeNoop = () => () => {};
+function detectInAppBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /Line\/|Instagram|Threads|FBAN|FBAV|FB_IAB|Twitter|MicroMessenger/i.test(navigator.userAgent);
+}
 
 function safeNext(value: string | null): string {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
@@ -56,6 +63,8 @@ export function LoginScreen() {
   const urlError = mapAuthError(params.get("error"));
   const [localError, setLocalError] = useState("");
   const [signingInProvider, setSigningInProvider] = useState<"google" | "line" | null>(null);
+  const [demoOpen, setDemoOpen] = useState(false);
+  const inAppBrowser = useSyncExternalStore(subscribeNoop, detectInAppBrowser, () => false);
   const cloudReady = isSupabaseConfigured();
   /** 正式站且 Supabase 就緒時隱藏示範帳；本機開發或尚未接雲端時保留測試帳 */
   const showDemoLogin = !cloudReady || process.env.NODE_ENV !== "production";
@@ -124,6 +133,31 @@ export function LoginScreen() {
               <span className="font-semibold">一鍵產生分享連結，與旅伴即時同步打包進度</span>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setDemoOpen(true)}
+            className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--accent)]/35 bg-[var(--accent-soft)]/50 px-4 py-3 text-left transition hover:bg-[var(--accent-soft)]"
+          >
+            <div>
+              <p className="text-xs font-black text-[var(--accent-strong)]">還沒用過？先免登入 30 秒互動試玩</p>
+              <p className="mt-0.5 text-[11px] font-semibold text-[var(--ink-soft)]">
+                親手點點看入境把關、包中包防呆解鎖與一鍵封箱
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-[var(--accent)] px-2.5 py-1 text-[11px] font-extrabold text-white">
+              試玩 →
+            </span>
+          </button>
+
+          {inAppBrowser ? (
+            <div className="rounded-2xl border border-[#f5c2c7] bg-[#fff5f5] px-3.5 py-2.5 text-xs leading-5 text-[#9f1239]">
+              <p className="font-extrabold">偵測到您正在 App 內建瀏覽器中開啟</p>
+              <p className="mt-0.5">
+                若要使用 <strong>Google 登入</strong>，請先點右上角「⋯」改用 Safari 或 Chrome 開啟（Google 安全政策會阻擋內建瀏覽器）；或直接使用下方 <strong>LINE 登入</strong>。
+              </p>
+            </div>
+          ) : null}
 
           {cloudReady ? (
             <div className="flex flex-col gap-2.5">
@@ -204,6 +238,14 @@ export function LoginScreen() {
           </Link>
         </footer>
       </main>
+
+      <BottomSheet
+        open={demoOpen}
+        title="30 秒互動試玩 EZpakku"
+        onClose={() => setDemoOpen(false)}
+      >
+        <InteractiveDemo compact />
+      </BottomSheet>
     </Phone>
   );
 }

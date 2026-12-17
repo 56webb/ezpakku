@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BrandLockup, BrandLogo } from "@/components/brand-logo";
+import { InteractiveDemo } from "@/components/interactive-demo";
 import {
   IconAlert,
   IconBolt,
@@ -52,26 +53,29 @@ export function SiteScreen() {
           </div>
         </section>
 
-        {/* 兩種打包節奏 */}
+        {/* 免登入 30 秒互動式試玩解說 */}
+        <InteractiveDemo />
+
+        {/* 核心特色 */}
         <section className="space-y-2.5">
-          <p className="brand-mark">TWO MODES</p>
+          <p className="brand-mark">WHY EZPAKKU</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <article className="wire-card flex flex-col gap-2">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
                 <IconBolt size={18} />
               </span>
-              <h2 className="text-base font-black text-[var(--ink)]">通用範本 · 約 1 分鐘</h2>
+              <h2 className="text-base font-black text-[var(--ink)]">30 國入境與自駕把關</h2>
               <p className="text-xs leading-6 text-[var(--ink-soft)]">
-                選定目的地國家、出發日與天數，系統依據當地平均氣候、電壓插頭與旅行類型自動配好包包與建議清單。
+                選好國家、天數與自駕需求，系統自動帶出當地簽證、Visit Japan Web、日文譯本或國際駕照等關鍵必帶文件。
               </p>
             </article>
             <article className="wire-card flex flex-col gap-2">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--gold-soft)] text-[var(--accent-gold)]">
                 <IconSliders size={18} />
               </span>
-              <h2 className="text-base font-black text-[var(--ink)]">細節控 · 精準配置</h2>
+              <h2 className="text-base font-black text-[var(--ink)]">獨家包中包防呆配置</h2>
               <p className="text-xs leading-6 text-[var(--ink-soft)]">
-                從 16 款現代旅行包款自由配置託運、隨身與包中包，自訂配色與分類順序，每件小物都清楚歸位。
+                從 16 款旅行包款自由配置託運、隨身與包中包；子包未收完前母箱自動上鎖，出國再內建專屬「電子檔」包。
               </p>
             </article>
           </div>
@@ -116,7 +120,7 @@ export function SiteScreen() {
           <p className="text-sm font-black text-[var(--ink)]">透明簡單的旅程欄位規則</p>
           <p className="flex items-center gap-2">
             <IconCheck size={14} className="shrink-0 text-[var(--accent)]" />
-            <span>每位旅人免費擁有 2 個旅程欄位，刪除舊行程即釋出空間重複使用。</span>
+            <span>每位旅人擁有 5 個旅程欄位，刪除舊行程即釋出空間重複使用。</span>
           </p>
           <p className="flex items-center gap-2">
             <IconCheck size={14} className="shrink-0 text-[var(--accent)]" />
