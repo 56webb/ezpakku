@@ -41,7 +41,7 @@ export function SiteScreen() {
             </p>
             <div className="flex flex-wrap gap-2 pt-2">
               <Link href="/new" className="wire-btn wire-btn-primary">
-                免費建立打包清單
+                開始整理我的行李
               </Link>
               <Link href="/" className="wire-btn">
                 前往我的清單
@@ -73,9 +73,9 @@ export function SiteScreen() {
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--gold-soft)] text-[var(--accent-gold)]">
                 <IconSliders size={18} />
               </span>
-              <h2 className="text-base font-black text-[var(--ink)]">獨家包中包防呆配置</h2>
+              <h2 className="text-base font-black text-[var(--ink)]">小包分類・輕鬆打包</h2>
               <p className="text-xs leading-6 text-[var(--ink-soft)]">
-                從 16 款旅行包款自由配置託運、隨身與包中包；子包未收完前母箱自動上鎖，出國再內建專屬「電子檔」包。
+                告別落落長的清單壓力！從 16 款旅行包款自由配置大箱與隨身小包，一次只收眼前這一袋，出國再內建專屬「電子檔」包。
               </p>
             </article>
           </div>

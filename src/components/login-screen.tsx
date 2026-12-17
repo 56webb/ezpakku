@@ -140,13 +140,13 @@ export function LoginScreen() {
             className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--accent)]/35 bg-[var(--accent-soft)]/50 px-4 py-3 text-left transition hover:bg-[var(--accent-soft)]"
           >
             <div>
-              <p className="text-xs font-black text-[var(--accent-strong)]">還沒用過？先免登入 30 秒互動試玩</p>
+              <p className="text-xs font-black text-[var(--accent-strong)]">還沒用過？先花 30 秒看看怎麼用</p>
               <p className="mt-0.5 text-[11px] font-semibold text-[var(--ink-soft)]">
-                親手點點看入境把關、包中包防呆解鎖與一鍵封箱
+                看看插座提醒與小包分類，怎麼讓打包變輕鬆
               </p>
             </div>
             <span className="shrink-0 rounded-full bg-[var(--accent)] px-2.5 py-1 text-[11px] font-extrabold text-white">
-              試玩 →
+              看看 →
             </span>
           </button>
 
@@ -241,7 +241,7 @@ export function LoginScreen() {
 
       <BottomSheet
         open={demoOpen}
-        title="30 秒互動試玩 EZpakku"
+        title="30 秒認識 EZpakku"
         onClose={() => setDemoOpen(false)}
       >
         <InteractiveDemo compact />
