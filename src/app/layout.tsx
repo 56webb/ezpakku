@@ -1,3 +1,4 @@
+import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import { Manrope, Noto_Sans_TC } from "next/font/google";
 import { StoreProvider } from "@/lib/store";
@@ -53,6 +54,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="zh-Hant-TW" className={`${manrope.variable} ${noto.variable}`}>
       <body style={{ fontFamily: "var(--font-manrope), var(--font-noto), sans-serif" }}>
         <StoreProvider>{children}</StoreProvider>
+        <Analytics />
       </body>
     </html>
   );
