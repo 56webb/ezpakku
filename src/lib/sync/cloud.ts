@@ -118,53 +118,76 @@ export function mergeCategories(
   return Array.from(byId.values()).sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
-/** 登入後以雲端旅程覆蓋正式帳資料；保留示範帳與「尚未完成初次上雲」的本機新旅程絕不蒸發。 */
+/** 登入後以雲端旅程覆蓋正式帳資料；若任一查詢失敗則原樣保留本機 state，絕不誤當成空清單洗白。 */
 export async function pullCloudIntoState(state: AppState, userId: string): Promise<AppState> {
   if (!isSupabaseConfigured() || isDemoUserId(userId)) return state;
-  const { createClient } = await import("@/lib/supabase/client");
-  const supabase = createClient();
+  try {
+    const { createClient } = await import("@/lib/supabase/client");
+    const supabase = createClient();
 
-  const [{ data: profile }, { data: journeysData }, { data: customCatsData }] = await Promise.all([
-    supabase
-      .from("users")
-      .select("id, name, email, points, slot_capacity, demo_points_claimed")
-      .eq("id", userId)
-      .maybeSingle(),
-    supabase.from("journeys").select("*"),
-    supabase
-      .from("categories")
-      .select("id, name, is_system, user_id, sort_order")
-      .eq("is_system", false)
-      .eq("user_id", userId),
-  ]);
+    const [
+      { data: profile, error: profileErr },
+      { data: journeysData, error: journeysErr },
+      { data: customCatsData, error: customCatsErr },
+    ] = await Promise.all([
+      supabase
+        .from("users")
+        .select("id, name, email, points, slot_capacity, demo_points_claimed")
+        .eq("id", userId)
+        .maybeSingle(),
+      supabase.from("journeys").select("*"),
+      supabase
+        .from("categories")
+        .select("id, name, is_system, user_id, sort_order")
+        .eq("is_system", false)
+        .eq("user_id", userId),
+    ]);
 
-  const journeys = (journeysData as DbJourney[] | null) ?? [];
-  const journeyIds = journeys.map((journey) => journey.id);
-  const cloudJourneyIdSet = new Set(journeyIds);
+    if (profileErr || journeysErr || customCatsErr) {
+      return state;
+    }
 
-  const emptyBags: DbBag[] = [];
-  const emptyItems: DbJourneyItem[] = [];
-  const emptyCats: DbJourneyCategory[] = [];
-  const emptyShares: DbShare[] = [];
+    const journeys = (journeysData as DbJourney[] | null) ?? [];
+    const journeyIds = journeys.map((journey) => journey.id);
+    const cloudJourneyIdSet = new Set(journeyIds);
 
-  const [{ data: bagsData }, { data: itemsData }, { data: catsData }, { data: sharesData }] = await Promise.all([
-    journeyIds.length ? supabase.from("bags").select("*").in("journey_id", journeyIds) : Promise.resolve({ data: emptyBags }),
-    journeyIds.length
-      ? supabase.from("journey_items").select("*").in("journey_id", journeyIds)
-      : Promise.resolve({ data: emptyItems }),
-    journeyIds.length
-      ? supabase.from("journey_categories").select("*").in("journey_id", journeyIds)
-      : Promise.resolve({ data: emptyCats }),
-    journeyIds.length
-      ? supabase.from("shares").select("*").in("journey_id", journeyIds)
-      : Promise.resolve({ data: emptyShares }),
-  ]);
+    const emptyBags: DbBag[] = [];
+    const emptyItems: DbJourneyItem[] = [];
+    const emptyCats: DbJourneyCategory[] = [];
+    const emptyShares: DbShare[] = [];
+
+    const [
+      { data: bagsData, error: bagsErr },
+      { data: itemsData, error: itemsErr },
+      { data: catsData, error: catsErr },
+      { data: sharesData, error: sharesErr },
+    ] = await Promise.all([
+      journeyIds.length
+        ? supabase.from("bags").select("*").in("journey_id", journeyIds)
+        : Promise.resolve({ data: emptyBags, error: null }),
+      journeyIds.length
+        ? supabase.from("journey_items").select("*").in("journey_id", journeyIds)
+        : Promise.resolve({ data: emptyItems, error: null }),
+      journeyIds.length
+        ? supabase.from("journey_categories").select("*").in("journey_id", journeyIds)
+        : Promise.resolve({ data: emptyCats, error: null }),
+      journeyIds.length
+        ? supabase.from("shares").select("*").in("journey_id", journeyIds)
+        : Promise.resolve({ data: emptyShares, error: null }),
+    ]);
+
+    if (bagsErr || itemsErr || catsErr || sharesErr) {
+      return state;
+    }
 
   const shares = (sharesData as DbShare[] | null) ?? [];
   const shareIds = shares.map((share) => share.id);
-  const { data: membersData } = shareIds.length
+  const { data: membersData, error: membersErr } = shareIds.length
     ? await supabase.from("share_members").select("*").in("share_id", shareIds)
-    : { data: [] as DbShareMember[] };
+    : { data: [] as DbShareMember[], error: null };
+  if (membersErr) {
+    return state;
+  }
 
   const cloudJourneys: Journey[] = journeys.map((journey) => ({
     id: journey.id,
@@ -297,11 +320,14 @@ export async function pullCloudIntoState(state: AppState, userId: string): Promi
         createdBy: share.created_by,
       })),
     ],
-    shareMembers: ((membersData as DbShareMember[] | null) ?? []).map((member) => ({
-      shareId: member.share_id,
-      userId: member.user_id,
-    })),
-  };
+      shareMembers: ((membersData as DbShareMember[] | null) ?? []).map((member) => ({
+        shareId: member.share_id,
+        userId: member.user_id,
+      })),
+    };
+  } catch {
+    return state;
+  }
 }
 
 /** 把本機新建的旅程送到雲端（create_journey RPC），回傳雲端 journey id。 */

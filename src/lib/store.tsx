@@ -70,7 +70,7 @@ type StoreValue = {
   travelDayCount: number;
   quote: ReturnType<typeof quoteCreate> | null;
   signInDemo: (userId: string) => void;
-  signOut: () => Promise<void>;
+  signOut: (options?: { force?: boolean }) => Promise<{ ok: boolean; pendingCount: number }>;
   flushPendingSync: () => Promise<{ remaining: number }>;
   grantDemoPoints: () => void;
   buySlot: () => ReturnType<typeof buySlot>;
@@ -453,9 +453,13 @@ function createStoreValue(state: AppState): StoreValue {
     signInDemo: (userId) => {
       updateAppState((current) => ({ ...current, sessionUserId: userId }));
     },
-    signOut: async () => {
+    signOut: async (options) => {
       await syncScheduler.flushAll();
       await flushOutbox(() => getAppSnapshot() ?? state, uploadNewJourney);
+      const pendingCount = listOutbox().length;
+      if (pendingCount > 0 && !options?.force) {
+        return { ok: false, pendingCount };
+      }
       clearDraft();
       clearOutbox();
       replacedJourneyIds.clear();
@@ -464,6 +468,7 @@ function createStoreValue(state: AppState): StoreValue {
         const { createClient } = await import("@/lib/supabase/client");
         await createClient().auth.signOut();
       }
+      return { ok: true, pendingCount: 0 };
     },
     grantDemoPoints: () => {
       if (!user) return;

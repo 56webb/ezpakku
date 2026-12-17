@@ -455,7 +455,7 @@ export function HomeScreen() {
                     setPendingSignOutCount(null);
                     setAccountOpen(false);
                     try {
-                      await store.signOut();
+                      await store.signOut({ force: true });
                     } finally {
                       setSigningOut(false);
                     }
@@ -474,13 +474,12 @@ export function HomeScreen() {
               onClick={async () => {
                 setSigningOut(true);
                 try {
-                  const { remaining } = await store.flushPendingSync();
-                  if (remaining > 0) {
-                    setPendingSignOutCount(remaining);
+                  const res = await store.signOut();
+                  if (!res.ok) {
+                    setPendingSignOutCount(res.pendingCount);
                     return;
                   }
                   setAccountOpen(false);
-                  await store.signOut();
                 } finally {
                   setSigningOut(false);
                 }
