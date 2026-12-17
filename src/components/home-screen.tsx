@@ -16,6 +16,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { zhTW } from "@/i18n/zh-TW";
 import { useStore } from "@/lib/store";
 import { useSyncNotice } from "@/lib/sync/status";
+import { AddToHomeBanner } from "@/components/add-to-home-banner";
 import { BrandLockup } from "@/components/brand-logo";
 import {
   IconCalendar,
@@ -178,6 +179,8 @@ export function HomeScreen() {
           </section>
 
           <ErrorText>{error}</ErrorText>
+
+          <AddToHomeBanner dismissible />
         </aside>
 
         {/* 右側旅程卡片列表 */}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddToHomeBanner } from "@/components/add-to-home-banner";
 import { BrandLockup, BrandLogo } from "@/components/brand-logo";
 import { InteractiveDemo } from "@/components/interactive-demo";
 import {
@@ -55,6 +56,9 @@ export function SiteScreen() {
 
         {/* 免登入 30 秒互動式試玩解說 */}
         <InteractiveDemo />
+
+        {/* 強力推薦加入手機主畫面 */}
+        <AddToHomeBanner />
 
         {/* 核心特色 */}
         <section className="space-y-2.5">
