@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { IconCatalog, IconCheck, IconLock } from "@/components/icons";
 import { playCheckSound } from "@/lib/sound";
+import { useStore } from "@/lib/store";
 
 type DemoTripId = "japan_drive" | "korea_winter" | "uk_city";
 
@@ -72,7 +73,15 @@ function GuidePointer({ text }: { text: string }) {
   );
 }
 
-export function InteractiveDemo({ compact = false }: { compact?: boolean }) {
+export function InteractiveDemo({
+  compact = false,
+  onFinish,
+}: {
+  compact?: boolean;
+  /** 若嵌入在 /login 抽屜內，點結束按鈕直接關閉抽屜回到登入鈕，避免先跳 /new 再被踢回 /login */
+  onFinish?: () => void;
+}) {
+  const { user } = useStore();
   const [step, setStep] = useState<1 | 2>(1);
   const [tripId, setTripId] = useState<DemoTripId>("japan_drive");
   const [hasSwitchedTrip, setHasSwitchedTrip] = useState(false);
@@ -384,9 +393,22 @@ export function InteractiveDemo({ compact = false }: { compact?: boolean }) {
               <p className="text-xs leading-5 text-[var(--ink-soft)]">
                 收好的清單還會自動記在手機裡，也能直接分享給旅伴一起對。
               </p>
-              <Link href="/new" className="wire-btn wire-btn-primary mt-1 w-full !min-h-[44px] text-sm">
-                開始整理我的行李 →
-              </Link>
+              {onFinish && !user ? (
+                <button
+                  type="button"
+                  onClick={onFinish}
+                  className="wire-btn wire-btn-primary mt-1 w-full !min-h-[44px] text-sm"
+                >
+                  去登入，開始整理我的行李 →
+                </button>
+              ) : (
+                <Link
+                  href={user ? "/new" : "/login?next=%2Fnew"}
+                  className="wire-btn wire-btn-primary mt-1 w-full !min-h-[44px] text-sm"
+                >
+                  {user ? "開始整理我的行李 →" : "前往登入，開始整理我的行李 →"}
+                </Link>
+              )}
             </div>
           ) : null}
         </div>

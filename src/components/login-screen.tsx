@@ -244,7 +244,7 @@ export function LoginScreen() {
         title="30 秒認識 EZpakku"
         onClose={() => setDemoOpen(false)}
       >
-        <InteractiveDemo compact />
+        <InteractiveDemo compact onFinish={() => setDemoOpen(false)} />
       </BottomSheet>
     </Phone>
   );
