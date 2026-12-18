@@ -8,9 +8,17 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 type Props = {
   onQuickAddItem: (name: string) => void;
+  onQuickAddGuide?: (country: string) => void;
 };
 
-export function OverviewPanel({ onQuickAddItem }: Props) {
+const SLOT_LABELS: Record<string, string> = {
+  area_a: "A 區物品旁",
+  area_b: "B 區電子檔",
+  area_c: "C 區入境須知",
+  blog_cta: "部落格導購",
+};
+
+export function OverviewPanel({ onQuickAddItem, onQuickAddGuide }: Props) {
   const catalog = useCatalog();
   const cloudReady = isSupabaseConfigured();
   const [stats, setStats] = useState<AdminStatsResponse | null>(null);
@@ -131,6 +139,142 @@ export function OverviewPanel({ onQuickAddItem }: Props) {
           <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
             共 {catalog.affiliates.filter((a) => a.isActive).length} 條啟用導購
           </span>
+        </div>
+      </div>
+
+      {/* 攻略與導購點擊排行 ＋ 熱門國家覆蓋率與斷鏈健檢 */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="wire-card flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-[var(--ink)]">攻略與導購點擊排行</h3>
+              <p className="mt-0.5 text-[11px] font-medium text-[var(--ink-soft)]">
+                自動排除管理員本人測試點擊，追蹤清單導流到部落格導購
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="tabular text-lg font-black text-[var(--accent)]">
+                {stats ? stats.clicksTotal : "—"}
+              </p>
+              <p className="text-[10.5px] font-semibold text-[var(--ink-muted)]">
+                {stats ? `近 7 天 ${stats.clicksLast7d} 次` : ""}
+              </p>
+            </div>
+          </div>
+
+          {stats ? (
+            <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-[var(--paper)] p-2 text-center">
+              {(["area_a", "area_b", "area_c", "blog_cta"] as const).map((slotKey) => (
+                <div key={slotKey} className="flex flex-col gap-0.5">
+                  <span className="text-[10px] font-bold text-[var(--ink-soft)]">
+                    {SLOT_LABELS[slotKey]}
+                  </span>
+                  <span className="tabular text-sm font-black text-[var(--ink)]">
+                    {stats.clicksBySlot[slotKey]}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {stats && stats.topClicks.length > 0 ? (
+            <ul className="divide-y divide-[var(--line-soft)]">
+              {stats.topClicks.map((entry, idx) => (
+                <li
+                  key={`${entry.slot}-${entry.targetUrl}-${idx}`}
+                  className="flex items-center justify-between gap-2 py-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="rounded-full bg-[var(--paper-subtle)] px-1.5 py-0.5 text-[10px] font-extrabold text-[var(--ink-soft)]">
+                        {SLOT_LABELS[entry.slot] ?? entry.slot}
+                      </span>
+                      {entry.country ? (
+                        <span className="rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-extrabold text-[var(--accent-strong)]">
+                          {entry.country}
+                        </span>
+                      ) : null}
+                      <span className="truncate text-xs font-bold text-[var(--ink)]">
+                        {entry.label}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="tabular shrink-0 text-xs font-black text-[var(--accent-strong)]">
+                    {entry.count} 次
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="py-4 text-center text-xs font-semibold text-[var(--ink-muted)]">
+              {loading ? "讀取中…" : "尚未有旅人點擊攻略或導購連結"}
+            </p>
+          )}
+        </div>
+
+        <div className="wire-card flex flex-col gap-3">
+          <div>
+            <h3 className="text-sm font-black text-[var(--ink)]">熱門國家攻略覆蓋率與斷鏈健檢</h3>
+            <p className="mt-0.5 text-[11px] font-medium text-[var(--ink-soft)]">
+              優先幫旅人最多、卻尚未覆蓋的出國國家補上文章
+            </p>
+          </div>
+
+          {stats && stats.brokenGuides.length > 0 ? (
+            <div className="rounded-xl border border-[#f5c2b8] bg-[#fff5f2] p-3">
+              <p className="text-[11px] font-extrabold text-[#a63420]">
+                發現 {stats.brokenGuides.length} 筆站內攻略連結異常（旅人點入會 404）
+              </p>
+              <ul className="mt-1.5 flex flex-col gap-1 text-[11.5px] text-[var(--ink)]">
+                {stats.brokenGuides.map((b) => (
+                  <li key={b.id} className="leading-4">
+                    <span className="font-extrabold">{b.title}</span>（{b.scopeLabel}）→{" "}
+                    <code className="rounded bg-white px-1 text-[10.5px]">{b.blogUrl}</code>{" "}
+                    <span className="font-bold text-[#a63420]">
+                      {b.reason === "draft" ? "文章尚未發布（草稿）" : "找不到對應文章"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : stats ? (
+            <div className="rounded-xl border border-[#cfe3d9] bg-[var(--accent-soft)]/35 px-3 py-2 text-[11px] font-bold text-[var(--accent-strong)]">
+              目前所有上架中的站內攻略連結皆正常，無 404 斷鏈。
+            </div>
+          ) : null}
+
+          {stats && stats.countryCoverage.length > 0 ? (
+            <ul className="divide-y divide-[var(--line-soft)]">
+              {stats.countryCoverage.map((row) => (
+                <li key={row.country} className="flex items-center justify-between gap-2 py-2">
+                  <div className="min-w-0">
+                    <span className="text-xs font-extrabold text-[var(--ink)]">{row.country}</span>
+                    <span className="tabular ml-2 text-[11px] font-semibold text-[var(--ink-muted)]">
+                      {row.journeyCount} 趟旅程
+                    </span>
+                  </div>
+                  {row.covered ? (
+                    <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-strong)]">
+                      已覆蓋 {row.activeGuideCount} 篇
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onQuickAddGuide?.(row.country)}
+                      className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--accent-gold)]/50 bg-[var(--gold-soft)] px-2.5 py-1 text-[11px] font-extrabold text-[var(--accent-gold)] transition hover:brightness-95"
+                    >
+                      <IconPlus size={11} />
+                      <span>補上攻略</span>
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="py-4 text-center text-xs font-semibold text-[var(--ink-muted)]">
+              {loading ? "讀取中…" : "尚無國外旅程紀錄"}
+            </p>
+          )}
         </div>
       </div>
 

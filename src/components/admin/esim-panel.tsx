@@ -67,14 +67,35 @@ function triggerShortLabel(condition: GuideTriggerCondition): string {
   return "";
 }
 
-export function EsimPanel({ onNotice }: { onNotice: (msg: string) => void }) {
+export function EsimPanel({
+  onNotice,
+  quickAddCountry,
+  onConsumeQuickAdd,
+}: {
+  onNotice: (msg: string) => void;
+  quickAddCountry?: string;
+  onConsumeQuickAdd?: () => void;
+}) {
   const [items, setItems] = useState<EsimRecommendation[]>([]);
   const [blogPosts, setBlogPosts] = useState<BlogPost[]>([]);
   const [topicFilter, setTopicFilter] = useState<"all" | GuideTopic>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [editing, setEditing] = useState<Draft | null>(null);
+  const [editing, setEditing] = useState<Draft | null>(() =>
+    quickAddCountry
+      ? {
+          ...EMPTY_DRAFT,
+          scopeType: "country",
+          scopeValue: quickAddCountry,
+          title: `${quickAddCountry} eSIM 實測攻略`,
+        }
+      : null,
+  );
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (quickAddCountry) onConsumeQuickAdd?.();
+  }, [quickAddCountry, onConsumeQuickAdd]);
 
   const reload = useCallback(async () => {
     try {

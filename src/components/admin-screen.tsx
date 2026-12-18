@@ -52,6 +52,7 @@ export function AdminScreen() {
   const actions = useCatalogActions();
   const [tab, setTab] = useState<Tab>("overview");
   const [quickAddName, setQuickAddName] = useState<string>("");
+  const [quickAddGuideCountry, setQuickAddGuideCountry] = useState<string>("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const cloudReady = isSupabaseConfigured();
@@ -256,6 +257,10 @@ export function AdminScreen() {
               setQuickAddName(name);
               setTab("items");
             }}
+            onQuickAddGuide={(country) => {
+              setQuickAddGuideCountry(country);
+              setTab("esim");
+            }}
           />
         ) : null}
         {tab === "items" ? (
@@ -267,7 +272,14 @@ export function AdminScreen() {
           />
         ) : null}
         {tab === "affiliates" ? <AffiliatesPanel onNotice={setMessage} /> : null}
-        {tab === "esim" ? <EsimPanel onNotice={setMessage} /> : null}
+        {tab === "esim" ? (
+          <EsimPanel
+            key={quickAddGuideCountry ? `qag-${quickAddGuideCountry}` : "esim-panel"}
+            quickAddCountry={quickAddGuideCountry}
+            onConsumeQuickAdd={() => setQuickAddGuideCountry("")}
+            onNotice={setMessage}
+          />
+        ) : null}
         {tab === "blog" ? <BlogPanel onNotice={setMessage} /> : null}
         {tab === "presets" ? <PresetsPanel onNotice={setMessage} /> : null}
         {tab === "rules" ? <RulesPanel onNotice={setMessage} /> : null}

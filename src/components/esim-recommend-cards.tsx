@@ -10,6 +10,7 @@ import {
   type EsimRecommendation,
   type GuideMatchContext,
 } from "@/lib/esim-recommendations";
+import { trackGuideClick, type ClickSlot } from "@/lib/track-click";
 
 let cachedRecommendations: EsimRecommendation[] | null = null;
 let inflightPromise: Promise<EsimRecommendation[]> | null = null;
@@ -76,22 +77,40 @@ function EsimActionLink({
   url,
   label,
   className,
+  track,
 }: {
   url: string;
   label: string;
   className: string;
+  track?: { slot: ClickSlot; title: string; country?: string; topic?: string };
 }) {
   const safeUrl = normalizeEsimUrl(url);
   if (!safeUrl) return null;
+  const handleClick = () => {
+    if (!track) return;
+    trackGuideClick({
+      slot: track.slot,
+      targetUrl: safeUrl,
+      label: track.title,
+      country: track.country,
+      topic: track.topic,
+    });
+  };
   if (safeUrl.startsWith("/")) {
     return (
-      <Link href={safeUrl} className={className}>
+      <Link href={safeUrl} onClick={handleClick} className={className}>
         {label}
       </Link>
     );
   }
   return (
-    <a href={safeUrl} target="_blank" rel="noopener noreferrer" className={className}>
+    <a
+      href={safeUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={handleClick}
+      className={className}
+    >
       {label}
     </a>
   );
@@ -126,7 +145,13 @@ function PromoCopyChip({ code }: { code: string }) {
 /**
  * B 區｜放在清單頁「電子檔」卡片內的精簡單張行前攻略小卡（優先 eSIM／旅平險／交通卡）
  */
-export function EsimSlimCard({ recommendation }: { recommendation: EsimRecommendation | null }) {
+export function EsimSlimCard({
+  recommendation,
+  countryLabel,
+}: {
+  recommendation: EsimRecommendation | null;
+  countryLabel?: string;
+}) {
   if (!recommendation) return null;
   const safeUrl = normalizeEsimUrl(recommendation.blogUrl);
   if (!safeUrl) return null;
@@ -160,6 +185,12 @@ export function EsimSlimCard({ recommendation }: { recommendation: EsimRecommend
         <EsimActionLink
           url={safeUrl}
           label={recommendation.ctaLabel || "看實測攻略"}
+          track={{
+            slot: "area_b",
+            title: recommendation.title,
+            country: countryLabel || recommendation.scopeValue,
+            topic: recommendation.topic,
+          }}
           className="shrink-0 rounded-full bg-[var(--ink)] px-3 py-1.5 text-[11px] font-extrabold text-white transition hover:opacity-90"
         />
       </div>
@@ -214,6 +245,12 @@ export function EsimDetailSection({
                 <EsimActionLink
                   url={safeUrl}
                   label={`${rec.ctaLabel || "看實測攻略"} →`}
+                  track={{
+                    slot: "area_c",
+                    title: rec.title,
+                    country: countryLabel || rec.scopeValue,
+                    topic: rec.topic,
+                  }}
                   className="inline-flex items-center rounded-full bg-[var(--accent)] px-3 py-1.5 text-[11px] font-extrabold text-white transition hover:brightness-105"
                 />
               </div>

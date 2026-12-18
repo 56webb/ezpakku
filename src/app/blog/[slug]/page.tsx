@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { BlogCtaLink } from "@/components/blog-cta-link";
 import { BlogMarkdown } from "@/components/blog-markdown";
 import { BrandLockup } from "@/components/brand-logo";
 import { IconChevronLeft } from "@/components/icons";
@@ -127,14 +128,12 @@ async function BlogPostContent({
                 {post.ctaLabel || "查看本文推薦好物"}
               </p>
             </div>
-            <a
+            <BlogCtaLink
               href={post.ctaUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="wire-btn wire-btn-primary shrink-0 !px-5 !text-xs"
-            >
-              前往查看 ↗
-            </a>
+              label={post.ctaLabel || "查看本文推薦好物"}
+              postTitle={post.title}
+              category={post.category}
+            />
           </section>
         ) : null}
 

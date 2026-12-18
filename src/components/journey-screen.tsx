@@ -7,7 +7,8 @@ import { useCatalog } from "@/hooks/use-catalog";
 import { useEditLock } from "@/hooks/use-edit-lock";
 import { BAG_COLORS, BAG_TYPES } from "@/lib/constants";
 import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
-import { matchGuideForItem, normalizeEsimUrl } from "@/lib/esim-recommendations";
+import { matchGuideForItem, normalizeEsimUrl, resolveEsimCountry } from "@/lib/esim-recommendations";
+import { trackGuideClick } from "@/lib/track-click";
 import { isIsoDate, todayISO } from "@/lib/dates";
 import {
   buildPackingText,
@@ -199,6 +200,10 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     location: journey?.location ?? "",
     purpose: journey?.purpose ?? "",
   });
+  const journeyCountryLabel = useMemo(
+    () => resolveEsimCountry(journey?.location ?? "").country ?? journey?.location ?? "",
+    [journey?.location],
+  );
 
   // 依 /rymin 發布的最新導購設定建立快速查詢表（依 itemId 與物品名稱皆可命中）
   const affiliateUrlMap = useMemo(() => {
@@ -621,7 +626,16 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                     <Link
                       href={affiliateUrl}
                       data-testid="item-affiliate-link"
-                      onClick={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        trackGuideClick({
+                          slot: "area_a",
+                          targetUrl: affiliateUrl,
+                          label: matchedGuide?.title || itemName,
+                          country: journeyCountryLabel,
+                          topic: matchedGuide?.topic || "item",
+                        });
+                      }}
                       className="inline-flex shrink-0 items-center rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
                     >
                       {guideBlogUrl ? `${matchedGuide?.ctaLabel || "看實測攻略"} →` : "推薦 ↗"}
@@ -632,7 +646,16 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                       target="_blank"
                       rel="noopener noreferrer"
                       data-testid="item-affiliate-link"
-                      onClick={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        trackGuideClick({
+                          slot: "area_a",
+                          targetUrl: affiliateUrl,
+                          label: matchedGuide?.title || itemName,
+                          country: journeyCountryLabel,
+                          topic: matchedGuide?.topic || "item",
+                        });
+                      }}
                       className="inline-flex shrink-0 items-center rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
                     >
                       {guideBlogUrl ? `${matchedGuide?.ctaLabel || "看實測攻略"} ↗` : "推薦 ↗"}
@@ -1254,7 +1277,12 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                     )}
 
                     {/* B 區：電子檔卡片內精簡呈現該國行前攻略（台灣國內自動隱藏） */}
-                    {isDigitalBag ? <EsimSlimCard recommendation={digitalGuide} /> : null}
+                    {isDigitalBag ? (
+                      <EsimSlimCard
+                        recommendation={digitalGuide}
+                        countryLabel={journeyCountryLabel}
+                      />
+                    ) : null}
 
                     {(() => {
                       const bagAllPacked = bagTotal > 0 && bagDone === bagTotal;
