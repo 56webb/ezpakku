@@ -13,13 +13,34 @@ import {
 } from "@/components/wizard/draft";
 import type { WizardItemCtx } from "@/components/wizard/item-ctx";
 
-export function preferredBagLocalId(draft: Draft, name: string, categoryId: string): string | null {
+export function preferredBagLocalId(
+  draft: Draft,
+  name: string,
+  categoryId: string,
+  itemId?: string | null,
+): string | null {
+  const catalogItems = getCatalogSnapshot()?.items ?? [];
+  const liveItem =
+    (itemId ? catalogItems.find((entry) => entry.id === itemId) : undefined) ??
+    catalogItems.find((entry) => entry.name.trim() === name.trim());
+  const prefs =
+    liveItem && liveItem.bagPrefs.length > 0
+      ? liveItem.bagPrefs
+      : bagPrefsForItem(name, categoryId, liveItem?.defaultBag === "personal");
+
+  // 若在 /rymin 物品庫指定放進「電子檔」，出國旅程直接分進電子檔；國內旅程無電子檔時自動退回實體包
+  if (prefs.includes("digital_docs")) {
+    const digitalBag = draft.bags.find((bag) => bag.type === "digital_docs");
+    if (digitalBag) return digitalBag.localId;
+  }
+
   const physicalBags = draft.bags.filter((bag) => bag.type !== "digital_docs");
   if (physicalBags.length === 0) return null;
-  const prefs = bagPrefsForItem(name, categoryId);
+  const physicalPrefs = prefs.filter((p) => p !== "digital_docs");
   const index = resolveBagIndex(
-    prefs,
+    physicalPrefs.length > 0 ? physicalPrefs : undefined,
     physicalBags.map((bag) => ({ type: bag.type, name: bag.name })),
+    liveItem?.defaultBag === "personal" ? "personal" : "main",
   );
   return physicalBags[index]?.localId ?? physicalBags[0]?.localId ?? null;
 }
@@ -45,29 +66,34 @@ export function recommendedCatalogItems(draft: Draft): {
   const seenItemIds = new Set<string>();
   const seenNames = new Set<string>();
   const list: { itemId: string | null; name: string; categoryId: string; note: string; tags: string[]; qty: number }[] = [];
+  const liveItems = getCatalogSnapshot()?.items ?? [];
   for (const item of generated.items) {
     const matchedId = matchCatalogItemId(item.customName, item.categoryId, systemItems);
     if (matchedId) {
       if (seenItemIds.has(matchedId)) continue;
       seenItemIds.add(matchedId);
       const catalogItem = systemItems.find((entry) => entry.id === matchedId);
+      const liveItem = liveItems.find((entry) => entry.id === matchedId);
+      const mergedTags = Array.from(new Set([...item.tags, ...(liveItem?.tags ?? [])]));
       list.push({
         itemId: matchedId,
-        name: catalogItem?.name ?? item.customName,
-        categoryId: catalogItem?.categoryId ?? item.categoryId,
-        note: item.note,
-        tags: item.tags,
+        name: liveItem?.name ?? catalogItem?.name ?? item.customName,
+        categoryId: liveItem?.categoryId ?? catalogItem?.categoryId ?? item.categoryId,
+        note: item.note || liveItem?.note || "",
+        tags: mergedTags,
         qty: item.qty,
       });
     } else {
       if (seenNames.has(item.customName)) continue;
       seenNames.add(item.customName);
+      const liveItem = liveItems.find((entry) => entry.name.trim() === item.customName.trim());
+      const mergedTags = Array.from(new Set([...item.tags, ...(liveItem?.tags ?? [])]));
       list.push({
-        itemId: null,
+        itemId: liveItem?.id ?? null,
         name: item.customName,
-        categoryId: item.categoryId,
-        note: item.note,
-        tags: item.tags,
+        categoryId: liveItem?.categoryId ?? item.categoryId,
+        note: item.note || liveItem?.note || "",
+        tags: mergedTags,
         qty: item.qty,
       });
     }
@@ -80,7 +106,7 @@ export function autoCheckRecommended(draft: Draft): DraftSelection[] {
   if (recommended.length > 0) {
     const selections: DraftSelection[] = [];
     for (const entry of recommended) {
-      const bagLocalId = preferredBagLocalId(draft, entry.name, entry.categoryId);
+      const bagLocalId = preferredBagLocalId(draft, entry.name, entry.categoryId, entry.itemId);
       if (!bagLocalId) continue;
       selections.push({
         localId: crypto.randomUUID(),
@@ -105,7 +131,7 @@ export function autoCheckRecommended(draft: Draft): DraftSelection[] {
   for (const itemId of ids) {
     const item = systemItems.find((entry) => entry.id === itemId);
     if (!item) continue;
-    const bagLocalId = preferredBagLocalId(draft, item.name, item.categoryId);
+    const bagLocalId = preferredBagLocalId(draft, item.name, item.categoryId, item.id);
     if (!bagLocalId) continue;
     selections.push({
       localId: crypto.randomUUID(),

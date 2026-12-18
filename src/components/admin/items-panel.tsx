@@ -7,6 +7,7 @@ import { newId } from "@/components/admin/utils";
 import { useCatalog, useCatalogActions } from "@/hooks/use-catalog";
 import { categoryName } from "@/lib/catalog/local";
 import type { CatalogAffiliate, CatalogItemRow } from "@/lib/catalog/types";
+import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
 import {
   canonicalItemRank,
   getSubgroupOptions,
@@ -245,14 +246,23 @@ export function ItemsPanel({
                             {item.tags.map((tagId) => (
                               <span
                                 key={tagId}
-                                className="rounded-full bg-[var(--paper-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--ink-soft)]"
+                                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                  tagId === ESSENTIAL_LOCK_TAG
+                                    ? "bg-[var(--gold-soft)] text-[var(--accent-gold)]"
+                                    : "bg-[var(--paper-subtle)] text-[var(--ink-soft)]"
+                                }`}
                               >
-                                {SAFETY_TAGS[tagId]?.label ?? tagId}
+                                {tagId === ESSENTIAL_LOCK_TAG ? "必帶" : (SAFETY_TAGS[tagId]?.label ?? tagId)}
                               </span>
                             ))}
                           </div>
                           <p className="mt-0.5 text-xs text-[var(--ink-soft)]">
-                            {categoryName(item.categoryId)} · {item.defaultBag === "personal" ? "隨身" : "主行李"}
+                            {categoryName(item.categoryId)} ·{" "}
+                            {item.bagPrefs.includes("digital_docs")
+                              ? "電子檔"
+                              : item.defaultBag === "personal"
+                                ? "隨身"
+                                : "主行李"}
                             {item.description ? ` · ${item.description}` : ""}
                           </p>
                         </div>
@@ -324,14 +334,23 @@ export function ItemsPanel({
                     {item.tags.map((tagId) => (
                       <span
                         key={tagId}
-                        className="rounded-full bg-[var(--paper-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--ink-soft)]"
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                          tagId === ESSENTIAL_LOCK_TAG
+                            ? "bg-[var(--gold-soft)] text-[var(--accent-gold)]"
+                            : "bg-[var(--paper-subtle)] text-[var(--ink-soft)]"
+                        }`}
                       >
-                        {SAFETY_TAGS[tagId]?.label ?? tagId}
+                        {tagId === ESSENTIAL_LOCK_TAG ? "必帶" : (SAFETY_TAGS[tagId]?.label ?? tagId)}
                       </span>
                     ))}
                   </div>
                   <p className="mt-0.5 text-xs text-[var(--ink-soft)]">
-                    {categoryName(item.categoryId)} · {item.defaultBag === "personal" ? "隨身" : "主行李"}
+                    {categoryName(item.categoryId)} ·{" "}
+                    {item.bagPrefs.includes("digital_docs")
+                      ? "電子檔"
+                      : item.defaultBag === "personal"
+                        ? "隨身"
+                        : "主行李"}
                     {item.description ? ` · ${item.description}` : ""}
                   </p>
                 </div>
@@ -531,11 +550,28 @@ function ItemForm({
         <label className="wire-field">
           預設放置區
           <select
-            value={draft.defaultBag}
-            onChange={(event) => setDraft({ ...draft, defaultBag: event.target.value as "personal" | "main" })}
+            value={draft.bagPrefs.includes("digital_docs") ? "digital_docs" : draft.defaultBag}
+            onChange={(event) => {
+              const v = event.target.value as "personal" | "main" | "digital_docs";
+              if (v === "digital_docs") {
+                const rest = draft.bagPrefs.filter((p) => p !== "digital_docs");
+                setDraft({
+                  ...draft,
+                  defaultBag: "personal",
+                  bagPrefs: ["digital_docs", ...rest],
+                });
+              } else {
+                setDraft({
+                  ...draft,
+                  defaultBag: v,
+                  bagPrefs: draft.bagPrefs.filter((p) => p !== "digital_docs"),
+                });
+              }
+            }}
           >
             <option value="personal">隨身包</option>
             <option value="main">主行李箱</option>
+            <option value="digital_docs">電子檔（出國專屬）</option>
           </select>
         </label>
       </div>
@@ -602,10 +638,22 @@ function ItemForm({
         </select>
       </label>
 
-      {/* 安檢標籤改為直覺中文膠囊點選 */}
+      {/* 安檢與必帶標籤改為直覺中文膠囊點選 */}
       <div className="space-y-1.5">
-        <p className="text-xs font-bold text-[var(--ink-soft)]">航空安檢提醒標籤（可複選）</p>
+        <p className="text-xs font-bold text-[var(--ink-soft)]">航空安檢與必帶提醒標籤（可複選）</p>
         <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => toggleTag(ESSENTIAL_LOCK_TAG)}
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition ${
+              draft.tags.includes(ESSENTIAL_LOCK_TAG)
+                ? "border-[var(--accent-gold)] bg-[var(--accent-gold)] text-white"
+                : "border-[var(--line)] bg-white text-[var(--ink-soft)]"
+            }`}
+          >
+            {draft.tags.includes(ESSENTIAL_LOCK_TAG) ? <IconCheck size={11} /> : null}
+            <span>必帶（移出二次確認）</span>
+          </button>
           {SAFETY_TAG_ENTRIES.map(([id, tag]) => {
             const active = draft.tags.includes(id);
             return (
