@@ -3,15 +3,18 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
-  matchEsimRecommendations,
+  matchContextualGuides,
+  matchDigitalCardGuide,
+  matchEntryGuides,
   normalizeEsimUrl,
   type EsimRecommendation,
+  type GuideMatchContext,
 } from "@/lib/esim-recommendations";
 
 let cachedRecommendations: EsimRecommendation[] | null = null;
 let inflightPromise: Promise<EsimRecommendation[]> | null = null;
 
-async function fetchPublicEsimRecommendations(): Promise<EsimRecommendation[]> {
+async function fetchPublicRecommendations(): Promise<EsimRecommendation[]> {
   if (cachedRecommendations !== null) return cachedRecommendations;
   if (!inflightPromise) {
     inflightPromise = fetch("/api/esim", { cache: "no-store" })
@@ -29,13 +32,13 @@ async function fetchPublicEsimRecommendations(): Promise<EsimRecommendation[]> {
   return inflightPromise;
 }
 
-/** 取得符合指定目的地的各國 eSIM 部落格推薦清單（最多 2 筆，台灣國內自動回傳空陣列） */
-export function useEsimRecommendations(location: string, maxCount = 2) {
+/** 取得符合指定目的地、電壓、長途、季節與親子情境的全主題部落格攻略 */
+export function useTravelGuides(ctx: GuideMatchContext, entryMax = 3) {
   const [all, setAll] = useState<EsimRecommendation[]>(() => cachedRecommendations ?? []);
 
   useEffect(() => {
     let active = true;
-    fetchPublicEsimRecommendations().then((list) => {
+    fetchPublicRecommendations().then((list) => {
       if (active) setAll(list);
     });
     return () => {
@@ -43,14 +46,29 @@ export function useEsimRecommendations(location: string, maxCount = 2) {
     };
   }, []);
 
-  const recommendations = useMemo(
-    () => matchEsimRecommendations(location, all, maxCount),
-    [all, location, maxCount],
+  const travelTypesKey = (ctx.travelTypes ?? []).join(",");
+
+  const guides = useMemo(
+    () =>
+      matchContextualGuides(
+        {
+          location: ctx.location,
+          purpose: ctx.purpose,
+          travelTypes: travelTypesKey ? travelTypesKey.split(",") : undefined,
+          children: ctx.children,
+        },
+        all,
+      ),
+    [all, ctx.location, ctx.purpose, travelTypesKey, ctx.children],
   );
 
+  const digitalGuide = useMemo(() => matchDigitalCardGuide(guides), [guides]);
+  const entryGuides = useMemo(() => matchEntryGuides(guides, entryMax), [guides, entryMax]);
+
   return {
-    recommendations,
-    primary: recommendations[0] ?? null,
+    guides,
+    digitalGuide,
+    entryGuides,
   };
 }
 
@@ -106,7 +124,7 @@ function PromoCopyChip({ code }: { code: string }) {
 }
 
 /**
- * B 區｜放在清單頁「電子檔」卡片內的精簡單張 eSIM 部落格推薦小卡
+ * B 區｜放在清單頁「電子檔」卡片內的精簡單張行前攻略小卡（優先 eSIM／旅平險／交通卡）
  */
 export function EsimSlimCard({ recommendation }: { recommendation: EsimRecommendation | null }) {
   if (!recommendation) return null;
@@ -141,7 +159,7 @@ export function EsimSlimCard({ recommendation }: { recommendation: EsimRecommend
         </div>
         <EsimActionLink
           url={safeUrl}
-          label={recommendation.ctaLabel || "看實測推薦"}
+          label={recommendation.ctaLabel || "看實測攻略"}
           className="shrink-0 rounded-full bg-[var(--ink)] px-3 py-1.5 text-[11px] font-extrabold text-white transition hover:opacity-90"
         />
       </div>
@@ -150,7 +168,7 @@ export function EsimSlimCard({ recommendation }: { recommendation: EsimRecommend
 }
 
 /**
- * C 區｜放在「入境須知」抽屜內的完整雙方案 eSIM 部落格推薦區塊
+ * C 區｜放在「入境須知」抽屜內的完整攻略推薦區塊（最多 3 張不同主題）
  */
 export function EsimDetailSection({
   recommendations,
@@ -167,7 +185,7 @@ export function EsimDetailSection({
       className="rounded-xl border border-[#cfe3d9] bg-[var(--accent-soft)]/30 p-3"
     >
       <p className="text-[11px] font-extrabold text-[var(--accent-strong)]">
-        {countryLabel ? `${countryLabel} 當地網路 / eSIM 實測推薦` : "當地網路 / eSIM 實測推薦"}
+        {countryLabel ? `${countryLabel} 出國裝備與行前攻略` : "出國裝備與行前攻略"}
       </p>
       <div className="mt-2 flex flex-col gap-2">
         {recommendations.map((rec) => {
@@ -195,7 +213,7 @@ export function EsimDetailSection({
                 <div>{rec.promoCode ? <PromoCopyChip code={rec.promoCode} /> : null}</div>
                 <EsimActionLink
                   url={safeUrl}
-                  label={`${rec.ctaLabel || "看實測推薦"} →`}
+                  label={`${rec.ctaLabel || "看實測攻略"} →`}
                   className="inline-flex items-center rounded-full bg-[var(--accent)] px-3 py-1.5 text-[11px] font-extrabold text-white transition hover:brightness-105"
                 />
               </div>

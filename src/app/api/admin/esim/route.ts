@@ -2,8 +2,12 @@ import { NextResponse } from "next/server";
 import {
   mapDbEsimRecommendation,
   normalizeEsimUrl,
+  normalizeGuideTopic,
+  normalizeTriggerCondition,
   type DbEsimRecommendationRow,
   type EsimScopeType,
+  type GuideTopic,
+  type GuideTriggerCondition,
 } from "@/lib/esim-recommendations";
 import { createAdminClient, supabaseServiceRoleKey } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -36,12 +40,13 @@ export async function GET() {
     const { data, error } = await admin
       .from("esim_recommendations")
       .select(
-        "id, scope_type, scope_value, title, badge, short_pitch, detail_pitch, blog_url, cta_label, promo_code, sort_order, is_active, created_at, updated_at",
+        "id, topic, scope_type, scope_value, title, badge, short_pitch, detail_pitch, blog_url, cta_label, promo_code, match_keywords, trigger_condition, sort_order, is_active, created_at, updated_at",
       )
+      .order("topic", { ascending: true })
       .order("scope_type", { ascending: true })
       .order("scope_value", { ascending: true })
       .order("sort_order", { ascending: true })
-      .limit(200);
+      .limit(300);
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json(
@@ -62,6 +67,7 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
       id?: string;
+      topic?: GuideTopic;
       scopeType?: EsimScopeType;
       scopeValue?: string;
       title?: string;
@@ -71,6 +77,8 @@ export async function POST(request: Request) {
       blogUrl?: string;
       ctaLabel?: string;
       promoCode?: string;
+      matchKeywords?: string;
+      triggerCondition?: GuideTriggerCondition;
       sortOrder?: number;
       isActive?: boolean;
     };
@@ -99,6 +107,7 @@ export async function POST(request: Request) {
     }
 
     const payload = {
+      topic: normalizeGuideTopic(body.topic),
       scope_type: scopeType,
       scope_value: scopeValue,
       title: title.slice(0, 120),
@@ -106,8 +115,10 @@ export async function POST(request: Request) {
       short_pitch: String(body.shortPitch ?? "").trim().slice(0, 180),
       detail_pitch: String(body.detailPitch ?? "").trim().slice(0, 400),
       blog_url: normalizedUrl ?? "",
-      cta_label: (String(body.ctaLabel ?? "").trim() || "看實測推薦").slice(0, 40),
+      cta_label: (String(body.ctaLabel ?? "").trim() || "看實測攻略").slice(0, 40),
       promo_code: String(body.promoCode ?? "").trim().slice(0, 60),
+      match_keywords: String(body.matchKeywords ?? "").trim().slice(0, 300),
+      trigger_condition: normalizeTriggerCondition(body.triggerCondition),
       sort_order: Number.isFinite(Number(body.sortOrder)) ? Math.round(Number(body.sortOrder)) : 10,
       is_active: Boolean(body.isActive),
       updated_at: new Date().toISOString(),
@@ -120,7 +131,7 @@ export async function POST(request: Request) {
 
     const { data, error } = await query
       .select(
-        "id, scope_type, scope_value, title, badge, short_pitch, detail_pitch, blog_url, cta_label, promo_code, sort_order, is_active, created_at, updated_at",
+        "id, topic, scope_type, scope_value, title, badge, short_pitch, detail_pitch, blog_url, cta_label, promo_code, match_keywords, trigger_condition, sort_order, is_active, created_at, updated_at",
       )
       .single();
 

@@ -12,7 +12,7 @@ export async function GET() {
     const { data, error } = await supabase
       .from("esim_recommendations")
       .select(
-        "id, scope_type, scope_value, title, badge, short_pitch, detail_pitch, blog_url, cta_label, promo_code, sort_order, is_active, created_at, updated_at",
+        "id, topic, scope_type, scope_value, title, badge, short_pitch, detail_pitch, blog_url, cta_label, promo_code, match_keywords, trigger_condition, sort_order, is_active, created_at, updated_at",
       )
       .eq("is_active", true)
       .order("sort_order", { ascending: true })

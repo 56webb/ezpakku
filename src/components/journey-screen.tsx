@@ -7,7 +7,7 @@ import { useCatalog } from "@/hooks/use-catalog";
 import { useEditLock } from "@/hooks/use-edit-lock";
 import { BAG_COLORS, BAG_TYPES } from "@/lib/constants";
 import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
-import { isEsimItemName, normalizeEsimUrl } from "@/lib/esim-recommendations";
+import { matchGuideForItem, normalizeEsimUrl } from "@/lib/esim-recommendations";
 import { isIsoDate, todayISO } from "@/lib/dates";
 import {
   buildPackingText,
@@ -46,7 +46,7 @@ import {
   IconUnlock,
   IllustrationPackedDone,
 } from "@/components/icons";
-import { EsimSlimCard, useEsimRecommendations } from "@/components/esim-recommend-cards";
+import { EsimSlimCard, useTravelGuides } from "@/components/esim-recommend-cards";
 import { HomeDepartureCard } from "@/components/home-departure-card";
 import {
   BagColorPicker,
@@ -195,7 +195,10 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     return store.state.items.length ? store.state.items : systemItems;
   }, [liveCatalog, store.state.items]);
 
-  const { primary: primaryEsim } = useEsimRecommendations(journey?.location ?? "", 2);
+  const { guides: contextualGuides, digitalGuide } = useTravelGuides({
+    location: journey?.location ?? "",
+    purpose: journey?.purpose ?? "",
+  });
 
   // 依 /rymin 發布的最新導購設定建立快速查詢表（依 itemId 與物品名稱皆可命中）
   const affiliateUrlMap = useMemo(() => {
@@ -529,12 +532,10 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     const qty = row.quantity && row.quantity > 1 ? row.quantity : 1;
     const qtyOpen = qtyEditingId === row.id;
     const itemName = journeyItemName(store.state, row);
-    const esimBlogUrl =
-      !row.isChecked && primaryEsim && isEsimItemName(itemName)
-        ? normalizeEsimUrl(primaryEsim.blogUrl)
-        : null;
+    const matchedGuide = !row.isChecked ? matchGuideForItem(itemName, contextualGuides) : null;
+    const guideBlogUrl = matchedGuide ? normalizeEsimUrl(matchedGuide.blogUrl) : null;
     const affiliateUrl =
-      esimBlogUrl ??
+      guideBlogUrl ??
       (!row.isChecked
         ? (row.itemId ? affiliateUrlMap.byId.get(row.itemId) : undefined) ??
           affiliateUrlMap.byName.get(itemName.trim()) ??
@@ -623,7 +624,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                       onClick={(event) => event.stopPropagation()}
                       className="inline-flex shrink-0 items-center rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
                     >
-                      {esimBlogUrl ? `${primaryEsim?.ctaLabel || "看實測攻略"} →` : "推薦 ↗"}
+                      {guideBlogUrl ? `${matchedGuide?.ctaLabel || "看實測攻略"} →` : "推薦 ↗"}
                     </Link>
                   ) : (
                     <a
@@ -634,7 +635,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                       onClick={(event) => event.stopPropagation()}
                       className="inline-flex shrink-0 items-center rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
                     >
-                      {esimBlogUrl ? `${primaryEsim?.ctaLabel || "看實測攻略"} ↗` : "推薦 ↗"}
+                      {guideBlogUrl ? `${matchedGuide?.ctaLabel || "看實測攻略"} ↗` : "推薦 ↗"}
                     </a>
                   )
                 ) : null}
@@ -1252,8 +1253,8 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                       </div>
                     )}
 
-                    {/* B 區：電子檔卡片內精簡呈現該國首選 eSIM 部落格攻略（台灣國內自動隱藏） */}
-                    {isDigitalBag ? <EsimSlimCard recommendation={primaryEsim} /> : null}
+                    {/* B 區：電子檔卡片內精簡呈現該國行前攻略（台灣國內自動隱藏） */}
+                    {isDigitalBag ? <EsimSlimCard recommendation={digitalGuide} /> : null}
 
                     {(() => {
                       const bagAllPacked = bagTotal > 0 && bagDone === bagTotal;

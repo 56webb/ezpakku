@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { EsimDetailSection, useEsimRecommendations } from "@/components/esim-recommend-cards";
+import { EsimDetailSection, useTravelGuides } from "@/components/esim-recommend-cards";
 import { IconAlert, IconCheck, IconChevronDown, IconChevronRight, IconPin } from "@/components/icons";
 import { PowerPlugBadge } from "@/components/plug-badge";
 import { BottomSheet } from "@/components/ui";
@@ -65,9 +65,13 @@ export function StepBasics({ draft, patch, saveBasics }: Props) {
     city: draft.city,
     location: draft.location,
   });
-  const { recommendations: esimRecs } = useEsimRecommendations(
-    countryReq?.country || inferredCountry || draft.city || draft.location,
-    2,
+  const { entryGuides } = useTravelGuides(
+    {
+      location: countryReq?.country || inferredCountry || draft.city || draft.location,
+      travelTypes: draft.travelTypes,
+      children: Math.max(0, draft.children ?? 0),
+    },
+    3,
   );
   const adults = Math.max(1, draft.adults ?? 1);
   const children = Math.max(0, draft.children ?? 0);
@@ -522,8 +526,8 @@ export function StepBasics({ draft, patch, saveBasics }: Props) {
               </div>
             ) : null}
 
-            {/* C 區：入境須知抽屜內的完整雙方案 eSIM 部落格實測推薦 */}
-            <EsimDetailSection recommendations={esimRecs} countryLabel={countryReq.country} />
+            {/* C 區：入境須知抽屜內的各國裝備與行前實測攻略（最多 3 則不同主題） */}
+            <EsimDetailSection recommendations={entryGuides} countryLabel={countryReq.country} />
 
             <p className="text-[11px] leading-5 text-[var(--ink-muted)]">
               ※ 以上以台灣護照短期觀光為基準整理，各國法規可能調整，出發前請以該國官方最新公告為準。

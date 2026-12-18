@@ -27,7 +27,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "營運總覽" },
   { id: "items", label: "物品庫" },
   { id: "affiliates", label: "導購連結" },
-  { id: "esim", label: "各國 eSIM" },
+  { id: "esim", label: "各國攻略推薦" },
   { id: "blog", label: "部落格文章" },
   { id: "rules", label: "出現規則" },
   { id: "presets", label: "箱子組合" },
