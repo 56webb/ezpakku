@@ -9,6 +9,8 @@ import type { BlogPost } from "@/lib/blog";
 import { categoryName } from "@/lib/catalog/local";
 import type { CatalogAffiliate, CatalogItemCountryLink, CatalogItemRow } from "@/lib/catalog/types";
 import { COUNTRY_LINK_OPTIONS } from "@/lib/item-country-links";
+import { BAG_TYPES, DIGITAL_DOCS_BAG_NAME } from "@/lib/constants";
+import type { BagPref } from "@/lib/bag-prefs";
 import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
 import {
   canonicalItemRank,
@@ -640,6 +642,54 @@ function ItemForm({
             <option value="digital_docs">電子檔（出國專屬）</option>
           </select>
         </label>
+      </div>
+
+      {/* 可放箱包（允許放入的包款多選，控制前台建立與換包範圍） */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-bold text-[var(--ink-soft)]">
+            可放箱包（允許放入的包款，可複選）
+          </p>
+          {draft.bagPrefs.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setDraft({ ...draft, bagPrefs: [] })}
+              className="text-[11px] font-bold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            >
+              清空（不限實體包）
+            </button>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { id: "digital_docs" as BagPref, label: DIGITAL_DOCS_BAG_NAME },
+            ...BAG_TYPES.map((b) => ({ id: b.id as BagPref, label: b.label })),
+          ].map((entry) => {
+            const active = draft.bagPrefs.includes(entry.id);
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    bagPrefs: active
+                      ? prev.bagPrefs.filter((p) => p !== entry.id)
+                      : [...prev.bagPrefs, entry.id],
+                  }))
+                }
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                  active
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                    : "border-[var(--line)] bg-white text-[var(--ink-soft)]"
+                }`}
+              >
+                {active ? <IconCheck size={10} /> : null}
+                <span>{entry.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* 子分組設定（支援選現有子分組或自訂） */}

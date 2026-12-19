@@ -26,6 +26,19 @@ const CATEGORY_KEY_BY_ID: Record<string, string> = {
 };
 
 export function bagPrefsForItem(name: string, categoryId: string, personal = false): BagPref[] {
+  const trimmed = name.trim();
+  if (trimmed === "eSIM" || trimmed.includes("旅平險") || trimmed.includes("保單電子檔")) {
+    return ["digital_docs"];
+  }
+  if (trimmed === "機票" || trimmed === "住宿確認單") {
+    return ["digital_docs", "wallet"];
+  }
+  if (trimmed === "簽證" || trimmed === "護照影本") {
+    return ["digital_docs", "wallet", "anti_theft"];
+  }
+  if (trimmed.includes("SIM") || trimmed === "退卡針") {
+    return ["tech_pouch", "backpack", "briefcase", "anti_theft", "sling"];
+  }
   if (name.includes("行動電源") || name.includes("充電器") || name.includes("充電線")) {
     return ["backpack", "anti_theft", "sling"];
   }

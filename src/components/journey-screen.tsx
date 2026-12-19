@@ -27,6 +27,7 @@ import {
   ownedJourneyCount,
   quoteCreate,
 } from "@/lib/domain";
+import { isBagAllowedForPrefs, type BagPref } from "@/lib/bag-prefs";
 import { resolveCountryLinkForItem } from "@/lib/item-country-links";
 import { isSafeExternalUrl, toSafeHref } from "@/lib/safe-url";
 import { groupBySubgroup } from "@/lib/item-subgroups";
@@ -960,18 +961,39 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
 
         {movingId === row.id ? (
           <div className="mt-2">
-            <BagPicker
-              bags={bags}
-              onPick={(bagId) => {
-                const result = store.moveItem(row.id, bagId);
-                setError(result.ok ? "" : result.reason);
-                if (result.ok) {
-                  setMovingId(null);
-                  const targetName = bags.find((b) => b.id === bagId)?.name ?? "";
-                  showToast(`已移至「${targetName}」`);
-                }
-              }}
-            />
+            {(() => {
+              const catalogEntry = row.itemId
+                ? liveCatalog?.items.find((entry) => entry.id === row.itemId)
+                : liveCatalog?.items.find((entry) => entry.name.trim() === itemName.trim());
+              const prefs: BagPref[] | undefined =
+                catalogEntry && catalogEntry.bagPrefs.length > 0 ? catalogEntry.bagPrefs : undefined;
+              const allowedBags = prefs
+                ? bags.filter((candidate) => isBagAllowedForPrefs(candidate.type, prefs))
+                : bags.filter((candidate) => candidate.type !== "digital_docs" || candidate.id === row.bagId);
+              const hasOtherTarget = allowedBags.some((candidate) => candidate.id !== row.bagId);
+              return hasOtherTarget ? (
+                <BagPicker
+                  bags={allowedBags}
+                  onPick={(bagId) => {
+                    const targetBag = bags.find((b) => b.id === bagId);
+                    if (targetBag && prefs && !isBagAllowedForPrefs(targetBag.type, prefs)) {
+                      setError(`「${itemName}」不可放入「${targetBag.name}」`);
+                      return;
+                    }
+                    const result = store.moveItem(row.id, bagId);
+                    setError(result.ok ? "" : result.reason);
+                    if (result.ok) {
+                      setMovingId(null);
+                      showToast(`已移至「${targetBag?.name ?? ""}」`);
+                    }
+                  }}
+                />
+              ) : (
+                <p className="rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-2 text-xs font-semibold text-[var(--ink-soft)]">
+                  「{itemName}」依規定僅能放入目前對應的包款，沒有其他可移動的目標包包。
+                </p>
+              );
+            })()}
             <button
               type="button"
               className="mt-1.5 text-xs font-bold text-[var(--ink-soft)]"
@@ -1705,15 +1727,23 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
               ? visibleCategories
               : visibleCategories.filter((cat) => cat.id === addCategoryFilter);
 
+          const addingBag = bags.find((b) => b.id === addingBagId) ?? null;
           const matchedSections = activeFilterCategories
             .map((category) => ({
               category,
-              items: catalogItems.filter(
-                (item) =>
-                  item.categoryId === category.id &&
-                  item.isActive &&
-                  (!trimmedSearch || matchesItemQuery(trimmedSearch, item.name, item.description ?? "")),
-              ),
+              items: catalogItems.filter((item) => {
+                if (item.categoryId !== category.id || !item.isActive) return false;
+                if (trimmedSearch && !matchesItemQuery(trimmedSearch, item.name, item.description ?? "")) {
+                  return false;
+                }
+                if (addingBag) {
+                  const liveEntry = liveCatalog?.items.find((entry) => entry.id === item.id);
+                  const prefs =
+                    liveEntry && liveEntry.bagPrefs.length > 0 ? liveEntry.bagPrefs : undefined;
+                  if (prefs && !isBagAllowedForPrefs(addingBag.type, prefs)) return false;
+                }
+                return true;
+              }),
             }))
             .filter((section) => section.items.length > 0);
 

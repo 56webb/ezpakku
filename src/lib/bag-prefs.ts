@@ -56,6 +56,25 @@ export function expandBagPref(pref: BagPref): BagType[] {
   return [pref];
 }
 
+/** 將 bagPrefs 展開成允許放入的 BagType 集合；若為空則回傳 null（表示不限實體包）。 */
+export function allowedBagTypeSet(prefs: readonly BagPref[] | undefined | null): Set<BagType> | null {
+  if (!prefs || prefs.length === 0) return null;
+  const set = new Set<BagType>();
+  for (const pref of prefs) {
+    for (const t of expandBagPref(pref)) set.add(t);
+  }
+  return set;
+}
+
+export function isBagAllowedForPrefs(
+  bagType: BagType,
+  prefs: readonly BagPref[] | undefined | null,
+): boolean {
+  const allowed = allowedBagTypeSet(prefs);
+  if (!allowed) return bagType !== "digital_docs";
+  return allowed.has(bagType);
+}
+
 export function bagPrefsFromLegacy(
   bag: "personal" | "main" | undefined,
   category: string,

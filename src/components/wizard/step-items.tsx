@@ -17,6 +17,7 @@ import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
 import { groupBySubgroup } from "@/lib/item-subgroups";
 import { TRAVEL_TYPES, type TravelType } from "@/lib/rules/generator";
 import { clampQuantity, defaultQuantityForItem } from "@/lib/quantity";
+import { isBagAllowedForPrefs } from "@/lib/bag-prefs";
 import { computeBagSafetyHints } from "@/lib/safety-hints";
 import { matchesItemQuery } from "@/lib/search-synonyms";
 import { systemItems } from "@/lib/seed";
@@ -923,7 +924,19 @@ export function StepItems({
       >
         {rebindSelection ? (
           <div className="flex flex-col gap-2">
-            {orderedBags.map((bag) => {
+            {orderedBags
+              .filter((bag) => {
+                const rebindItem = rebindSelection.itemId
+                  ? liveCatalog?.items.find((entry) => entry.id === rebindSelection.itemId)
+                  : undefined;
+                const itemName = rebindSelection.customName ?? rebindItem?.name ?? "";
+                const prefs =
+                  rebindItem && rebindItem.bagPrefs.length > 0
+                    ? rebindItem.bagPrefs
+                    : undefined;
+                return prefs ? isBagAllowedForPrefs(bag.type, prefs) : bag.type !== "digital_docs" || !itemName;
+              })
+              .map((bag) => {
               const current = rebindSelection.bagLocalId === bag.localId;
               const parentBag = bag.parentBagLocalId
                 ? draft.bags.find((p) => p.localId === bag.parentBagLocalId)

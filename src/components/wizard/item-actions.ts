@@ -1,5 +1,6 @@
-import { resolveBagIndex } from "@/lib/bag-prefs";
+import { isBagAllowedForPrefs, resolveBagIndex, type BagPref } from "@/lib/bag-prefs";
 import { bagPrefsForItem, getCatalogSnapshot } from "@/lib/catalog/local";
+import { DIGITAL_DOCS_BAG_NAME } from "@/lib/constants";
 import { buildEssentialLockedItems, ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
 import { defaultQuantityForItem } from "@/lib/quantity";
 import { generatePackingList } from "@/lib/rules/generator";
@@ -13,6 +14,20 @@ import {
 } from "@/components/wizard/draft";
 import type { WizardItemCtx } from "@/components/wizard/item-ctx";
 
+export function resolveItemBagPrefs(
+  name: string,
+  categoryId: string,
+  itemId?: string | null,
+): BagPref[] {
+  const catalogItems = getCatalogSnapshot()?.items ?? [];
+  const liveItem =
+    (itemId ? catalogItems.find((entry) => entry.id === itemId) : undefined) ??
+    catalogItems.find((entry) => entry.name.trim() === name.trim());
+  return liveItem && liveItem.bagPrefs.length > 0
+    ? liveItem.bagPrefs
+    : bagPrefsForItem(name, categoryId, liveItem?.defaultBag === "personal");
+}
+
 export function preferredBagLocalId(
   draft: Draft,
   name: string,
@@ -23,26 +38,27 @@ export function preferredBagLocalId(
   const liveItem =
     (itemId ? catalogItems.find((entry) => entry.id === itemId) : undefined) ??
     catalogItems.find((entry) => entry.name.trim() === name.trim());
-  const prefs =
-    liveItem && liveItem.bagPrefs.length > 0
-      ? liveItem.bagPrefs
-      : bagPrefsForItem(name, categoryId, liveItem?.defaultBag === "personal");
+  const prefs = resolveItemBagPrefs(name, categoryId, itemId);
 
-  // 若在 /rymin 物品庫指定放進「電子檔」，出國旅程直接分進電子檔；國內旅程無電子檔時自動退回實體包
+  // 若在 /rymin 物品庫指定可放進「電子檔」，優先分進電子檔
   if (prefs.includes("digital_docs")) {
     const digitalBag = draft.bags.find((bag) => bag.type === "digital_docs");
     if (digitalBag) return digitalBag.localId;
+    // 若此物品僅限 digital_docs 且尚無電子檔包，交由呼叫端補建或回傳 null
+    if (prefs.length === 1) return null;
   }
 
   const physicalBags = draft.bags.filter((bag) => bag.type !== "digital_docs");
   if (physicalBags.length === 0) return null;
   const physicalPrefs = prefs.filter((p) => p !== "digital_docs");
+  const allowedPhysical = physicalBags.filter((bag) => isBagAllowedForPrefs(bag.type, physicalPrefs));
+  const pool = allowedPhysical.length > 0 ? allowedPhysical : physicalBags;
   const index = resolveBagIndex(
     physicalPrefs.length > 0 ? physicalPrefs : undefined,
-    physicalBags.map((bag) => ({ type: bag.type, name: bag.name })),
+    pool.map((bag) => ({ type: bag.type, name: bag.name })),
     liveItem?.defaultBag === "personal" ? "personal" : "main",
   );
-  return physicalBags[index]?.localId ?? physicalBags[0]?.localId ?? null;
+  return pool[index]?.localId ?? pool[0]?.localId ?? null;
 }
 
 /** 依步驟 2 的地點、天數、氣候與 10 種旅行情境產出推薦物品（供細節控預勾與情境推薦頁籤使用）。 */
@@ -172,8 +188,20 @@ export function goItems(ctx: WizardItemCtx) {
       isDriving,
     });
 
-    const digitalBag = draft.bags.find((b) => b.type === "digital_docs") ?? null;
-    // 實體必帶品（護照、紙本簽證、駕照）只會進實體隨身包或實體包，絕不掉進電子檔
+    let nextBags = draft.bags;
+    let digitalBag = nextBags.find((b) => b.type === "digital_docs") ?? null;
+    // 若必帶清單含電子檔項目但尚無電子檔包，自動補建一個電子檔包
+    if (!digitalBag && essentials.some((e) => e.target === "digital")) {
+      digitalBag = {
+        localId: crypto.randomUUID(),
+        name: DIGITAL_DOCS_BAG_NAME,
+        type: "digital_docs",
+        color: "#1B5E99",
+        parentBagLocalId: null,
+      };
+      nextBags = [...nextBags, digitalBag];
+    }
+    // 實體必帶品（護照正本、紙本簽證、駕照）遵守 bagPrefs，優先放入隨身包，絕不掉進電子檔或大行李箱
     const carryonBag =
       physicalBags.find((b) => zoneOfBagType(b.type) !== "checked") ?? physicalBags[0];
     const fallbackDigitalTarget = digitalBag ?? carryonBag;
@@ -184,7 +212,12 @@ export function goItems(ctx: WizardItemCtx) {
     );
 
     for (const entry of essentials) {
-      const targetBag = entry.target === "digital" ? fallbackDigitalTarget : carryonBag;
+      const entryPrefs = resolveItemBagPrefs(entry.name, entry.categoryId, entry.itemId);
+      const allowedPhysical = physicalBags.find((b) => isBagAllowedForPrefs(b.type, entryPrefs));
+      const targetBag =
+        entry.target === "digital"
+          ? fallbackDigitalTarget
+          : allowedPhysical ?? carryonBag;
       if (!targetBag) continue;
 
       const existingIdx = entry.itemId
@@ -215,6 +248,7 @@ export function goItems(ctx: WizardItemCtx) {
     }
 
     patch({
+      bags: nextBags,
       selections: nextSelections,
       essentialsSyncedKey: essentialsKey,
       step: "items",
@@ -326,14 +360,32 @@ export function toggleItem(ctx: WizardItemCtx, itemId: string, targetBagLocalId?
   const item = catalogItem ?? seedItem;
   if (!item) return;
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id);
+  const itemPrefs = resolveItemBagPrefs(item.name, item.categoryId, isUuid ? item.id : null);
+  let nextBags = draft.bags;
+  // 若物品允許放進電子檔且目前還沒有電子檔包（例如國內旅遊或僅限定電子檔的物品），自動補建一個電子檔包
+  if (itemPrefs.includes("digital_docs") && !nextBags.some((b) => b.type === "digital_docs")) {
+    nextBags = [
+      ...nextBags,
+      {
+        localId: crypto.randomUUID(),
+        name: DIGITAL_DOCS_BAG_NAME,
+        type: "digital_docs",
+        color: "#1B5E99",
+        parentBagLocalId: null,
+      },
+    ];
+  }
+  const targetBag = targetBagLocalId ? nextBags.find((b) => b.localId === targetBagLocalId) : undefined;
   const validTarget =
-    targetBagLocalId && draft.bags.some((b) => b.localId === targetBagLocalId) ? targetBagLocalId : null;
-  const bagLocalId = validTarget ?? preferredBagLocalId(draft, item.name, item.categoryId);
+    targetBag && isBagAllowedForPrefs(targetBag.type, itemPrefs) ? targetBag.localId : null;
+  const updatedDraft = nextBags === draft.bags ? draft : { ...draft, bags: nextBags };
+  const bagLocalId = validTarget ?? preferredBagLocalId(updatedDraft, item.name, item.categoryId, isUuid ? item.id : null);
   if (!bagLocalId) {
-    patch({ error: "請先新增至少一個包包" });
+    patch({ error: "目前沒有適合放入這項物品的包包，請先新增對應包款" });
     return;
   }
   patch({
+    bags: nextBags,
     selections: [
       ...draft.selections,
       {
