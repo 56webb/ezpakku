@@ -511,7 +511,7 @@ export async function setJourneyItemCheckedOnCloud(
     p_is_checked: isChecked,
   });
   if (error) {
-    if (/not authenticated|jwt|permission denied|42501|cannot edit/i.test(error.message)) {
+    if (/not authenticated|jwt/i.test(error.message)) {
       return { ok: false, authError: true, reason: "登入狀態已失效，請重新登入" };
     }
     return { ok: false, reason: error.message };
