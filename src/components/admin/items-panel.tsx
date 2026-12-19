@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { IconCheck, IconEdit, IconPlus, IconSearch, IconTrash } from "@/components/icons";
-import { BottomSheet } from "@/components/ui";
+import { BottomSheet, ErrorText } from "@/components/ui";
 import { newId } from "@/components/admin/utils";
 import { useCatalog, useCatalogActions } from "@/hooks/use-catalog";
+import type { BlogPost } from "@/lib/blog";
 import { categoryName } from "@/lib/catalog/local";
 import type { CatalogAffiliate, CatalogItemRow } from "@/lib/catalog/types";
 import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
@@ -15,6 +16,7 @@ import {
   resolveDefaultSubgroup,
 } from "@/lib/item-subgroups";
 import { SAFETY_TAGS } from "@/lib/rules/generator";
+import { isSafeExternalUrl } from "@/lib/safe-url";
 import { systemCategories } from "@/lib/seed";
 
 type StatusFilter = "all" | "affiliate" | "inactive";
@@ -33,6 +35,7 @@ function buildBlankItem(sortOrder: number, presetName = ""): CatalogItemRow {
     note: "",
     affiliateId: null,
     affiliateUrl: null,
+    guideUrl: null,
     isActive: true,
     sortOrder,
   };
@@ -56,6 +59,23 @@ export function ItemsPanel({
     quickAddName ? buildBlankItem(0, quickAddName) : null,
   );
   const [deleting, setDeleting] = useState<CatalogItemRow | null>(null);
+  const [blogPosts, setBlogPosts] = useState<BlogPost[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/blog")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { posts?: BlogPost[] } | null) => {
+        if (!active || !data?.posts) return;
+        setBlogPosts(data.posts.filter((post) => post.isPublished));
+      })
+      .catch(() => {
+        // 忽略離線或未登入
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const items = useMemo(() => catalog?.items ?? [], [catalog]);
   const affiliates = useMemo(() => catalog?.affiliates ?? [], [catalog]);
@@ -413,6 +433,7 @@ export function ItemsPanel({
             key={editing.id}
             value={editing}
             affiliates={affiliates}
+            blogPosts={blogPosts}
             onCancel={() => {
               setEditing(null);
               onConsumeQuickAdd?.();
@@ -481,15 +502,18 @@ const SAFETY_TAG_ENTRIES = Object.entries(SAFETY_TAGS);
 function ItemForm({
   value,
   affiliates,
+  blogPosts,
   onSave,
   onCancel,
 }: {
   value: CatalogItemRow;
   affiliates: CatalogAffiliate[];
+  blogPosts: BlogPost[];
   onSave: (item: CatalogItemRow) => void;
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(value);
+  const [formError, setFormError] = useState("");
   const activeAffiliates = affiliates.filter((entry) => entry.isActive);
   const presetSubgroups = getSubgroupOptions(draft.categoryId);
   const defaultSubgroup = resolveDefaultSubgroup(draft.categoryId, draft.name);
@@ -512,6 +536,12 @@ function ItemForm({
       className="flex flex-col gap-3.5"
       onSubmit={(event) => {
         event.preventDefault();
+        const guideUrlTrimmed = (draft.guideUrl ?? "").trim();
+        if (guideUrlTrimmed && !isSafeExternalUrl(guideUrlTrimmed, false)) {
+          setFormError("介紹文章連結僅允許 https:// 開頭的安全網址");
+          return;
+        }
+        setFormError("");
         const affiliate = activeAffiliates.find((entry) => entry.id === draft.affiliateId) ?? null;
         onSave({
           ...draft,
@@ -522,9 +552,11 @@ function ItemForm({
           templateKey: draft.templateKey?.trim() || null,
           tags: draft.tags.filter(Boolean),
           affiliateUrl: affiliate?.url ?? (draft.affiliateUrl?.trim() || null),
+          guideUrl: guideUrlTrimmed || null,
         });
       }}
     >
+      <ErrorText>{formError}</ErrorText>
       <label className="wire-field">
         物品名稱
         <input
@@ -634,7 +666,7 @@ function ItemForm({
       </label>
 
       <label className="wire-field">
-        綁定導購連結
+        綁定導購連結（例如：蝦皮買）
         <select
           value={draft.affiliateId ?? ""}
           onChange={(event) => setDraft({ ...draft, affiliateId: event.target.value || null })}
@@ -647,6 +679,43 @@ function ItemForm({
           ))}
         </select>
       </label>
+
+      <div className="flex flex-col gap-2">
+        <label className="wire-field">
+          介紹文章連結（選填，前台固定顯示「看介紹 ↗」）
+          {blogPosts.length > 0 ? (
+            <select
+              value={
+                blogPosts.find(
+                  (post) => `https://ezpakku.vercel.app/blog/${post.slug}` === (draft.guideUrl ?? "").trim(),
+                )?.slug ?? ""
+              }
+              onChange={(event) => {
+                const slug = event.target.value;
+                if (!slug) return;
+                setFormError("");
+                setDraft({ ...draft, guideUrl: `https://ezpakku.vercel.app/blog/${slug}` });
+              }}
+            >
+              <option value="">從已發布部落格文章選擇…</option>
+              {blogPosts.map((post) => (
+                <option key={post.id} value={post.slug}>
+                  {post.title}（/blog/{post.slug}）
+                </option>
+              ))}
+            </select>
+          ) : null}
+          <input
+            type="url"
+            value={draft.guideUrl ?? ""}
+            onChange={(event) => {
+              setFormError("");
+              setDraft({ ...draft, guideUrl: event.target.value });
+            }}
+            placeholder="https://ezpakku.vercel.app/blog/..."
+          />
+        </label>
+      </div>
 
       {/* 安檢與必帶標籤改為直覺中文膠囊點選 */}
       <div className="space-y-1.5">

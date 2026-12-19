@@ -28,6 +28,8 @@ export type CatalogItemRow = {
   note: string;
   affiliateId: string | null;
   affiliateUrl: string | null;
+  /** 介紹文章連結（可空，前台顯示「看介紹 ↗」） */
+  guideUrl?: string | null;
   isActive: boolean;
   sortOrder: number;
 };

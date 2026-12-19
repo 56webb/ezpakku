@@ -25,7 +25,7 @@ export async function GET() {
         admin
           .from("items")
           .select(
-            "id, category_id, subgroup, name, description, template_key, default_bag, bag_prefs, tags, note, affiliate_id, affiliate_url, is_active, sort_order",
+            "id, category_id, subgroup, name, description, template_key, default_bag, bag_prefs, tags, note, affiliate_id, affiliate_url, guide_url, is_active, sort_order",
           )
           .order("sort_order", { ascending: true }),
         admin
@@ -69,6 +69,7 @@ export async function GET() {
       note: String(row.note ?? ""),
       affiliateId: (row.affiliate_id as string | null) ?? null,
       affiliateUrl: (row.affiliate_url as string | null) ?? null,
+      guideUrl: (row.guide_url as string | null) ?? null,
       isActive: Boolean(row.is_active),
       sortOrder: Number(row.sort_order ?? index),
     }));

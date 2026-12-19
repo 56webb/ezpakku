@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { decodeNoteWithQuantity } from "@/lib/quantity";
-import { isSafeExternalUrl } from "@/lib/safe-url";
+import { isSafeExternalUrl, toSafeHref } from "@/lib/safe-url";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { systemItems } from "@/lib/seed";
 import type { BagType } from "@/lib/types";
@@ -16,6 +16,7 @@ export type PublicShareItem = {
   quantity: number;
   affiliateUrl?: string | null;
   affiliateButtonText?: string | null;
+  guideUrl?: string | null;
 };
 
 type PublicShareBag = {
@@ -112,7 +113,7 @@ export async function GET(
         .order("sort_order", { ascending: true }),
       admin
         .from("items")
-        .select("id, name, affiliate_id, affiliate_url, is_active"),
+        .select("id, name, affiliate_id, affiliate_url, guide_url, is_active"),
       admin
         .from("affiliates")
         .select("id, url, button_text, is_active"),
@@ -140,6 +141,8 @@ export async function GET(
   const nameMap = new Map<string, string>(systemItems.map((entry) => [entry.id, entry.name]));
   const affById = new Map<string, { url: string; buttonText: string }>();
   const affByName = new Map<string, { url: string; buttonText: string }>();
+  const guideById = new Map<string, string>();
+  const guideByName = new Map<string, string>();
   for (const row of allDbItems ?? []) {
     nameMap.set(row.id as string, row.name as string);
     if (!row.is_active) continue;
@@ -149,6 +152,11 @@ export async function GET(
       const info = { url: url.trim(), buttonText: bound?.buttonText ?? "" };
       affById.set(row.id as string, info);
       affByName.set((row.name as string).trim(), info);
+    }
+    const safeGuide = toSafeHref(row.guide_url as string | null | undefined, false);
+    if (safeGuide) {
+      guideById.set(row.id as string, safeGuide);
+      guideByName.set((row.name as string).trim(), safeGuide);
     }
   }
 
@@ -169,6 +177,10 @@ export async function GET(
         const aff =
           (item.item_id ? affById.get(item.item_id as string) : undefined) ??
           affByName.get(baseName);
+        const guideUrl =
+          (item.item_id ? guideById.get(item.item_id as string) : undefined) ??
+          guideByName.get(baseName) ??
+          null;
         return {
           id: item.id as string,
           name: quantity > 1 ? `${baseName} ×${quantity}` : baseName,
@@ -180,6 +192,7 @@ export async function GET(
           quantity,
           affiliateUrl: aff?.url ?? null,
           affiliateButtonText: aff?.buttonText ?? null,
+          guideUrl,
         };
       }),
   }));

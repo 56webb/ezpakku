@@ -100,6 +100,8 @@ export function ShareScreen({ token }: { token: string }) {
   const localAffMap = useMemo(() => {
     const byId = new Map<string, { url: string; buttonText: string }>();
     const byName = new Map<string, { url: string; buttonText: string }>();
+    const guideById = new Map<string, string>();
+    const guideByName = new Map<string, string>();
     const isReal = (raw: string | null | undefined): raw is string => {
       const u = (raw ?? "").trim();
       return isSafeExternalUrl(u, false) && !/^https:\/\/([^/]*\.)?example\.com(\/|$)/i.test(u);
@@ -119,9 +121,14 @@ export function ShareScreen({ token }: { token: string }) {
           byId.set(item.id, info);
           byName.set(item.name.trim(), info);
         }
+        const safeGuide = toSafeHref(item.guideUrl, false);
+        if (safeGuide) {
+          guideById.set(item.id, safeGuide);
+          guideByName.set(item.name.trim(), safeGuide);
+        }
       }
     }
-    return { byId, byName };
+    return { byId, byName, guideById, guideByName };
   }, [liveCatalog]);
 
   const loadingRemote = !(localShare && localJourney) && !remoteSettled;
@@ -153,11 +160,16 @@ export function ShareScreen({ token }: { token: string }) {
                 const aff =
                   (item.itemId ? localAffMap.byId.get(item.itemId) : undefined) ??
                   localAffMap.byName.get(baseName);
+                const guideUrl =
+                  (item.itemId ? localAffMap.guideById.get(item.itemId) : undefined) ??
+                  localAffMap.guideByName.get(baseName) ??
+                  null;
                 return {
                   id: item.id,
                   name: qty > 1 ? `${baseName} ×${qty}` : baseName,
                   affiliateUrl: aff?.url ?? null,
                   affiliateButtonText: aff?.buttonText ?? null,
+                  guideUrl,
                 };
               }),
           })),
@@ -253,26 +265,49 @@ export function ShareScreen({ token }: { token: string }) {
                   <ul className="divide-y divide-[var(--line-soft)] text-sm">
                     {bag.items.map((item) => {
                       const safeAffHref = toSafeHref(item.affiliateUrl, false);
+                      const safeGuideHref = toSafeHref(item.guideUrl, false);
                       return (
-                        <li key={item.id} className="flex items-center justify-between gap-2 py-1.5 font-medium text-[var(--ink)]">
+                        <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 font-medium text-[var(--ink)]">
                           <span className="min-w-0 break-words">{item.name}</span>
-                          {safeAffHref ? (
-                            <a
-                              href={safeAffHref}
-                              target="_blank"
-                              rel="noreferrer"
-                              onClick={() =>
-                                trackGuideClick({
-                                  slot: "area_a",
-                                  label: item.affiliateButtonText || item.name,
-                                  targetUrl: safeAffHref,
-                                  topic: "share_item",
-                                })
-                              }
-                              className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2.5 py-0.5 text-[11px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
-                            >
-                              <span>{item.affiliateButtonText || "推薦"} ↗</span>
-                            </a>
+                          {safeAffHref || safeGuideHref ? (
+                            <span className="flex shrink-0 flex-wrap items-center gap-1.5">
+                              {safeAffHref ? (
+                                <a
+                                  href={safeAffHref}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  onClick={() =>
+                                    trackGuideClick({
+                                      slot: "area_a",
+                                      label: `${item.name}｜${item.affiliateButtonText || "推薦"}`,
+                                      targetUrl: safeAffHref,
+                                      topic: "share_item_affiliate",
+                                    })
+                                  }
+                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2.5 py-0.5 text-[11px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
+                                >
+                                  <span>{item.affiliateButtonText || "推薦"} ↗</span>
+                                </a>
+                              ) : null}
+                              {safeGuideHref ? (
+                                <a
+                                  href={safeGuideHref}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  onClick={() =>
+                                    trackGuideClick({
+                                      slot: "area_a",
+                                      label: `${item.name}｜看介紹`,
+                                      targetUrl: safeGuideHref,
+                                      topic: "share_item_guide",
+                                    })
+                                  }
+                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#cfe0ee] bg-[#f3f8fc] px-2.5 py-0.5 text-[11px] font-extrabold text-[#1B5E99] transition hover:bg-[#e5f0fa]"
+                                >
+                                  <span>看介紹 ↗</span>
+                                </a>
+                              ) : null}
+                            </span>
                           ) : null}
                         </li>
                       );

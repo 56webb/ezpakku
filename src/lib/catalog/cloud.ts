@@ -53,6 +53,7 @@ function mapItemRow(item: Record<string, unknown>, index: number): CatalogItemRo
     note: (item.note as string) ?? "",
     affiliateId: (item.affiliate_id as string | null) ?? null,
     affiliateUrl: (item.affiliate_url as string | null) ?? null,
+    guideUrl: (item.guide_url as string | null) ?? null,
     isActive: Boolean(item.is_active),
     sortOrder: Number(item.sort_order ?? index),
   };
@@ -391,6 +392,7 @@ export async function publishCloudCatalog(
         note: item.note.trim(),
         affiliate_id: item.affiliateId,
         affiliate_url: item.affiliateUrl,
+        guide_url: item.guideUrl?.trim() || null,
         is_active: item.isActive,
         sort_order: item.sortOrder,
       }));

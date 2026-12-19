@@ -35,6 +35,7 @@ export type CatalogItem = {
   name: string;
   description: string;
   affiliateUrl: string | null;
+  guideUrl?: string | null;
   isActive: boolean;
 };
 

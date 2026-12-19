@@ -27,6 +27,7 @@ import {
   ownedJourneyCount,
   quoteCreate,
 } from "@/lib/domain";
+import { isSafeExternalUrl, toSafeHref } from "@/lib/safe-url";
 import { groupBySubgroup } from "@/lib/item-subgroups";
 import { computeBagSafetyHints } from "@/lib/safety-hints";
 import { matchesItemQuery } from "@/lib/search-synonyms";
@@ -252,13 +253,15 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     [journey?.location],
   );
 
-  // 依 /rymin 發布的最新導購設定建立快速查詢表（依 itemId 與物品名稱皆可命中，含自訂按鈕文字，自動略過 example.com）
+  // 依 /rymin 發布的最新導購與介紹文章設定建立快速查詢表（依 itemId 與物品名稱皆可命中，自動略過非 https:// 與 example.com）
   const affiliateUrlMap = useMemo(() => {
     const byId = new Map<string, { url: string; buttonText: string }>();
     const byName = new Map<string, { url: string; buttonText: string }>();
+    const guideById = new Map<string, string>();
+    const guideByName = new Map<string, string>();
     const isRealAffiliateUrl = (raw: string | null | undefined): raw is string => {
       const u = (raw ?? "").trim();
-      return /^https?:\/\//i.test(u) && !/^https?:\/\/([^/]*\.)?example\.com(\/|$)/i.test(u);
+      return isSafeExternalUrl(u, false) && !/^https:\/\/([^/]*\.)?example\.com(\/|$)/i.test(u);
     };
     if (liveCatalog) {
       const activeAff = new Map(
@@ -278,6 +281,11 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
           byId.set(item.id, info);
           byName.set(item.name.trim(), info);
         }
+        const safeGuide = toSafeHref(item.guideUrl, false);
+        if (safeGuide) {
+          guideById.set(item.id, safeGuide);
+          guideByName.set(item.name.trim(), safeGuide);
+        }
       }
     }
     for (const item of store.state.items) {
@@ -286,8 +294,13 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
         if (!byId.has(item.id)) byId.set(item.id, info);
         if (!byName.has(item.name.trim())) byName.set(item.name.trim(), info);
       }
+      const safeGuide = toSafeHref(item.guideUrl, false);
+      if (safeGuide) {
+        if (!guideById.has(item.id)) guideById.set(item.id, safeGuide);
+        if (!guideByName.has(item.name.trim())) guideByName.set(item.name.trim(), safeGuide);
+      }
     }
-    return { byId, byName };
+    return { byId, byName, guideById, guideByName };
   }, [liveCatalog, store.state.items]);
 
   const checkedCount = rows.filter((row) => row.isChecked).length;
@@ -622,10 +635,15 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
         affiliateUrlMap.byName.get(itemName.trim()) ??
         null
       : null;
-    const affiliateUrl = guideBlogUrl ?? affiliateInfo?.url ?? null;
-    const affiliateBadgeText = guideBlogUrl
-      ? matchedGuide?.ctaLabel || "看實測攻略"
-      : affiliateInfo?.buttonText || "推薦";
+    const itemGuideUrl = !row.isChecked
+      ? guideBlogUrl ??
+        (row.itemId ? affiliateUrlMap.guideById.get(row.itemId) : undefined) ??
+        affiliateUrlMap.guideByName.get(itemName.trim()) ??
+        null
+      : null;
+    const affiliateUrl = affiliateInfo?.url ?? null;
+    const affiliateBadgeText = affiliateInfo?.buttonText || "推薦";
+    const guideBadgeText = guideBlogUrl ? matchedGuide?.ctaLabel || "看實測攻略" : "看介紹";
     return (
       <li key={row.id} className={`pack-item ${row.isChecked ? "is-checked" : ""}`}>
         <div className="flex items-start justify-between gap-2">
@@ -702,43 +720,64 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                   );
                 })}
                 {affiliateUrl ? (
-                  affiliateUrl.startsWith("/") ? (
+                  <a
+                    href={affiliateUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="item-affiliate-link"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      trackGuideClick({
+                        slot: "area_a",
+                        targetUrl: affiliateUrl,
+                        label: `${itemName}｜${affiliateBadgeText}`,
+                        country: journeyCountryLabel,
+                        topic: "item_affiliate",
+                      });
+                    }}
+                    className="inline-flex shrink-0 items-center rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
+                  >
+                    {affiliateBadgeText} ↗
+                  </a>
+                ) : null}
+                {itemGuideUrl ? (
+                  itemGuideUrl.startsWith("/") ? (
                     <Link
-                      href={affiliateUrl}
-                      data-testid="item-affiliate-link"
+                      href={itemGuideUrl}
+                      data-testid="item-guide-link"
                       onClick={(event) => {
                         event.stopPropagation();
                         trackGuideClick({
                           slot: "area_a",
-                          targetUrl: affiliateUrl,
-                          label: matchedGuide?.title || itemName,
+                          targetUrl: itemGuideUrl,
+                          label: matchedGuide?.title || `${itemName}｜${guideBadgeText}`,
                           country: journeyCountryLabel,
-                          topic: matchedGuide?.topic || "item",
+                          topic: matchedGuide?.topic || "item_guide",
                         });
                       }}
-                      className="inline-flex shrink-0 items-center rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
+                      className="inline-flex shrink-0 items-center rounded-full border border-[#cfe0ee] bg-[#f3f8fc] px-2 py-0.5 text-[10.5px] font-extrabold text-[#1B5E99] transition hover:bg-[#e5f0fa]"
                     >
-                      {affiliateBadgeText} →
+                      {guideBadgeText} →
                     </Link>
                   ) : (
                     <a
-                      href={affiliateUrl}
+                      href={itemGuideUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      data-testid="item-affiliate-link"
+                      data-testid="item-guide-link"
                       onClick={(event) => {
                         event.stopPropagation();
                         trackGuideClick({
                           slot: "area_a",
-                          targetUrl: affiliateUrl,
-                          label: matchedGuide?.title || itemName,
+                          targetUrl: itemGuideUrl,
+                          label: matchedGuide?.title || `${itemName}｜${guideBadgeText}`,
                           country: journeyCountryLabel,
-                          topic: matchedGuide?.topic || "item",
+                          topic: matchedGuide?.topic || "item_guide",
                         });
                       }}
-                      className="inline-flex shrink-0 items-center rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
+                      className="inline-flex shrink-0 items-center rounded-full border border-[#cfe0ee] bg-[#f3f8fc] px-2 py-0.5 text-[10.5px] font-extrabold text-[#1B5E99] transition hover:bg-[#e5f0fa]"
                     >
-                      {affiliateBadgeText} ↗
+                      {guideBadgeText} ↗
                     </a>
                   )
                 ) : null}
