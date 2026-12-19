@@ -27,6 +27,7 @@ import {
   ownedJourneyCount,
   quoteCreate,
 } from "@/lib/domain";
+import { resolveCountryLinkForItem } from "@/lib/item-country-links";
 import { isSafeExternalUrl, toSafeHref } from "@/lib/safe-url";
 import { groupBySubgroup } from "@/lib/item-subgroups";
 import { computeBagSafetyHints } from "@/lib/safety-hints";
@@ -253,12 +254,16 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     [journey?.location],
   );
 
-  // 依 /rymin 發布的最新導購與介紹文章設定建立快速查詢表（依 itemId 與物品名稱皆可命中，自動略過非 https:// 與 example.com）
+  // 依 /rymin 發布的最新導購、介紹文章與國家對照建立快速查詢表
   const affiliateUrlMap = useMemo(() => {
     const byId = new Map<string, { url: string; buttonText: string }>();
     const byName = new Map<string, { url: string; buttonText: string }>();
     const guideById = new Map<string, string>();
     const guideByName = new Map<string, string>();
+    const affiliatesById = new Map(
+      (liveCatalog?.affiliates ?? []).map((entry) => [entry.id, entry]),
+    );
+    const catalogIdByName = new Map<string, string>();
     const isRealAffiliateUrl = (raw: string | null | undefined): raw is string => {
       const u = (raw ?? "").trim();
       return isSafeExternalUrl(u, false) && !/^https:\/\/([^/]*\.)?example\.com(\/|$)/i.test(u);
@@ -274,6 +279,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
       );
       for (const item of liveCatalog.items) {
         if (!item.isActive) continue;
+        catalogIdByName.set(item.name.trim(), item.id);
         const bound = item.affiliateId ? activeAff.get(item.affiliateId) : undefined;
         const url = bound?.url ?? item.affiliateUrl?.trim() ?? null;
         if (isRealAffiliateUrl(url)) {
@@ -300,7 +306,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
         if (!guideByName.has(item.name.trim())) guideByName.set(item.name.trim(), safeGuide);
       }
     }
-    return { byId, byName, guideById, guideByName };
+    return { byId, byName, guideById, guideByName, affiliatesById, catalogIdByName };
   }, [liveCatalog, store.state.items]);
 
   const checkedCount = rows.filter((row) => row.isChecked).length;
@@ -630,20 +636,43 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     const itemName = journeyItemName(store.state, row);
     const matchedGuide = !row.isChecked ? matchGuideForItem(itemName, contextualGuides) : null;
     const guideBlogUrl = matchedGuide ? normalizeEsimUrl(matchedGuide.blogUrl) : null;
-    const affiliateInfo = !row.isChecked
+    const defaultAffInfo = !row.isChecked
       ? (row.itemId ? affiliateUrlMap.byId.get(row.itemId) : undefined) ??
         affiliateUrlMap.byName.get(itemName.trim()) ??
         null
       : null;
-    const itemGuideUrl = !row.isChecked
-      ? guideBlogUrl ??
-        (row.itemId ? affiliateUrlMap.guideById.get(row.itemId) : undefined) ??
+    const defaultGuide = !row.isChecked
+      ? (row.itemId ? affiliateUrlMap.guideById.get(row.itemId) : undefined) ??
         affiliateUrlMap.guideByName.get(itemName.trim()) ??
         null
       : null;
-    const affiliateUrl = affiliateInfo?.url ?? null;
-    const affiliateBadgeText = affiliateInfo?.buttonText || "推薦";
-    const guideBadgeText = guideBlogUrl ? matchedGuide?.ctaLabel || "看實測攻略" : "看介紹";
+    const resolvedCatalogItemId =
+      row.itemId ?? affiliateUrlMap.catalogIdByName.get(itemName.trim()) ?? null;
+    const resolvedCountry = !row.isChecked
+      ? resolveCountryLinkForItem({
+          itemId: resolvedCatalogItemId,
+          itemName,
+          location: journey?.location ?? "",
+          countryLinks: liveCatalog?.countryLinks ?? [],
+          affiliatesById: affiliateUrlMap.affiliatesById,
+          defaultAffiliateUrl: defaultAffInfo?.url ?? null,
+          defaultButtonText: defaultAffInfo?.buttonText || "推薦",
+          defaultGuideUrl: defaultGuide,
+        })
+      : null;
+    const affiliateUrl = resolvedCountry?.affiliateUrl ?? null;
+    const affiliateBadgeText = resolvedCountry?.buttonText || "推薦";
+    const itemGuideUrl =
+      resolvedCountry && resolvedCountry.matchedScope !== "default" && resolvedCountry.guideUrl
+        ? resolvedCountry.guideUrl
+        : resolvedCountry?.guideUrl ?? guideBlogUrl ?? null;
+    const guideBadgeText =
+      resolvedCountry && resolvedCountry.matchedScope !== "default" && resolvedCountry.guideUrl
+        ? "看介紹"
+        : guideBlogUrl && !resolvedCountry?.guideUrl
+          ? matchedGuide?.ctaLabel || "看實測攻略"
+          : "看介紹";
+    const clickCountryTag = resolvedCountry?.countryCode || journeyCountryLabel;
     return (
       <li key={row.id} className={`pack-item ${row.isChecked ? "is-checked" : ""}`}>
         <div className="flex items-start justify-between gap-2">
@@ -744,7 +773,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                     slot: "area_a",
                     targetUrl: affiliateUrl,
                     label: `${itemName}｜${affiliateBadgeText}`,
-                    country: journeyCountryLabel,
+                    country: clickCountryTag,
                     topic: "item_affiliate",
                   });
                 }}
@@ -764,7 +793,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                       slot: "area_a",
                       targetUrl: itemGuideUrl,
                       label: matchedGuide?.title || `${itemName}｜${guideBadgeText}`,
-                      country: journeyCountryLabel,
+                      country: clickCountryTag,
                       topic: matchedGuide?.topic || "item_guide",
                     });
                   }}
@@ -784,7 +813,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                       slot: "area_a",
                       targetUrl: itemGuideUrl,
                       label: matchedGuide?.title || `${itemName}｜${guideBadgeText}`,
-                      country: journeyCountryLabel,
+                      country: clickCountryTag,
                       topic: matchedGuide?.topic || "item_guide",
                     });
                   }}

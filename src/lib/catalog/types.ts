@@ -34,6 +34,16 @@ export type CatalogItemRow = {
   sortOrder: number;
 };
 
+export type CatalogItemCountryLink = {
+  id: string;
+  itemId: string;
+  countryCode: string;
+  affiliateId: string | null;
+  guideUrl: string | null;
+  buttonText: string;
+  priority: number;
+};
+
 export type CatalogItemRule = {
   itemId: string;
   international: boolean | null;
@@ -87,5 +97,6 @@ export type CatalogState = {
   rules: CatalogItemRule[];
   presets: CatalogBagPreset[];
   safetyTags: CatalogSafetyTag[];
+  countryLinks?: CatalogItemCountryLink[];
   version: number;
 };

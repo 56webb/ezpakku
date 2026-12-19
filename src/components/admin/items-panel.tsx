@@ -7,7 +7,8 @@ import { newId } from "@/components/admin/utils";
 import { useCatalog, useCatalogActions } from "@/hooks/use-catalog";
 import type { BlogPost } from "@/lib/blog";
 import { categoryName } from "@/lib/catalog/local";
-import type { CatalogAffiliate, CatalogItemRow } from "@/lib/catalog/types";
+import type { CatalogAffiliate, CatalogItemCountryLink, CatalogItemRow } from "@/lib/catalog/types";
+import { COUNTRY_LINK_OPTIONS } from "@/lib/item-country-links";
 import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
 import {
   canonicalItemRank,
@@ -434,11 +435,12 @@ export function ItemsPanel({
             value={editing}
             affiliates={affiliates}
             blogPosts={blogPosts}
+            initialCountryLinks={(catalog.countryLinks ?? []).filter((l) => l.itemId === editing.id)}
             onCancel={() => {
               setEditing(null);
               onConsumeQuickAdd?.();
             }}
-            onSave={(item) => {
+            onSave={(item, countryLinks) => {
               const trimmedName = item.name.trim();
               if (!trimmedName) {
                 onNotice("物品名稱不能空白");
@@ -454,6 +456,7 @@ export function ItemsPanel({
                 return;
               }
               actions.upsertItem({ ...item, name: trimmedName });
+              actions.setItemCountryLinks(item.id, countryLinks);
               setEditing(null);
               onConsumeQuickAdd?.();
               onNotice(`已儲存「${trimmedName}」（記得點「發布至雲端」生效）`);
@@ -503,16 +506,19 @@ function ItemForm({
   value,
   affiliates,
   blogPosts,
+  initialCountryLinks,
   onSave,
   onCancel,
 }: {
   value: CatalogItemRow;
   affiliates: CatalogAffiliate[];
   blogPosts: BlogPost[];
-  onSave: (item: CatalogItemRow) => void;
+  initialCountryLinks: CatalogItemCountryLink[];
+  onSave: (item: CatalogItemRow, countryLinks: CatalogItemCountryLink[]) => void;
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(value);
+  const [countryLinks, setCountryLinks] = useState<CatalogItemCountryLink[]>(initialCountryLinks);
   const [formError, setFormError] = useState("");
   const activeAffiliates = affiliates.filter((entry) => entry.isActive);
   const presetSubgroups = getSubgroupOptions(draft.categoryId);
@@ -541,19 +547,37 @@ function ItemForm({
           setFormError("介紹文章連結僅允許 https:// 開頭的安全網址");
           return;
         }
+        const cleanedLinks: CatalogItemCountryLink[] = [];
+        for (const link of countryLinks) {
+          const linkGuide = (link.guideUrl ?? "").trim();
+          if (linkGuide && !isSafeExternalUrl(linkGuide, false)) {
+            setFormError(`依國家導購（${link.countryCode}）的文章連結僅允許 https:// 開頭的安全網址`);
+            return;
+          }
+          cleanedLinks.push({
+            ...link,
+            countryCode: link.countryCode.trim().toUpperCase() || "JP",
+            guideUrl: linkGuide || null,
+            buttonText: link.buttonText.trim(),
+            priority: Number(link.priority) || 10,
+          });
+        }
         setFormError("");
         const affiliate = activeAffiliates.find((entry) => entry.id === draft.affiliateId) ?? null;
-        onSave({
-          ...draft,
-          name: draft.name.trim(),
-          subgroup: draft.subgroup?.trim() || null,
-          description: draft.description.trim(),
-          note: draft.note.trim(),
-          templateKey: draft.templateKey?.trim() || null,
-          tags: draft.tags.filter(Boolean),
-          affiliateUrl: affiliate?.url ?? (draft.affiliateUrl?.trim() || null),
-          guideUrl: guideUrlTrimmed || null,
-        });
+        onSave(
+          {
+            ...draft,
+            name: draft.name.trim(),
+            subgroup: draft.subgroup?.trim() || null,
+            description: draft.description.trim(),
+            note: draft.note.trim(),
+            templateKey: draft.templateKey?.trim() || null,
+            tags: draft.tags.filter(Boolean),
+            affiliateUrl: affiliate?.url ?? (draft.affiliateUrl?.trim() || null),
+            guideUrl: guideUrlTrimmed || null,
+          },
+          cleanedLinks,
+        );
       }}
     >
       <ErrorText>{formError}</ErrorText>
@@ -715,6 +739,179 @@ function ItemForm({
             placeholder="https://ezpakku.vercel.app/blog/..."
           />
         </label>
+      </div>
+
+      {/* 依國家／區域導購對照（例如日本 eSIM、韓國 eSIM） */}
+      <div className="space-y-2 rounded-xl border border-[var(--line-soft)] bg-[var(--paper)]/70 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-black text-[var(--ink)]">
+              依國家導購與文章（{countryLinks.length} 筆）
+            </p>
+            <p className="text-[11px] text-[var(--ink-soft)]">
+              旅人選到對應國家時自動切換；未對到時退回上方預設導購
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              setCountryLinks((prev) => [
+                ...prev,
+                {
+                  id: newId("cl"),
+                  itemId: draft.id,
+                  countryCode: "JP",
+                  affiliateId: activeAffiliates[0]?.id ?? null,
+                  guideUrl: null,
+                  buttonText: "",
+                  priority: (prev.length + 1) * 10,
+                },
+              ])
+            }
+            className="wire-btn !min-h-[34px] shrink-0 gap-1 !px-2.5 !py-1 !text-xs"
+          >
+            <IconPlus size={13} />
+            <span>新增國家</span>
+          </button>
+        </div>
+
+        {countryLinks.length > 0 ? (
+          <div className="space-y-2">
+            {countryLinks.map((link, idx) => (
+              <div
+                key={link.id}
+                className="flex flex-col gap-2 rounded-xl border border-[var(--line)] bg-white p-2.5"
+              >
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="國家或區域"
+                    value={link.countryCode}
+                    onChange={(event) => {
+                      const nextCode = event.target.value;
+                      setCountryLinks((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, countryCode: nextCode } : row)),
+                      );
+                    }}
+                    className="min-h-[36px] flex-1 rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2 text-xs font-bold"
+                  >
+                    {COUNTRY_LINK_OPTIONS.map((opt) => (
+                      <option key={opt.code} value={opt.code}>
+                        {opt.label}（{opt.code}）
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    aria-label="排序"
+                    value={link.priority}
+                    onChange={(event) => {
+                      const val = Number(event.target.value) || 10;
+                      setCountryLinks((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, priority: val } : row)),
+                      );
+                    }}
+                    placeholder="排序"
+                    className="min-h-[36px] w-16 rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2 text-center text-xs font-bold"
+                    title="排序（數字小在前）"
+                  />
+                  <button
+                    type="button"
+                    aria-label="刪除國家設定"
+                    onClick={() =>
+                      setCountryLinks((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--line-soft)] text-[var(--warn)] hover:bg-[var(--warn-soft)]"
+                  >
+                    <IconTrash size={13} />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <select
+                    aria-label="國家導購連結"
+                    value={link.affiliateId ?? ""}
+                    onChange={(event) => {
+                      const val = event.target.value || null;
+                      setCountryLinks((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, affiliateId: val } : row)),
+                      );
+                    }}
+                    className="min-h-[36px] rounded-lg border border-[var(--line)] bg-white px-2 text-xs"
+                  >
+                    <option value="">沿用預設導購</option>
+                    {activeAffiliates.map((aff) => (
+                      <option key={aff.id} value={aff.id}>
+                        {aff.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <input
+                    aria-label="國家按鈕文字"
+                    value={link.buttonText}
+                    onChange={(event) => {
+                      const val = event.target.value;
+                      setCountryLinks((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, buttonText: val } : row)),
+                      );
+                    }}
+                    placeholder="按鈕字（留白自動組字）"
+                    maxLength={24}
+                    className="min-h-[36px] rounded-lg border border-[var(--line)] bg-white px-2.5 text-xs"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  {blogPosts.length > 0 ? (
+                    <select
+                      aria-label="選擇該國介紹文章"
+                      value={
+                        blogPosts.find(
+                          (post) =>
+                            `https://ezpakku.vercel.app/blog/${post.slug}` === (link.guideUrl ?? "").trim(),
+                        )?.slug ?? ""
+                      }
+                      onChange={(event) => {
+                        const slug = event.target.value;
+                        if (!slug) return;
+                        setFormError("");
+                        setCountryLinks((prev) =>
+                          prev.map((row, i) =>
+                            i === idx
+                              ? { ...row, guideUrl: `https://ezpakku.vercel.app/blog/${slug}` }
+                              : row,
+                          ),
+                        );
+                      }}
+                      className="min-h-[36px] rounded-lg border border-[var(--line)] bg-white px-2 text-xs"
+                    >
+                      <option value="">選擇已發布介紹文章帶入…</option>
+                      {blogPosts.map((post) => (
+                        <option key={post.id} value={post.slug}>
+                          {post.title}（/blog/{post.slug}）
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  <input
+                    type="url"
+                    aria-label="該國介紹文章網址"
+                    value={link.guideUrl ?? ""}
+                    onChange={(event) => {
+                      setFormError("");
+                      const val = event.target.value;
+                      setCountryLinks((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, guideUrl: val } : row)),
+                      );
+                    }}
+                    placeholder="該國介紹文章 https://ezpakku.vercel.app/blog/..."
+                    className="min-h-[36px] rounded-lg border border-[var(--line)] bg-white px-2.5 text-xs"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       {/* 安檢與必帶標籤改為直覺中文膠囊點選 */}

@@ -12,6 +12,7 @@ import {
 import type {
   CatalogAffiliate,
   CatalogBagPreset,
+  CatalogItemCountryLink,
   CatalogItemRow,
   CatalogItemRule,
   CatalogState,
@@ -39,6 +40,16 @@ export function useCatalogActions() {
         ...state,
         items: state.items.filter((entry) => entry.id !== id),
         rules: state.rules.filter((rule) => rule.itemId !== id),
+        countryLinks: (state.countryLinks ?? []).filter((link) => link.itemId !== id),
+      }));
+    },
+    setItemCountryLinks(itemId: string, links: CatalogItemCountryLink[]) {
+      updateCatalog((state) => ({
+        ...state,
+        countryLinks: [
+          ...(state.countryLinks ?? []).filter((entry) => entry.itemId !== itemId),
+          ...links.map((entry) => ({ ...entry, itemId })),
+        ],
       }));
     },
     upsertAffiliate(affiliate: CatalogAffiliate) {
@@ -58,6 +69,9 @@ export function useCatalogActions() {
         affiliates: state.affiliates.filter((entry) => entry.id !== id),
         items: state.items.map((item) =>
           item.affiliateId === id ? { ...item, affiliateId: null, affiliateUrl: null } : item
+        ),
+        countryLinks: (state.countryLinks ?? []).map((link) =>
+          link.affiliateId === id ? { ...link, affiliateId: null } : link
         ),
       }));
     },

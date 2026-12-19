@@ -3,6 +3,7 @@ import { createDefaultCatalog } from "@/lib/catalog/local";
 import type {
   CatalogAffiliate,
   CatalogBagPreset,
+  CatalogItemCountryLink,
   CatalogItemRow,
   CatalogItemRule,
   CatalogSafetyTag,
@@ -68,6 +69,18 @@ function mapAffiliateRow(row: Record<string, unknown>): CatalogAffiliate {
     platform: (row.platform as string) ?? "",
     buttonText: typeof row.button_text === "string" ? row.button_text.trim() : "",
     isActive: Boolean(row.is_active),
+  };
+}
+
+function mapCountryLinkRow(row: Record<string, unknown>, index: number): CatalogItemCountryLink {
+  return {
+    id: String(row.id),
+    itemId: String(row.item_id),
+    countryCode: String(row.country_code ?? "").trim().toUpperCase(),
+    affiliateId: (row.affiliate_id as string | null) ?? null,
+    guideUrl: (row.guide_url as string | null) ?? null,
+    buttonText: typeof row.button_text === "string" ? row.button_text : "",
+    priority: Number(row.priority ?? (index + 1) * 10),
   };
 }
 
@@ -141,20 +154,22 @@ export async function fetchCloudCatalog(): Promise<Partial<CatalogState> | null>
       { data: presets },
       { data: presetBags },
       { data: meta },
+      { data: countryLinksData },
     ] = await Promise.all([
       supabase
         .from("items")
         .select(
-          "id, category_id, subgroup, name, description, template_key, default_bag, bag_prefs, tags, note, affiliate_id, affiliate_url, is_active, sort_order",
+          "id, category_id, subgroup, name, description, template_key, default_bag, bag_prefs, tags, note, affiliate_id, affiliate_url, guide_url, is_active, sort_order",
         )
         .eq("is_active", true)
         .order("sort_order"),
-      supabase.from("affiliates").select("id, key, label, url, platform, is_active").eq("is_active", true),
+      supabase.from("affiliates").select("id, key, label, url, platform, button_text, is_active").eq("is_active", true),
       supabase.from("item_rules").select("*"),
       supabase.from("safety_tags").select("id, label, title, detail, forbid_checked, international_only"),
       supabase.from("bag_presets").select("*").eq("is_active", true).order("sort_order"),
       supabase.from("bag_preset_bags").select("*").order("sort_order"),
       supabase.from("catalog_meta").select("version").eq("id", 1).maybeSingle(),
+      supabase.from("item_country_links").select("*").order("priority"),
     ]);
     if (!items?.length) return null;
 
@@ -167,6 +182,9 @@ export async function fetchCloudCatalog(): Promise<Partial<CatalogState> | null>
       (presets ?? []) as Record<string, unknown>[],
       (presetBags ?? []) as Record<string, unknown>[],
     );
+    const mappedCountryLinks = (countryLinksData ?? []).map((row, idx) =>
+      mapCountryLinkRow(row as Record<string, unknown>, idx),
+    );
 
     return {
       items: mappedItems,
@@ -174,6 +192,7 @@ export async function fetchCloudCatalog(): Promise<Partial<CatalogState> | null>
       rules: mappedRules.length ? mappedRules : base.rules,
       safetyTags: mappedTags.length ? mappedTags : base.safetyTags,
       presets: mappedPresets.length ? mappedPresets : base.presets,
+      countryLinks: mappedCountryLinks,
       version: Number(meta?.version ?? base.version),
     };
   } catch {
@@ -195,11 +214,12 @@ export async function fetchAdminCloudCatalog(): Promise<AdminCloudFetchResult | 
       { data: presets },
       { data: presetBags },
       { data: meta },
+      { data: countryLinksData },
     ] = await Promise.all([
       supabase
         .from("items")
         .select(
-          "id, category_id, subgroup, name, description, template_key, default_bag, bag_prefs, tags, note, affiliate_id, affiliate_url, is_active, sort_order",
+          "id, category_id, subgroup, name, description, template_key, default_bag, bag_prefs, tags, note, affiliate_id, affiliate_url, guide_url, is_active, sort_order",
         )
         .order("sort_order"),
       supabase.from("affiliates").select("id, key, label, url, platform, button_text, is_active").order("key"),
@@ -208,6 +228,7 @@ export async function fetchAdminCloudCatalog(): Promise<AdminCloudFetchResult | 
       supabase.from("bag_presets").select("*").order("sort_order"),
       supabase.from("bag_preset_bags").select("*").order("sort_order"),
       supabase.from("catalog_meta").select("version, published_at, notes").eq("id", 1).maybeSingle(),
+      supabase.from("item_country_links").select("*").order("priority"),
     ]);
     if (itemsError) return null;
 
@@ -228,6 +249,9 @@ export async function fetchAdminCloudCatalog(): Promise<AdminCloudFetchResult | 
     const mappedPresets = presets?.length
       ? mapPresetRows(presets as Record<string, unknown>[], (presetBags ?? []) as Record<string, unknown>[])
       : base.presets;
+    const mappedCountryLinks = (countryLinksData ?? []).map((row, idx) =>
+      mapCountryLinkRow(row as Record<string, unknown>, idx),
+    );
 
     const version = Number(meta?.version ?? base.version);
     return {
@@ -243,6 +267,7 @@ export async function fetchAdminCloudCatalog(): Promise<AdminCloudFetchResult | 
         rules: mappedRules,
         safetyTags: mappedTags,
         presets: mappedPresets,
+        countryLinks: mappedCountryLinks,
         version,
       },
     };
@@ -447,6 +472,50 @@ export async function publishCloudCatalog(
       await supabase.from("item_rules").delete().in("item_id", staleRuleIds);
     }
 
+    // 3b. 同步 item_country_links（依國家導購與介紹文章對照）
+    const activeAffiliateIdSet = new Set(normalizedAffiliates.map((entry) => entry.id));
+    const normalizedCountryLinks: CatalogItemCountryLink[] = [];
+    for (const link of draft.countryLinks ?? []) {
+      const mappedItemId = itemIdMap.get(link.itemId) ?? ensureUuid(link.itemId, "item");
+      if (!activeIds.has(mappedItemId)) continue;
+      const mappedAffId = link.affiliateId
+        ? (affiliateIdMap.get(link.affiliateId) ?? ensureUuid(link.affiliateId, "affiliate"))
+        : null;
+      const resolvedAffId = mappedAffId && activeAffiliateIdSet.has(mappedAffId) ? mappedAffId : null;
+      normalizedCountryLinks.push({
+        id: ensureUuid(link.id, "cl"),
+        itemId: mappedItemId,
+        countryCode: link.countryCode.trim().toUpperCase(),
+        affiliateId: resolvedAffId,
+        guideUrl: link.guideUrl?.trim() || null,
+        buttonText: link.buttonText.trim(),
+        priority: Number(link.priority) || 10,
+      });
+    }
+    const { error: delLinksErr } = await supabase
+      .from("item_country_links")
+      .delete()
+      .neq("id", "00000000-0000-0000-0000-000000000000");
+    if (delLinksErr) {
+      return { ok: false, error: `國家對照表清理失敗：${delLinksErr.message}` };
+    }
+    if (normalizedCountryLinks.length > 0) {
+      const { error: insLinksErr } = await supabase.from("item_country_links").insert(
+        normalizedCountryLinks.map((entry) => ({
+          id: entry.id,
+          item_id: entry.itemId,
+          country_code: entry.countryCode,
+          affiliate_id: entry.affiliateId,
+          guide_url: entry.guideUrl,
+          button_text: entry.buttonText,
+          priority: entry.priority,
+        })),
+      );
+      if (insLinksErr) {
+        return { ok: false, error: `國家對照表寫入失敗：${insLinksErr.message}` };
+      }
+    }
+
     // 4. 同步 safety_tags（依 id 去重）
     if (draft.safetyTags.length > 0) {
       const dedupTags = new Map<
@@ -628,6 +697,7 @@ export async function publishCloudCatalog(
       rules: normalizedRules,
       presets: normalizedPresets.length ? normalizedPresets : draft.presets,
       safetyTags: draft.safetyTags,
+      countryLinks: normalizedCountryLinks,
       version: nextVersion,
     };
 

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import type { CatalogAffiliate, CatalogItemCountryLink } from "@/lib/catalog/types";
+import { resolveCountryLinkForItem } from "@/lib/item-country-links";
 import { decodeNoteWithQuantity } from "@/lib/quantity";
 import { isSafeExternalUrl, toSafeHref } from "@/lib/safe-url";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -94,7 +96,7 @@ export async function GET(
     });
   }
 
-  const [{ data: journey }, { data: bags }, { data: journeyItems }, { data: allDbItems }, { data: allDbAffiliates }] =
+  const [{ data: journey }, { data: bags }, { data: journeyItems }, { data: allDbItems }, { data: allDbAffiliates }, { data: allCountryLinks }] =
     await Promise.all([
       admin
         .from("journeys")
@@ -116,7 +118,11 @@ export async function GET(
         .select("id, name, affiliate_id, affiliate_url, guide_url, is_active"),
       admin
         .from("affiliates")
-        .select("id, url, button_text, is_active"),
+        .select("id, key, label, url, platform, button_text, is_active"),
+      admin
+        .from("item_country_links")
+        .select("id, item_id, country_code, affiliate_id, guide_url, button_text, priority")
+        .order("priority", { ascending: true }),
     ]);
 
   if (!journey) {
@@ -129,16 +135,37 @@ export async function GET(
     return isSafeExternalUrl(u, false) && !/^https:\/\/([^/]*\.)?example\.com(\/|$)/i.test(u);
   };
   const activeAffMap = new Map<string, { url: string; buttonText: string }>();
+  const affiliatesById = new Map<string, CatalogAffiliate>();
   for (const aff of allDbAffiliates ?? []) {
-    if (aff.is_active && isRealAffiliateUrl(aff.url as string | null)) {
-      activeAffMap.set(aff.id as string, {
-        url: (aff.url as string).trim(),
-        buttonText: ((aff.button_text as string | null) ?? "").trim(),
+    const mappedAff: CatalogAffiliate = {
+      id: aff.id as string,
+      key: (aff.key as string) ?? "",
+      label: (aff.label as string) ?? "",
+      url: (aff.url as string) ?? "",
+      platform: (aff.platform as string) ?? "",
+      buttonText: ((aff.button_text as string | null) ?? "").trim(),
+      isActive: Boolean(aff.is_active),
+    };
+    affiliatesById.set(mappedAff.id, mappedAff);
+    if (mappedAff.isActive && isRealAffiliateUrl(mappedAff.url)) {
+      activeAffMap.set(mappedAff.id, {
+        url: mappedAff.url.trim(),
+        buttonText: mappedAff.buttonText ?? "",
       });
     }
   }
+  const mappedCountryLinks: CatalogItemCountryLink[] = (allCountryLinks ?? []).map((row, idx) => ({
+    id: String(row.id),
+    itemId: String(row.item_id),
+    countryCode: String(row.country_code ?? "").trim().toUpperCase(),
+    affiliateId: (row.affiliate_id as string | null) ?? null,
+    guideUrl: (row.guide_url as string | null) ?? null,
+    buttonText: typeof row.button_text === "string" ? row.button_text : "",
+    priority: Number(row.priority ?? (idx + 1) * 10),
+  }));
 
   const nameMap = new Map<string, string>(systemItems.map((entry) => [entry.id, entry.name]));
+  const catalogIdByName = new Map<string, string>();
   const affById = new Map<string, { url: string; buttonText: string }>();
   const affByName = new Map<string, { url: string; buttonText: string }>();
   const guideById = new Map<string, string>();
@@ -146,6 +173,7 @@ export async function GET(
   for (const row of allDbItems ?? []) {
     nameMap.set(row.id as string, row.name as string);
     if (!row.is_active) continue;
+    catalogIdByName.set((row.name as string).trim(), row.id as string);
     const bound = row.affiliate_id ? activeAffMap.get(row.affiliate_id as string) : undefined;
     const url = bound?.url ?? (row.affiliate_url as string | null)?.trim() ?? null;
     if (isRealAffiliateUrl(url)) {
@@ -177,10 +205,20 @@ export async function GET(
         const aff =
           (item.item_id ? affById.get(item.item_id as string) : undefined) ??
           affByName.get(baseName);
-        const guideUrl =
+        const defaultGuideUrl =
           (item.item_id ? guideById.get(item.item_id as string) : undefined) ??
           guideByName.get(baseName) ??
           null;
+        const resolved = resolveCountryLinkForItem({
+          itemId: (item.item_id as string | null) ?? catalogIdByName.get(baseName) ?? null,
+          itemName: baseName,
+          location: (journey.location as string) || "",
+          countryLinks: mappedCountryLinks,
+          affiliatesById,
+          defaultAffiliateUrl: aff?.url ?? null,
+          defaultButtonText: aff?.buttonText || "推薦",
+          defaultGuideUrl,
+        });
         return {
           id: item.id as string,
           name: quantity > 1 ? `${baseName} ×${quantity}` : baseName,
@@ -190,9 +228,9 @@ export async function GET(
           note: cleanNote,
           tags: Array.isArray(item.tags) ? (item.tags as string[]) : [],
           quantity,
-          affiliateUrl: aff?.url ?? null,
-          affiliateButtonText: aff?.buttonText ?? null,
-          guideUrl,
+          affiliateUrl: resolved.affiliateUrl,
+          affiliateButtonText: resolved.buttonText,
+          guideUrl: resolved.guideUrl,
         };
       }),
   }));

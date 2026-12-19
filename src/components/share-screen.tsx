@@ -7,6 +7,7 @@ import type { PublicSharePayload } from "@/app/api/share/[token]/route";
 import { useCatalog } from "@/hooks/use-catalog";
 import { isIsoDate, todayISO } from "@/lib/dates";
 import { bagsFor, itemsFor, journeyItemName, ownedJourneyCount, quoteCreate } from "@/lib/domain";
+import { resolveCountryLinkForItem } from "@/lib/item-country-links";
 import { isSafeExternalUrl, toSafeHref } from "@/lib/safe-url";
 import { systemCategories } from "@/lib/seed";
 import { useStore } from "@/lib/store";
@@ -102,6 +103,10 @@ export function ShareScreen({ token }: { token: string }) {
     const byName = new Map<string, { url: string; buttonText: string }>();
     const guideById = new Map<string, string>();
     const guideByName = new Map<string, string>();
+    const affiliatesById = new Map(
+      (liveCatalog?.affiliates ?? []).map((a) => [a.id, a]),
+    );
+    const catalogIdByName = new Map<string, string>();
     const isReal = (raw: string | null | undefined): raw is string => {
       const u = (raw ?? "").trim();
       return isSafeExternalUrl(u, false) && !/^https:\/\/([^/]*\.)?example\.com(\/|$)/i.test(u);
@@ -114,6 +119,7 @@ export function ShareScreen({ token }: { token: string }) {
       );
       for (const item of liveCatalog.items) {
         if (!item.isActive) continue;
+        catalogIdByName.set(item.name.trim(), item.id);
         const bound = item.affiliateId ? affs.get(item.affiliateId) : undefined;
         const url = bound?.url ?? item.affiliateUrl?.trim() ?? null;
         if (isReal(url)) {
@@ -128,7 +134,7 @@ export function ShareScreen({ token }: { token: string }) {
         }
       }
     }
-    return { byId, byName, guideById, guideByName };
+    return { byId, byName, guideById, guideByName, affiliatesById, catalogIdByName };
   }, [liveCatalog]);
 
   const loadingRemote = !(localShare && localJourney) && !remoteSettled;
@@ -160,16 +166,26 @@ export function ShareScreen({ token }: { token: string }) {
                 const aff =
                   (item.itemId ? localAffMap.byId.get(item.itemId) : undefined) ??
                   localAffMap.byName.get(baseName);
-                const guideUrl =
+                const defaultGuideUrl =
                   (item.itemId ? localAffMap.guideById.get(item.itemId) : undefined) ??
                   localAffMap.guideByName.get(baseName) ??
                   null;
+                const resolved = resolveCountryLinkForItem({
+                  itemId: item.itemId ?? localAffMap.catalogIdByName.get(baseName) ?? null,
+                  itemName: baseName,
+                  location: localJourney.location,
+                  countryLinks: liveCatalog?.countryLinks ?? [],
+                  affiliatesById: localAffMap.affiliatesById,
+                  defaultAffiliateUrl: aff?.url ?? null,
+                  defaultButtonText: aff?.buttonText || "推薦",
+                  defaultGuideUrl,
+                });
                 return {
                   id: item.id,
                   name: qty > 1 ? `${baseName} ×${qty}` : baseName,
-                  affiliateUrl: aff?.url ?? null,
-                  affiliateButtonText: aff?.buttonText ?? null,
-                  guideUrl,
+                  affiliateUrl: resolved.affiliateUrl,
+                  affiliateButtonText: resolved.buttonText,
+                  guideUrl: resolved.guideUrl,
                 };
               }),
           })),
@@ -281,6 +297,7 @@ export function ShareScreen({ token }: { token: string }) {
                                       slot: "area_a",
                                       label: `${item.name}｜${item.affiliateButtonText || "推薦"}`,
                                       targetUrl: safeAffHref,
+                                      country: readOnlyView.location,
                                       topic: "share_item_affiliate",
                                     })
                                   }
@@ -299,6 +316,7 @@ export function ShareScreen({ token }: { token: string }) {
                                       slot: "area_a",
                                       label: `${item.name}｜看介紹`,
                                       targetUrl: safeGuideHref,
+                                      country: readOnlyView.location,
                                       topic: "share_item_guide",
                                     })
                                   }

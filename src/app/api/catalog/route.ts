@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type {
   CatalogAffiliate,
   CatalogBagPreset,
+  CatalogItemCountryLink,
   CatalogItemRow,
   CatalogItemRule,
   CatalogSafetyTag,
@@ -19,7 +20,7 @@ export async function GET() {
 
   try {
     const admin = createAdminClient();
-    const [metaRes, itemsRes, affRes, rulesRes, presetsRes, presetBagsRes, tagsRes] =
+    const [metaRes, itemsRes, affRes, rulesRes, presetsRes, presetBagsRes, tagsRes, countryLinksRes] =
       await Promise.all([
         admin.from("catalog_meta").select("version, published_at, notes").eq("id", 1).maybeSingle(),
         admin
@@ -49,6 +50,10 @@ export async function GET() {
           .from("safety_tags")
           .select("id, label, title, detail, forbid_checked, international_only")
           .order("id", { ascending: true }),
+        admin
+          .from("item_country_links")
+          .select("id, item_id, country_code, affiliate_id, guide_url, button_text, priority")
+          .order("priority", { ascending: true }),
       ]);
 
     if (itemsRes.error || !itemsRes.data || itemsRes.data.length === 0) {
@@ -132,12 +137,23 @@ export async function GET() {
       internationalOnly: Boolean(row.international_only),
     }));
 
+    const countryLinks: CatalogItemCountryLink[] = (countryLinksRes.data ?? []).map((row, idx) => ({
+      id: String(row.id),
+      itemId: String(row.item_id),
+      countryCode: String(row.country_code ?? "").trim().toUpperCase(),
+      affiliateId: (row.affiliate_id as string | null) ?? null,
+      guideUrl: (row.guide_url as string | null) ?? null,
+      buttonText: typeof row.button_text === "string" ? row.button_text : "",
+      priority: Number(row.priority ?? (idx + 1) * 10),
+    }));
+
     const catalog: CatalogState = {
       items,
       affiliates,
       rules,
       presets,
       safetyTags,
+      countryLinks,
       version: Number(metaRes.data?.version ?? 1),
     };
 
