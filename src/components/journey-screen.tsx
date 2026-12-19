@@ -108,6 +108,8 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
 
   const [shareOpen, setShareOpen] = useState(false);
   const [shareUrl, setShareUrl] = useState("");
+  const [shareBusy, setShareBusy] = useState<"read_only" | "editable" | null>(null);
+  const [shareError, setShareError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
   const [copyDate, setCopyDate] = useState(todayISO());
@@ -410,15 +412,23 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   }
 
   async function publish(permission: "read_only" | "editable") {
-    const result = await store.shareCloud(journeyId, permission);
-    if (!result.ok) {
-      setError(result.reason);
-      return;
+    setShareBusy(permission);
+    setShareError("");
+    try {
+      const result = await store.shareCloud(journeyId, permission);
+      if (!result.ok) {
+        setShareError(result.reason);
+        return;
+      }
+      const url = `${window.location.origin}/share/${result.token}`;
+      setShareUrl(url);
+      setError("");
+      void copyToClipboard(url, "已更新分享權限並複製連結");
+    } catch {
+      setShareError("暫時無法產生分享連結，請確認網路連線後再試");
+    } finally {
+      setShareBusy(null);
     }
-    const url = `${window.location.origin}/share/${result.token}`;
-    setShareUrl(url);
-    setError("");
-    void copyToClipboard(url, "已更新分享權限並複製連結");
   }
 
   async function copyToClipboard(text: string, okMsg: string) {
@@ -1706,20 +1716,35 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 <button
                   type="button"
                   data-testid="share-readonly"
+                  disabled={Boolean(shareBusy)}
                   className="wire-btn !text-xs"
                   onClick={() => publish("read_only")}
                 >
-                  產生唯讀連結
+                  {shareBusy === "read_only" ? "產生中…" : "產生唯讀連結"}
                 </button>
                 <button
                   type="button"
                   data-testid="share-editable"
+                  disabled={Boolean(shareBusy)}
                   className="wire-btn wire-btn-primary !text-xs"
                   onClick={() => publish("editable")}
                 >
-                  產生共編連結
+                  {shareBusy === "editable" ? "產生中…" : "產生共編連結"}
                 </button>
               </div>
+              {shareError ? (
+                <div className="space-y-2">
+                  <ErrorText>{shareError}</ErrorText>
+                  {shareError.includes("重新登入") ? (
+                    <Link
+                      href={`/login?next=${encodeURIComponent(`/journey/${journeyId}`)}`}
+                      className="wire-btn wire-btn-primary w-full !min-h-[36px] !text-xs"
+                    >
+                      前往重新登入
+                    </Link>
+                  ) : null}
+                </div>
+              ) : null}
               {activeShareLink ? (
                 <div className="flex gap-2 pt-1">
                   <input

@@ -649,6 +649,12 @@ function createStoreValue(state: AppState): StoreValue {
       // 若這趟新旅程剛建立還在排隊上雲，先等上雲拿到正式 UUID 再開分享
       if (isJourneyPendingCreate(journeyId)) {
         journeyId = await uploadNewJourney(journeyId);
+        if (isJourneyPendingCreate(journeyId)) {
+          return {
+            ok: false,
+            reason: "這趟新旅程尚未成功同步到雲端，請確認登入狀態與網路後再試",
+          };
+        }
       } else {
         await syncScheduler.flush(journeyId);
       }
@@ -656,13 +662,43 @@ function createStoreValue(state: AppState): StoreValue {
       if (isSupabaseConfigured() && !user.id.startsWith("demo-")) {
         const remote = await setSharePermissionOnCloud(journeyId, permission, user.id);
         if (!remote.ok) {
-          return { ok: false, reason: formatFriendlySyncError(remote.reason) };
+          return {
+            ok: false,
+            reason:
+              remote.reason.includes("登入憑證") || remote.reason.includes("尚未同步")
+                ? remote.reason
+                : formatFriendlySyncError(remote.reason),
+          };
         }
-        const current = getAppSnapshot();
-        if (current) {
-          const merged = await pullCloudIntoState(current, user.id);
-          updateAppState(() => merged);
-        }
+        // 直接把雲端回傳的真實 token 與權限更新進本地 state，不需重拉整包資料，秒出連結
+        updateAppState((current) => {
+          const existing = current.shares.find((s) => s.journeyId === journeyId);
+          if (existing) {
+            return {
+              ...current,
+              shares: current.shares.map((s) =>
+                s.id === existing.id ? { ...s, token: remote.token, permission } : s,
+              ),
+              shareMembers:
+                permission === "read_only"
+                  ? current.shareMembers.filter((m) => m.shareId !== existing.id)
+                  : current.shareMembers,
+            };
+          }
+          return {
+            ...current,
+            shares: [
+              ...current.shares,
+              {
+                id: crypto.randomUUID(),
+                journeyId,
+                token: remote.token,
+                permission,
+                createdBy: user.id,
+              },
+            ],
+          };
+        });
         return { ok: true, token: remote.token };
       }
 

@@ -476,6 +476,24 @@ export async function pushJourneyBundle(
   return { ok: true, updatedAt: result.updated_at };
 }
 
+/** 確認瀏覽器確實持有有效的 Supabase 登入憑證，若過期先嘗試 refreshSession 自動續期。 */
+async function ensureCloudSession(): Promise<
+  { ok: true; supabase: Awaited<ReturnType<typeof import("@/lib/supabase/client")["createClient"]>> }
+  | { ok: false; reason: string }
+> {
+  const { createClient } = await import("@/lib/supabase/client");
+  const supabase = createClient();
+  const { data: userRes } = await supabase.auth.getUser();
+  if (userRes?.user) {
+    return { ok: true, supabase };
+  }
+  const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession();
+  if (!refreshErr && refreshed?.user) {
+    return { ok: true, supabase };
+  }
+  return { ok: false, reason: "SESSION_EXPIRED" };
+}
+
 /** 透過雲端 RPC 建立或切換分享權限，回傳雲端真實 share_token。 */
 export async function setSharePermissionOnCloud(
   journeyId: string,
@@ -485,13 +503,23 @@ export async function setSharePermissionOnCloud(
   if (!isSupabaseConfigured() || !sessionUserId || isDemoUserId(sessionUserId)) {
     return { ok: false, reason: "local_only" };
   }
-  const { createClient } = await import("@/lib/supabase/client");
-  const supabase = createClient();
-  const { data, error } = await supabase.rpc("set_share_permission", {
+  const session = await ensureCloudSession();
+  if (!session.ok) {
+    return { ok: false, reason: "登入憑證已過期，請重新登入後再產生分享連結" };
+  }
+  const { data, error } = await session.supabase.rpc("set_share_permission", {
     p_journey_id: journeyId,
     p_permission: permission,
   });
-  if (error) return { ok: false, reason: error.message };
+  if (error) {
+    if (/permission denied|42501|not authenticated|jwt/i.test(error.message)) {
+      return { ok: false, reason: "登入憑證已過期，請重新登入後再產生分享連結" };
+    }
+    if (/only the owner can share/i.test(error.message)) {
+      return { ok: false, reason: "這趟旅程尚未同步到雲端（或非建立者），請確認網路後再試" };
+    }
+    return { ok: false, reason: error.message };
+  }
   if (typeof data !== "string" || !data) return { ok: false, reason: "雲端未回傳分享代碼" };
   return { ok: true, token: data };
 }
