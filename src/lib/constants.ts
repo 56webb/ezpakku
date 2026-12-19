@@ -47,8 +47,20 @@ export const LEGACY_BAG_LABELS: Record<string, string> = {
 
 export const DIGITAL_DOCS_BAG_NAME = "電子檔";
 
-/** 行李箱常見尺寸選項 */
-export const SUITCASE_SIZES = ["24吋", "26吋", "28吋", "29吋以上"] as const;
+/** 行李箱常見尺寸選項（7 檔完整尺寸） */
+export const SUITCASE_SIZES = ["20吋", "24吋", "26吋", "28吋", "29吋", "30吋", "32吋"] as const;
+
+/** 行李箱常見箱型選項 */
+export const SUITCASE_STYLES = [
+  { id: "standard", label: "一般對開", suffix: "行李箱" },
+  { id: "front_open", label: "前開式", suffix: "前開箱" },
+  { id: "trunk", label: "胖胖箱", suffix: "胖胖箱" },
+] as const;
+
+export type SuitcaseStyleId = (typeof SUITCASE_STYLES)[number]["id"];
+
+/** 容易觸及全球航空三邊和 158cm / 鐵路特大行李上限的尺寸 */
+export const OVERSIZE_SUITCASE_SIZES = new Set<string>(["29吋", "30吋", "32吋"]);
 
 export const BAG_ZONES: { id: BagZone; code: string; label: string; hint: string }[] = [
   { id: "checked", code: "CHECKED", label: "大型託運", hint: "大瓶液體・剪刀・主力衣物" },

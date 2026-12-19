@@ -3,7 +3,15 @@
 import { useState } from "react";
 import { useBagTypeCatalog } from "@/hooks/use-bag-type-catalog";
 import type { BagTypeCatalogEntry } from "@/lib/bag-type-catalog";
-import { BAG_COLORS, BAG_TYPES, SUITCASE_SIZES, type BagZone } from "@/lib/constants";
+import {
+  BAG_COLORS,
+  BAG_TYPES,
+  OVERSIZE_SUITCASE_SIZES,
+  SUITCASE_SIZES,
+  SUITCASE_STYLES,
+  type BagZone,
+  type SuitcaseStyleId,
+} from "@/lib/constants";
 import type { BagType } from "@/lib/types";
 import { IconCheck, IconPlus, IconTrash } from "@/components/icons";
 import { BagColorPicker, BagGlyph, BottomSheet, bagLabel } from "@/components/ui";
@@ -65,7 +73,8 @@ export function BagStudio({
   const [addingType, setAddingType] = useState<BagType | null>(null);
   const [addingTitle, setAddingTitle] = useState<string>("");
   const [addName, setAddName] = useState("");
-  const [addSize, setAddSize] = useState<string>(SUITCASE_SIZES[2]);
+  const [addSize, setAddSize] = useState<string>("28吋");
+  const [addSuitcaseStyle, setAddSuitcaseStyle] = useState<SuitcaseStyleId>("standard");
   const [addColor, setAddColor] = useState<string>(BAG_COLORS[0]);
   const [addParentId, setAddParentId] = useState<string | null>(null);
 
@@ -87,13 +96,27 @@ export function BagStudio({
   const counts = new Map<BagType, number>();
   for (const bag of bags) counts.set(bag.type, (counts.get(bag.type) ?? 0) + 1);
 
+  function formatSuitcaseName(size: string, styleId: SuitcaseStyleId): string {
+    const suffix = SUITCASE_STYLES.find((s) => s.id === styleId)?.suffix ?? "行李箱";
+    return `${size}${suffix}`;
+  }
+
+  function isDefaultSuitcaseName(name: string): boolean {
+    const trimmed = name.trim();
+    if (!trimmed || trimmed === "行李箱") return true;
+    return SUITCASE_SIZES.some((s) =>
+      SUITCASE_STYLES.some((st) => trimmed === `${s}${st.suffix}`),
+    );
+  }
+
   function openAddSheet(entry: BagTypeCatalogEntry) {
     setAddingType(entry.bagType);
     setAddingTitle(entry.label);
     if (entry.bagType === "suitcase" && entry.label === "行李箱") {
-      const defaultSize = SUITCASE_SIZES[2];
+      const defaultSize = "28吋";
       setAddSize(defaultSize);
-      setAddName(`${defaultSize}行李箱`);
+      setAddSuitcaseStyle("standard");
+      setAddName(formatSuitcaseName(defaultSize, "standard"));
     } else {
       setAddName(entry.label || bagLabel(entry.bagType));
     }
@@ -461,38 +484,84 @@ export function BagStudio({
             }}
           >
             {addingType === "suitcase" ? (
-              <div className="space-y-2">
-                <p className="text-xs font-extrabold text-[var(--ink)]">選擇尺寸</p>
-                <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="行李箱尺寸">
-                  {SUITCASE_SIZES.map((size) => {
-                    const active = addSize === size;
-                    return (
-                      <button
-                        key={size}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() => {
-                          setAddSize(size);
-                          const isDefaultLike =
-                            !addName.trim() ||
-                            addName.trim() === "行李箱" ||
-                            SUITCASE_SIZES.some((s) => addName.trim() === `${s}行李箱`);
-                          if (isDefaultLike) {
-                            setAddName(`${size}行李箱`);
-                          }
-                        }}
-                        className={`rounded-xl border py-2 text-xs font-extrabold transition ${
-                          active
-                            ? "border-[var(--accent)] bg-[var(--accent)] text-white"
-                            : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[#bcc9d0]"
-                        }`}
-                      >
-                        {size}
-                      </button>
-                    );
-                  })}
+              <div className="flex flex-col gap-3">
+                <div className="space-y-1.5">
+                  <p className="text-xs font-extrabold text-[var(--ink)]">選擇尺寸</p>
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="行李箱尺寸">
+                    {SUITCASE_SIZES.map((size) => {
+                      const active = addSize === size;
+                      return (
+                        <button
+                          key={size}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => {
+                            setAddSize(size);
+                            if (isDefaultSuitcaseName(addName)) {
+                              setAddName(formatSuitcaseName(size, addSuitcaseStyle));
+                            }
+                          }}
+                          className={`min-w-[54px] flex-1 rounded-xl border px-2 py-2 text-xs font-extrabold transition ${
+                            active
+                              ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                              : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[#bcc9d0]"
+                          }`}
+                        >
+                          {size}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
+
+                <div className="space-y-1.5">
+                  <p className="text-xs font-extrabold text-[var(--ink)]">箱型款式</p>
+                  <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="行李箱箱型">
+                    {SUITCASE_STYLES.map((style) => {
+                      const active = addSuitcaseStyle === style.id;
+                      return (
+                        <button
+                          key={style.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => {
+                            setAddSuitcaseStyle(style.id);
+                            if (isDefaultSuitcaseName(addName)) {
+                              setAddName(formatSuitcaseName(addSize, style.id));
+                            }
+                          }}
+                          className={`rounded-xl border py-2 text-xs font-extrabold transition ${
+                            active
+                              ? "border-[var(--ink)] bg-[var(--ink)] text-white"
+                              : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[#bcc9d0]"
+                          }`}
+                        >
+                          {style.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {OVERSIZE_SUITCASE_SIZES.has(addSize) || addSuitcaseStyle === "trunk" ? (
+                  <div className="rounded-xl border border-[#e8d9b8] bg-[var(--gold-soft)]/65 px-3 py-2.5 text-[11.5px] leading-5 text-[var(--ink)]">
+                    <p className="font-extrabold text-[var(--accent-gold)]">全球託運與寄放小提醒</p>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                      {OVERSIZE_SUITCASE_SIZES.has(addSize) ? (
+                        <li>
+                          全球多數航空免費託運上限為三邊和 158cm（單件多限 23kg），超過可能加收超規費；搭歐洲火車或日本新幹線（超過 160cm 須事前預約特大行李席）請先確認行李區規定。
+                        </li>
+                      ) : null}
+                      {addSuitcaseStyle === "trunk" ? (
+                        <li>
+                          胖胖箱箱體較厚，各國車站投幣式寄物櫃常無法放入，若需中途寄放建議先查人工寄物處。
+                        </li>
+                      ) : null}
+                    </ul>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
