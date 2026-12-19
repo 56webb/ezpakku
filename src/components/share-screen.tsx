@@ -9,6 +9,7 @@ import { bagsFor, itemsFor, journeyItemName, ownedJourneyCount, quoteCreate } fr
 import { systemCategories } from "@/lib/seed";
 import { useStore } from "@/lib/store";
 import { BrandLockup } from "@/components/brand-logo";
+import { HomeDepartureCard } from "@/components/home-departure-card";
 import { IconChevronLeft, IconCopy } from "@/components/icons";
 import { BagGlyph, BottomSheet, ErrorText, Phone } from "@/components/ui";
 
@@ -223,6 +224,8 @@ export function ShareScreen({ token }: { token: string }) {
                 </section>
               ))}
             </div>
+
+            <HomeDepartureCard journeyId={`share:${token}`} />
 
             {readOnlyView.canDirectCopy ? (
               <button

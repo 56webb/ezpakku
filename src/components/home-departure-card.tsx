@@ -75,7 +75,7 @@ export function HomeDepartureCard({
   onOpenCalendarReminder,
 }: {
   journeyId: string;
-  onOpenCalendarReminder: () => void;
+  onOpenCalendarReminder?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [checkedIds, setCheckedIds] = useState<string[]>(() => loadCheckedIds(journeyId));
@@ -185,13 +185,15 @@ export function HomeDepartureCard({
           ))}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onOpenCalendarReminder}
-              className="wire-btn flex-1 !min-h-[40px] !text-xs"
-            >
-              加入出發前手機行事曆提醒（.ics）
-            </button>
+            {onOpenCalendarReminder ? (
+              <button
+                type="button"
+                onClick={onOpenCalendarReminder}
+                className="wire-btn flex-1 !min-h-[40px] !text-xs"
+              >
+                加入出發前手機行事曆提醒（.ics）
+              </button>
+            ) : null}
             {checkedCount > 0 ? (
               <button
                 type="button"
