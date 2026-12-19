@@ -35,9 +35,11 @@ import { categoryIds, itemIds, systemCategories, systemItems } from "@/lib/seed"
 import { playCheckSound } from "@/lib/sound";
 import { useStore } from "@/lib/store";
 import type { Bag, BagType, JourneyItem } from "@/lib/types";
+import { zoneOfBagType } from "@/components/bag-studio";
 import {
   IconAlert,
   IconCheck,
+  IconChevronDown,
   IconChevronLeft,
   IconCopy,
   IconEdit,
@@ -109,6 +111,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   const [error, setError] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("bags");
   const [onlyUnchecked, setOnlyUnchecked] = useState(false);
+  const [expandedBagIds, setExpandedBagIds] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
@@ -1063,17 +1066,101 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
             </section>
           ) : null}
 
-          {/* 快速管理包包按鈕 */}
-          <button
-            ref={addBagBtnRef}
-            type="button"
-            disabled={writeBlocked}
-            className="wire-btn wire-btn-soft w-full"
-            onClick={openCreateBagSheet}
-          >
-            <IconPlus size={16} />
-            <span>新增包包</span>
-          </button>
+          {/* 緊湊分區包包總覽 ＋ 單一「＋」新增小正方格 */}
+          {(() => {
+            const checkedZoneBags = bags.filter(
+              (b) => b.type !== "digital_docs" && zoneOfBagType(b.type) === "checked",
+            );
+            const carryonZoneBags = bags.filter(
+              (b) => b.type !== "digital_docs" && zoneOfBagType(b.type) !== "checked",
+            );
+            const digitalZoneBags = bags.filter((b) => b.type === "digital_docs");
+            const zoneSections = [
+              { id: "checked", label: "大型託運", list: checkedZoneBags, showAddAfter: false },
+              { id: "carryon", label: "小型隨身", list: carryonZoneBags, showAddAfter: false },
+              { id: "digital", label: "電子檔", list: digitalZoneBags, showAddAfter: false },
+            ].filter((sec) => sec.list.length > 0);
+            if (zoneSections.length > 0) {
+              zoneSections[zoneSections.length - 1].showAddAfter = true;
+            }
+
+            function focusBagCard(targetBagId: string) {
+              setViewMode("bags");
+              setExpandedBagIds((prev) => ({ ...prev, [targetBagId]: true }));
+              window.setTimeout(() => {
+                document
+                  .getElementById(`bag-${targetBagId}`)
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }, 50);
+            }
+
+            return (
+              <section
+                aria-label="包包分區總覽"
+                className="flex flex-col gap-2 rounded-2xl border border-[var(--line)] bg-white p-2.5 shadow-sm"
+              >
+                {zoneSections.map((sec) => (
+                  <div key={sec.id} className="flex flex-col gap-1">
+                    <span className="px-0.5 text-[10.5px] font-extrabold tracking-wide text-[var(--ink-soft)]">
+                      {sec.label}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[#f9fbf9] p-1.5">
+                      {sec.list.map((bag) => {
+                        const allBagRows = rows.filter((r) => r.bagId === bag.id);
+                        const childDone = bags
+                          .filter((c) => c.parentBagId === bag.id && c.packedIntoParent)
+                          .length;
+                        const childTotal = bags.filter((c) => c.parentBagId === bag.id).length;
+                        const done = allBagRows.filter((r) => r.isChecked).length + childDone;
+                        const total = allBagRows.length + childTotal;
+                        return (
+                          <button
+                            key={bag.id}
+                            type="button"
+                            onClick={() => focusBagCard(bag.id)}
+                            className="inline-flex min-h-[38px] max-w-full items-center gap-1.5 rounded-xl border border-[var(--line)] bg-white px-2 py-1 text-left shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition hover:border-[var(--accent)]"
+                          >
+                            <BagGlyph type={bag.type} color={bag.color} size={18} />
+                            <span className="max-w-[92px] truncate text-xs font-extrabold text-[var(--ink)]">
+                              {bag.name}
+                            </span>
+                            <span className="tabular text-[10px] font-bold text-[var(--ink-muted)]">
+                              {done}/{total}
+                            </span>
+                          </button>
+                        );
+                      })}
+                      {sec.showAddAfter ? (
+                        <button
+                          ref={addBagBtnRef}
+                          type="button"
+                          disabled={writeBlocked}
+                          aria-label="新增包包"
+                          title="新增包包"
+                          onClick={openCreateBagSheet}
+                          className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl border border-dashed border-[var(--accent)]/60 bg-[var(--accent-soft)]/60 text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)] disabled:opacity-45"
+                        >
+                          <IconPlus size={16} />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+                {zoneSections.length === 0 ? (
+                  <button
+                    ref={addBagBtnRef}
+                    type="button"
+                    disabled={writeBlocked}
+                    aria-label="新增包包"
+                    onClick={openCreateBagSheet}
+                    className="flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-dashed border-[var(--accent)]/60 bg-[var(--accent-soft)]/60 text-[var(--accent-strong)]"
+                  >
+                    <IconPlus size={16} />
+                  </button>
+                ) : null}
+              </section>
+            );
+          })()}
         </aside>
 
         {/* 右欄（主清單工作區） */}
@@ -1163,15 +1250,31 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                   return true;
                 });
 
+                const hasActiveFilter = Boolean(query.trim() || onlyUnchecked);
+                const bagExpanded =
+                  hasActiveFilter && bagRows.length > 0
+                    ? true
+                    : (expandedBagIds[bag.id] ?? bagIdx === 0);
+
                 return (
                   <section
                     key={bag.id}
                     ref={bagIdx === 0 ? firstBagCardRef : undefined}
                     id={`bag-${bag.id}`}
-                    className={`pack-bag-card ${bag.sealed ? "bag-sealed" : ""}`}
+                    className={`pack-bag-card scroll-mt-24 ${bag.sealed ? "bag-sealed" : ""}`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2.5">
+                      <button
+                        type="button"
+                        aria-expanded={bagExpanded}
+                        onClick={() =>
+                          setExpandedBagIds((prev) => ({
+                            ...prev,
+                            [bag.id]: !bagExpanded,
+                          }))
+                        }
+                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                      >
                         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--line-soft)] bg-[var(--paper)]">
                           <BagGlyph type={bag.type} color={bag.color} size={28} />
                         </span>
@@ -1188,7 +1291,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                             {bagLabel(bag.type)} · {bagDone}/{bagTotal}（{bagProgress}%）
                           </p>
                         </div>
-                      </div>
+                      </button>
 
                       <div className="flex shrink-0 items-center gap-1.5">
                         <span className={`seal-badge ${bag.sealed ? "sealed" : "unsealed"}`}>
@@ -1211,12 +1314,31 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                             <IconEdit size={13} />
                           </button>
                         ) : null}
+                        <button
+                          type="button"
+                          aria-label={bagExpanded ? `收合${bag.name}` : `展開${bag.name}`}
+                          aria-expanded={bagExpanded}
+                          onClick={() =>
+                            setExpandedBagIds((prev) => ({
+                              ...prev,
+                              [bag.id]: !bagExpanded,
+                            }))
+                          }
+                          className="icon-btn !h-7 !w-7 !rounded-lg"
+                        >
+                          <IconChevronDown
+                            size={14}
+                            className={`transition-transform ${bagExpanded ? "rotate-180" : ""}`}
+                          />
+                        </button>
                       </div>
                     </div>
 
                     <div className="progress-track mt-2.5" aria-hidden="true">
                       <div className="progress-fill" style={{ width: `${bagProgress}%` }} />
                     </div>
+                    {bagExpanded ? (
+                      <>
                     {bagSafetyHints.length > 0 ? (
                       <div className="mt-2.5 flex flex-col gap-1.5">
                         {bagSafetyHints.map((hint) => (
@@ -1450,6 +1572,8 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                         </div>
                       );
                     })()}
+                      </>
+                    ) : null}
                   </section>
                 );
               })}
