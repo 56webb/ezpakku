@@ -21,7 +21,7 @@ export type DbBagTypeCatalogRow = {
   is_active: boolean;
 };
 
-const VALID_BAG_TYPES = new Set<string>(BAG_TYPES.map((b) => b.id));
+const VALID_BAG_TYPES = new Set<string>([...BAG_TYPES.map((b) => b.id), "stroller"]);
 
 export function normalizeCatalogBagType(raw: string | null | undefined): BagType {
   if (raw && VALID_BAG_TYPES.has(raw)) return raw as BagType;

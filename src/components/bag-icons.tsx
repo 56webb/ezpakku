@@ -233,6 +233,21 @@ export function BagSvg({
         </svg>
       );
 
+    case "stroller":
+      return (
+        <svg {...common}>
+          <path d="M9.5 16H14l3 10" />
+          <rect x="16" y="24" width="21" height="10" rx="5" fill={theme.tint} />
+          <path
+            d="M24 24V14.5C30 14.5 35.5 18.5 36.5 24"
+            fill={theme.accent}
+            fillOpacity="0.32"
+          />
+          <circle cx="20.5" cy="39.5" r="2.8" fill={stroke} stroke="none" />
+          <circle cx="32.5" cy="39.5" r="2.8" fill={stroke} stroke="none" />
+        </svg>
+      );
+
     case "custom":
     default:
       return (

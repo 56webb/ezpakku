@@ -250,7 +250,7 @@ export function BagTypesPanel({ onNotice }: { onNotice: (msg: string) => void })
             >
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--paper)]">
-                  <BagGlyph type={entry.bagType} color="#168F5A" size={24} />
+                  <BagGlyph type={entry.bagType} color="#FBFBF9" size={24} />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -370,7 +370,7 @@ export function BagTypesPanel({ onNotice }: { onNotice: (msg: string) => void })
             <div className="space-y-1.5">
               <p className="text-xs font-bold text-[var(--ink-soft)]">選擇箱包圖示外觀</p>
               <div className="grid grid-cols-4 gap-1.5">
-                {BAG_TYPES.map((t) => {
+                {[...BAG_TYPES, { id: "stroller" as BagType, label: "嬰兒推車" }].map((t) => {
                   const selected = editing.bagType === t.id;
                   return (
                     <button
@@ -383,7 +383,7 @@ export function BagTypesPanel({ onNotice }: { onNotice: (msg: string) => void })
                           : "border-[var(--line-soft)] bg-white text-[var(--ink-soft)]"
                       }`}
                     >
-                      <BagGlyph type={t.id} color={selected ? "#168F5A" : "#607D8B"} size={20} />
+                      <BagGlyph type={t.id} color={selected ? "#4E8C70" : "#FBFBF9"} size={20} />
                       <span className="truncate max-w-full">{t.label}</span>
                     </button>
                   );

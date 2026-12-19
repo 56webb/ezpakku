@@ -1604,20 +1604,15 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
           </div>
 
           {bagSheetMode === "create" && bagType !== "digital_docs" ? (
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-2.5">
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-2.5">
               <input
                 type="checkbox"
                 checked={bagIncludeAirtag}
                 onChange={(event) => setBagIncludeAirtag(event.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                className="h-4 w-4 shrink-0 accent-[var(--accent)]"
               />
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs font-extrabold text-[var(--ink)]">
-                  這咖包包要放入 AirTag
-                </span>
-                <span className="mt-0.5 block text-[11px] leading-4 text-[var(--ink-soft)]">
-                  打勾後自動幫你加進清單；AirTag 為 CR2032 鈕扣電池，全球航空皆可託運或隨身。
-                </span>
+              <span className="text-xs font-extrabold text-[var(--ink)]">
+                這咖包包要放入 AirTag
               </span>
             </label>
           ) : null}

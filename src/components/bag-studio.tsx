@@ -25,7 +25,7 @@ export type StudioBag = {
 };
 
 export function zoneOfBagType(type: BagType): BagZone {
-  if (type === "gear_bag") return "checked";
+  if (type === "gear_bag" || type === "stroller") return "checked";
   if (type === "tote") return "carryon";
   if (type === "packing_cube") return "organizer";
   return BAG_TYPES.find((entry) => entry.id === type)?.zone ?? "organizer";
@@ -593,20 +593,15 @@ export function BagStudio({
               <BagColorPicker value={addColor} onChange={setAddColor} />
             </div>
 
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-2.5">
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-2.5">
               <input
                 type="checkbox"
                 checked={addAirtag}
                 onChange={(event) => setAddAirtag(event.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                className="h-4 w-4 shrink-0 accent-[var(--accent)]"
               />
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs font-extrabold text-[var(--ink)]">
-                  這咖包包要放入 AirTag
-                </span>
-                <span className="mt-0.5 block text-[11px] leading-4 text-[var(--ink-soft)]">
-                  打勾後自動幫你加進清單；AirTag 為 CR2032 鈕扣電池，全球航空皆可託運或隨身。
-                </span>
+              <span className="text-xs font-extrabold text-[var(--ink)]">
+                這咖包包要放入 AirTag
               </span>
             </label>
 

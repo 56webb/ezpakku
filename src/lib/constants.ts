@@ -37,11 +37,12 @@ export const BAG_TYPES = [
   { id: "custom", label: "自訂包包", hint: "自由命名隨身或小包", zone: "organizer" as BagZone },
 ] as const;
 
-/** 舊版包款與虛擬包款對照（供顯示正確名稱） */
+/** 舊版包款、進階款式與虛擬包款對照（供顯示正確名稱） */
 export const LEGACY_BAG_LABELS: Record<string, string> = {
   gear_bag: "戶外裝備袋",
   tote: "折疊購物袋",
   packing_cube: "衣物壓縮袋",
+  stroller: "嬰兒推車",
   digital_docs: "電子檔",
 };
 
@@ -68,44 +69,52 @@ export const BAG_ZONES: { id: BagZone; code: string; label: string; hint: string
   { id: "organizer", code: "ORGANIZER", label: "小收納包", hint: "分類收納・小物・自訂包款" },
 ];
 
-/** 高飽和質感行李箱 10 色（黑、白、粉紅、黃、綠、褐、紅、紫、橘、玫瑰紅；舊色碼於下方維持向下相容） */
+/** 方案 C｜日雜極簡低彩高級風 10 色（預設象牙白，含炭黑、裸粉、芥末黃；舊色碼於下方維持向下相容） */
 export const BAG_COLOR_PALETTE = [
-  { id: "black", hex: "#1C1F24", tint: "#59606B", name: "黑色" },
-  { id: "white", hex: "#FFFFFF", tint: "#E6EBF0", name: "白色" },
-  { id: "pink", hex: "#F28BB2", tint: "#FAD1E1", name: "粉紅色" },
-  { id: "yellow", hex: "#F2C94C", tint: "#FCE8A6", name: "黃色" },
-  { id: "pine", hex: "#168F5A", tint: "#6FD1A3", name: "松針綠" },
-  { id: "sand", hex: "#B07D42", tint: "#E2B378", name: "暖沙褐" },
-  { id: "terra", hex: "#D64533", tint: "#F08475", name: "赤陶紅" },
-  { id: "lavender", hex: "#8250B5", tint: "#BC95E3", name: "薰衣草紫" },
-  { id: "amber", hex: "#E09619", tint: "#F7C663", name: "琥珀橘" },
-  { id: "rose", hex: "#D45773", tint: "#F090A7", name: "玫瑰紅" },
+  { id: "white", hex: "#FBFBF9", tint: "#E8E8E3", name: "象牙白" },
+  { id: "black", hex: "#22252A", tint: "#5E646E", name: "炭黑" },
+  { id: "pink", hex: "#E6B0BE", tint: "#F5D7DF", name: "裸粉" },
+  { id: "yellow", hex: "#DFB848", tint: "#F2DC9B", name: "芥末黃" },
+  { id: "pine", hex: "#4E8C70", tint: "#9BC7B3", name: "鼠尾草綠" },
+  { id: "sand", hex: "#9E744C", tint: "#D4B69A", name: "焦茶" },
+  { id: "terra", hex: "#BF5643", tint: "#E3A397", name: "赤陶" },
+  { id: "lavender", hex: "#7D6399", tint: "#B8A6CC", name: "煙紫" },
+  { id: "amber", hex: "#D48A3B", tint: "#ECC191", name: "琥珀" },
+  { id: "rose", hex: "#A8425B", tint: "#D898A8", name: "酒紅" },
 ] as const;
 
 export const BAG_COLORS = BAG_COLOR_PALETTE.map((c) => c.hex) as readonly string[];
 
-/** 依照包包顏色值（相容舊版色碼）取得飽和填色與強調色 */
+/** 依照包包顏色值（相容舊版色碼）取得低彩質感填色與強調色 */
 export function getBagColorTheme(hex?: string | null): { accent: string; tint: string; name: string } {
   const normalized = (hex ?? "").trim().toLowerCase();
   const exact = BAG_COLOR_PALETTE.find((c) => c.hex.toLowerCase() === normalized);
   if (exact) return { accent: exact.hex, tint: exact.tint, name: exact.name };
 
-  // 向下相容舊版色碼（含已下架的深藍、青藍、灰色，確保舊用戶既有包包正常顯示）
-  if (normalized === "#1f7a54") return { accent: "#168F5A", tint: "#6FD1A3", name: "松針綠" };
+  // 向下相容舊版色碼（確保舊用戶既有包包正常顯示）
+  if (normalized === "#ffffff") return { accent: "#FBFBF9", tint: "#E8E8E3", name: "象牙白" };
+  if (normalized === "#1c1f24" || normalized === "#334150" || normalized === "#2f3a44" || normalized === "#111111")
+    return { accent: "#22252A", tint: "#5E646E", name: "炭黑" };
+  if (normalized === "#f28bb2") return { accent: "#E6B0BE", tint: "#F5D7DF", name: "裸粉" };
+  if (normalized === "#f2c94c") return { accent: "#DFB848", tint: "#F2DC9B", name: "芥末黃" };
+  if (normalized === "#168f5a" || normalized === "#1f7a54") return { accent: "#4E8C70", tint: "#9BC7B3", name: "鼠尾草綠" };
   if (normalized === "#1b5e99" || normalized === "#234b6e" || normalized === "#2471a3")
     return { accent: "#1B5E99", tint: "#6EAEE3", name: "深海藍" };
   if (normalized === "#2e8bc0" || normalized === "#4e7fa5")
     return { accent: "#2E8BC0", tint: "#7BC3EB", name: "晴空藍" };
-  if (normalized === "#334150" || normalized === "#2f3a44" || normalized === "#111111")
-    return { accent: "#1C1F24", tint: "#59606B", name: "黑色" };
   if (normalized === "#607d8b" || normalized === "#6b7c88")
     return { accent: "#607D8B", tint: "#A5BCC7", name: "灰色" };
-  if (normalized === "#9a7b56" || normalized === "#e67e22") return { accent: "#B07D42", tint: "#E2B378", name: "暖沙褐" };
-  if (normalized === "#b84a39" || normalized === "#c0392b") return { accent: "#D64533", tint: "#F08475", name: "赤陶紅" };
-  if (normalized === "#745c8c" || normalized === "#7d3c98") return { accent: "#8250B5", tint: "#BC95E3", name: "薰衣草紫" };
-  if (normalized === "#c68b2c" || normalized === "#c9a227") return { accent: "#E09619", tint: "#F7C663", name: "琥珀橘" };
-  if (normalized === "#b86b77" || normalized === "#d63384") return { accent: "#D45773", tint: "#F090A7", name: "玫瑰紅" };
-  return { accent: "#1C1F24", tint: "#59606B", name: "黑色" };
+  if (normalized === "#b07d42" || normalized === "#9a7b56" || normalized === "#e67e22")
+    return { accent: "#9E744C", tint: "#D4B69A", name: "焦茶" };
+  if (normalized === "#d64533" || normalized === "#b84a39" || normalized === "#c0392b")
+    return { accent: "#BF5643", tint: "#E3A397", name: "赤陶" };
+  if (normalized === "#8250b5" || normalized === "#745c8c" || normalized === "#7d3c98")
+    return { accent: "#7D6399", tint: "#B8A6CC", name: "煙紫" };
+  if (normalized === "#e09619" || normalized === "#c68b2c" || normalized === "#c9a227")
+    return { accent: "#D48A3B", tint: "#ECC191", name: "琥珀" };
+  if (normalized === "#d45773" || normalized === "#b86b77" || normalized === "#d63384")
+    return { accent: "#A8425B", tint: "#D898A8", name: "酒紅" };
+  return { accent: "#FBFBF9", tint: "#E8E8E3", name: "象牙白" };
 }
 
 /** 判斷某包款是否屬於既有 7 種基礎 Postgres enum（未套新 migration 時的雲端相容對照） */
@@ -115,6 +124,7 @@ export const LEGACY_BAG_TYPE_FALLBACK: Record<string, "suitcase" | "backpack" | 
   duffel: "suitcase",
   large_backpack: "backpack",
   custom_large: "suitcase",
+  stroller: "suitcase",
   gear_bag: "suitcase",
   backpack: "backpack",
   sling: "sling",
