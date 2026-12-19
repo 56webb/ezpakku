@@ -71,12 +71,18 @@ export function AdminScreen() {
       if (!active) return;
       if (res) {
         setCloudMeta(res.meta);
+        // 若雲端已有最新版且高於本機草稿版本，自動同步以避免舊版 UUID 與雲端撞鍵
+        if (res.hasCloudItems && catalog && res.meta.version > catalog.version) {
+          actions.replace(res.catalog);
+        }
       }
       setCloudChecked(true);
     });
     return () => {
       active = false;
     };
+    // 僅於進入 /rymin 時檢查一次雲端版本
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudReady]);
 
   async function handlePullFromCloud() {

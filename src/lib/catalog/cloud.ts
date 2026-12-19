@@ -328,22 +328,51 @@ export async function publishCloudCatalog(
       }
     }
 
-    // 2. 正規化並同步 items（確保 template_key 空白轉 null、affiliate_id 對應雲端 UUID）
+    // 2. 正規化並同步 items（保留雲端既有 template_key 對應 UUID、去重 id、防止 unique 衝突）
+    const { data: existingCloudItemRows } = await supabase
+      .from("items")
+      .select("id, template_key");
+    const existingItemIdByTemplateKey = new Map<string, string>();
+    for (const row of existingCloudItemRows ?? []) {
+      const tk = typeof row.template_key === "string" ? row.template_key.trim() : "";
+      const id = String(row.id ?? "").trim();
+      if (tk && id) existingItemIdByTemplateKey.set(tk, id);
+    }
+
     const itemIdMap = new Map<string, string>();
-    const normalizedItems: CatalogItemRow[] = draft.items.map((item, index) => {
-      const resolvedId = ensureUuid(item.id, "item");
+    const usedTemplateKeys = new Set<string>();
+    const dedupItemsById = new Map<string, CatalogItemRow>();
+
+    draft.items.forEach((item, index) => {
+      const rawTk = item.templateKey?.trim() || null;
+      const cloudIdForTk = rawTk ? existingItemIdByTemplateKey.get(rawTk) : undefined;
+      const resolvedId = cloudIdForTk ?? ensureUuid(item.id, "item");
       itemIdMap.set(item.id, resolvedId);
+
+      // 防止草稿中兩筆物品共用同一個 template_key 撞到 DB unique index
+      let safeTemplateKey = rawTk;
+      if (safeTemplateKey) {
+        if (usedTemplateKeys.has(safeTemplateKey)) {
+          safeTemplateKey = null;
+        } else {
+          usedTemplateKeys.add(safeTemplateKey);
+        }
+      }
+
       const resolvedAffiliateId = item.affiliateId
         ? affiliateIdMap.get(item.affiliateId) ?? null
         : null;
-      return {
+
+      dedupItemsById.set(resolvedId, {
         ...item,
         id: resolvedId,
         affiliateId: resolvedAffiliateId,
-        templateKey: item.templateKey?.trim() || null,
+        templateKey: safeTemplateKey,
         sortOrder: index,
-      };
+      });
     });
+
+    const normalizedItems: CatalogItemRow[] = [...dedupItemsById.values()];
 
     if (normalizedItems.length > 0) {
       const itemRows = normalizedItems.map((item) => ({
@@ -369,22 +398,23 @@ export async function publishCloudCatalog(
     }
 
     // 對於雲端存在但已不在目前草稿的舊物品，改為軟下架以保護既有旅程外鍵
-    const { data: existingCloudItems } = await supabase.from("items").select("id");
     const activeIds = new Set(normalizedItems.map((item) => item.id));
-    const removedIds = (existingCloudItems ?? [])
+    const removedIds = (existingCloudItemRows ?? [])
       .map((row) => row.id as string)
       .filter((id) => !activeIds.has(id));
     if (removedIds.length > 0) {
       await supabase.from("items").update({ is_active: false }).in("id", removedIds);
     }
 
-    // 3. 同步 item_rules
-    const normalizedRules: CatalogItemRule[] = draft.rules
-      .map((rule) => {
-        const mappedItemId = itemIdMap.get(rule.itemId) ?? ensureUuid(rule.itemId, "item");
-        return { ...rule, itemId: mappedItemId };
-      })
-      .filter((rule) => activeIds.has(rule.itemId));
+    // 3. 同步 item_rules（依 item_id 去重，避免單批 upsert 撞重複鍵）
+    const dedupRules = new Map<string, CatalogItemRule>();
+    for (const rule of draft.rules) {
+      const mappedItemId = itemIdMap.get(rule.itemId) ?? ensureUuid(rule.itemId, "item");
+      if (activeIds.has(mappedItemId)) {
+        dedupRules.set(mappedItemId, { ...rule, itemId: mappedItemId });
+      }
+    }
+    const normalizedRules: CatalogItemRule[] = [...dedupRules.values()];
 
     if (normalizedRules.length > 0) {
       const ruleRows = normalizedRules.map((rule) => ({
@@ -412,37 +442,91 @@ export async function publishCloudCatalog(
       await supabase.from("item_rules").delete().in("item_id", staleRuleIds);
     }
 
-    // 4. 同步 safety_tags
+    // 4. 同步 safety_tags（依 id 去重）
     if (draft.safetyTags.length > 0) {
-      const tagRows = draft.safetyTags.map((tag) => ({
-        id: tag.id,
-        label: tag.label,
-        title: tag.title,
-        detail: tag.detail,
-        forbid_checked: tag.forbidChecked,
-        international_only: tag.internationalOnly,
-        updated_at: new Date().toISOString(),
-      }));
-      const { error: tagsErr } = await supabase
-        .from("safety_tags")
-        .upsert(tagRows, { onConflict: "id" });
-      if (tagsErr) return { ok: false, error: `安全標籤寫入失敗：${tagsErr.message}` };
+      const dedupTags = new Map<
+        string,
+        {
+          id: string;
+          label: string;
+          title: string;
+          detail: string;
+          forbid_checked: boolean;
+          international_only: boolean;
+          updated_at: string;
+        }
+      >();
+      for (const tag of draft.safetyTags) {
+        const id = tag.id.trim();
+        if (!id) continue;
+        dedupTags.set(id, {
+          id,
+          label: tag.label,
+          title: tag.title,
+          detail: tag.detail,
+          forbid_checked: tag.forbidChecked,
+          international_only: tag.internationalOnly,
+          updated_at: new Date().toISOString(),
+        });
+      }
+      const tagRows = [...dedupTags.values()];
+      if (tagRows.length > 0) {
+        const { error: tagsErr } = await supabase
+          .from("safety_tags")
+          .upsert(tagRows, { onConflict: "id" });
+        if (tagsErr) return { ok: false, error: `安全標籤寫入失敗：${tagsErr.message}` };
+      }
     }
 
-    // 5. 同步 bag_presets 與 bag_preset_bags（遇新包型 enum 尚未套用時自動容錯降級）
+    // 5. 同步 bag_presets 與 bag_preset_bags（先保留雲端既有 key 的原 UUID，避免撞到 bag_preset_bags_preset_id_fkey）
     let usedLegacyBagFallback = false;
     const normalizedPresets: CatalogBagPreset[] = [];
     if (draft.presets.length > 0) {
-      const presetRows = draft.presets.map((preset, index) => ({
-        id: ensureUuid(preset.id, "preset"),
-        key: preset.key.trim(),
-        name: preset.name.trim(),
-        summary: preset.summary.trim(),
-        luggage_plan: preset.luggagePlan,
-        is_active: preset.isActive,
-        sort_order: index,
-        updated_at: new Date().toISOString(),
-      }));
+      const { data: existingPresetRows } = await supabase.from("bag_presets").select("id, key");
+      const existingPresetIdByKey = new Map<string, string>();
+      for (const row of existingPresetRows ?? []) {
+        const k = String(row.key ?? "").trim();
+        const id = String(row.id ?? "").trim();
+        if (k && id) existingPresetIdByKey.set(k, id);
+      }
+
+      const dedupPresetsByKey = new Map<
+        string,
+        {
+          preset: CatalogBagPreset;
+          row: {
+            id: string;
+            key: string;
+            name: string;
+            summary: string;
+            luggage_plan: LuggagePlan | null;
+            is_active: boolean;
+            sort_order: number;
+            updated_at: string;
+          };
+        }
+      >();
+      draft.presets.forEach((preset, index) => {
+        const key = preset.key.trim();
+        if (!key) return;
+        const resolvedPresetId = existingPresetIdByKey.get(key) ?? ensureUuid(preset.id, "preset");
+        dedupPresetsByKey.set(key, {
+          preset,
+          row: {
+            id: resolvedPresetId,
+            key,
+            name: preset.name.trim(),
+            summary: preset.summary.trim(),
+            luggage_plan: preset.luggagePlan,
+            is_active: preset.isActive,
+            sort_order: index,
+            updated_at: new Date().toISOString(),
+          },
+        });
+      });
+
+      const presetEntries = [...dedupPresetsByKey.values()];
+      const presetRows = presetEntries.map((entry) => entry.row);
       const { data: savedPresets, error: presetErr } = await supabase
         .from("bag_presets")
         .upsert(presetRows, { onConflict: "key" })
@@ -454,29 +538,47 @@ export async function publishCloudCatalog(
         presetByKey.set(row.key as string, row.id as string);
       }
 
-      for (let pIndex = 0; pIndex < draft.presets.length; pIndex += 1) {
-        const preset = draft.presets[pIndex];
-        const savedPresetId = presetByKey.get(preset.key.trim()) ?? ensureUuid(preset.id, "preset");
+      for (let pIndex = 0; pIndex < presetEntries.length; pIndex += 1) {
+        const { preset, row } = presetEntries[pIndex];
+        const savedPresetId = presetByKey.get(row.key) ?? row.id;
 
-        await supabase.from("bag_preset_bags").delete().eq("preset_id", savedPresetId);
+        const { error: delBagsErr } = await supabase
+          .from("bag_preset_bags")
+          .delete()
+          .eq("preset_id", savedPresetId);
+        if (delBagsErr) {
+          return { ok: false, error: `清除舊箱子設定失敗：${delBagsErr.message}` };
+        }
 
-        const bagRows = preset.bags.map((bag, bIndex) => ({
-          id: ensureUuid(bag.id, `preset-bag-${preset.key}`),
+        const seenBagIds = new Set<string>();
+        const normalizedBags = preset.bags.map((bag, bIndex) => {
+          let bagId = ensureUuid(bag.id, `preset-bag-${row.key}-${bIndex}`);
+          if (seenBagIds.has(bagId)) bagId = crypto.randomUUID();
+          seenBagIds.add(bagId);
+          return {
+            ...bag,
+            id: bagId,
+            sortOrder: bIndex,
+          };
+        });
+
+        const bagRows = normalizedBags.map((bag) => ({
+          id: bag.id,
           preset_id: savedPresetId,
           name: bag.name.trim() || "包包",
           type: bag.type,
           color: bag.color,
           kind: bag.kind,
-          sort_order: bIndex,
+          sort_order: bag.sortOrder,
         }));
 
         if (bagRows.length > 0) {
           let { error: bagsErr } = await supabase.from("bag_preset_bags").insert(bagRows);
           if (bagsErr && bagsErr.message.includes("invalid input value for enum bag_type")) {
             usedLegacyBagFallback = true;
-            const fallbackRows = bagRows.map((row) => ({
-              ...row,
-              type: LEGACY_BAG_TYPE_FALLBACK[row.type as BagType] ?? "suitcase",
+            const fallbackRows = bagRows.map((bagRow) => ({
+              ...bagRow,
+              type: LEGACY_BAG_TYPE_FALLBACK[bagRow.type as BagType] ?? "suitcase",
             }));
             const retry = await supabase.from("bag_preset_bags").insert(fallbackRows);
             bagsErr = retry.error;
@@ -487,12 +589,9 @@ export async function publishCloudCatalog(
         normalizedPresets.push({
           ...preset,
           id: savedPresetId,
+          key: row.key,
           sortOrder: pIndex,
-          bags: preset.bags.map((bag, bIndex) => ({
-            ...bag,
-            id: ensureUuid(bag.id, `preset-bag-${preset.key}`),
-            sortOrder: bIndex,
-          })),
+          bags: normalizedBags,
         });
       }
     }
