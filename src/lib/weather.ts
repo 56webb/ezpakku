@@ -292,7 +292,7 @@ async function fetchDaily(
     signal: AbortSignal.timeout(WEATHER_FETCH_TIMEOUT_MS),
     next: { revalidate: source === "forecast" ? 3600 : 86400 },
   });
-  if (!response.ok) throw new Error(source === "forecast" ? "天氣預報查詢失敗" : "歷史天氣查詢失敗");
+  if (!response.ok) throw new Error(source === "forecast" ? "目前無法取得天氣預報" : "目前僅提供近 14 天預報與去年同期氣候參考");
   const data = (await response.json()) as DailyPayload;
   const times = data.daily?.time ?? [];
   const maxes = data.daily?.temperature_2m_max ?? [];

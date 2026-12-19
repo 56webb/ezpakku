@@ -286,7 +286,8 @@ export function RequireUser({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!ready || user) return;
-    router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    const search = typeof window !== "undefined" ? window.location.search : "";
+    router.replace(`/login?next=${encodeURIComponent(`${pathname}${search}`)}`);
   }, [ready, user, pathname, router]);
 
   if (!ready || !user) {
@@ -294,9 +295,7 @@ export function RequireUser({ children }: { children: React.ReactNode }) {
       <Phone>
         <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
           <BrandLogo size={48} />
-          <p className="text-sm font-semibold text-[var(--ink-soft)]">
-            {!ready ? "正在讀取你的打包清單…" : "前往登入…"}
-          </p>
+          <p className="text-sm font-semibold text-[var(--ink-soft)]">正在載入打包清單…</p>
         </div>
       </Phone>
     );

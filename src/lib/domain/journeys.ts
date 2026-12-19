@@ -159,13 +159,15 @@ export function copyJourney(
       collapseChecked: row.collapseChecked,
     };
   });
+  const bagIndexById = new Map(bags.map((bag, idx) => [bag.id, idx]));
   const items = itemsFor(state, journeyId).map((item) => ({
     itemId: item.itemId,
     customName: item.customName,
     categoryId: item.categoryId,
-    bagIndex: Math.max(0, bags.findIndex((bag) => bag.id === item.bagId)),
+    bagIndex: Math.max(0, bagIndexById.get(item.bagId) ?? 0),
     tags: item.tags,
     note: item.note,
+    quantity: item.quantity,
   }));
 
   return commitJourney(state, userId, {
@@ -175,7 +177,12 @@ export function copyJourney(
     purpose: source.purpose,
     name: `${source.name} 的複製`,
     startDate,
-    bags: bags.map((bag) => ({ name: bag.name, type: bag.type, color: bag.color })),
+    bags: bags.map((bag) => ({
+      name: bag.name,
+      type: bag.type,
+      color: bag.color,
+      parentBagIndex: bag.parentBagId ? (bagIndexById.get(bag.parentBagId) ?? null) : null,
+    })),
     categories: categoryRecords,
     items,
   });

@@ -44,7 +44,7 @@ export default function TermsOfServicePage() {
           <section>
             <h2 className="text-base font-bold text-[#102A22]">三、帳號與合理使用</h2>
             <p className="mt-2">
-              您可選擇匿名於本機使用，或透過 Google／LINE 帳號登入啟用雲端同步。請妥善保管您的第三方登入帳號，並勿以自動化攻擊或惡意濫用方式干擾本服務正常運作。
+              您可先透過首頁與品牌頁的互動介紹體驗功能，或透過 Google／LINE 帳號登入建立個人打包清單並啟用雲端同步與共編。請妥善保管您的第三方登入帳號，並勿以自動化攻擊或惡意濫用方式干擾本服務正常運作。
             </p>
           </section>
 

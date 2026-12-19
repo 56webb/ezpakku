@@ -26,9 +26,11 @@ function safeNext(value: unknown): string {
   return value;
 }
 
-function redirectLoginError(origin: string, code: string) {
+function redirectLoginError(origin: string, code: string, next = "/") {
   const loginUrl = new URL("/login", origin);
   loginUrl.searchParams.set("error", code);
+  const safe = safeNext(next);
+  if (safe !== "/") loginUrl.searchParams.set("next", safe);
   const res = NextResponse.redirect(loginUrl);
   res.cookies.delete(GOOGLE_OAUTH_COOKIE);
   return res;
@@ -40,13 +42,6 @@ export async function GET(request: Request) {
   const state = url.searchParams.get("state");
   const oauthError = url.searchParams.get("error");
 
-  if (oauthError) {
-    return redirectLoginError(url.origin, "google_cancelled");
-  }
-  if (!code || !state || !isGoogleOAuthConfigured()) {
-    return redirectLoginError(url.origin, "google_auth_failed");
-  }
-
   const cookieStore = await cookies();
   const rawCookie = cookieStore.get(GOOGLE_OAUTH_COOKIE)?.value;
   let savedState = "";
@@ -56,11 +51,18 @@ export async function GET(request: Request) {
     savedState = parsed?.state ?? "";
     next = safeNext(parsed?.next);
   } catch {
-    return redirectLoginError(url.origin, "google_state_mismatch");
+    next = "/";
+  }
+
+  if (oauthError) {
+    return redirectLoginError(url.origin, "google_cancelled", next);
+  }
+  if (!code || !state || !isGoogleOAuthConfigured()) {
+    return redirectLoginError(url.origin, "google_auth_failed", next);
   }
 
   if (!savedState || savedState !== state) {
-    return redirectLoginError(url.origin, "google_state_mismatch");
+    return redirectLoginError(url.origin, "google_state_mismatch", next);
   }
 
   try {

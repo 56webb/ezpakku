@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { getAppIcon } from "@/lib/app-icons";
+import { notFound } from "next/navigation";
+import { APP_ICONS, getAppIcon } from "@/lib/app-icons";
 import { IconWardrobeScreen } from "@/components/icon-wardrobe-screen";
 
 export const instant = false;
@@ -20,6 +21,9 @@ type PageProps = {
 
 export default async function IconInstallPage({ params }: PageProps) {
   const { id } = await params;
+  if (!APP_ICONS.some((entry) => entry.id === id)) {
+    notFound();
+  }
   const icon = getAppIcon(id);
   return (
     <>

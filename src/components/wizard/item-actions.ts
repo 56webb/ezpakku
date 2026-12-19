@@ -360,13 +360,92 @@ export function addCustom(ctx: WizardItemCtx, targetBagLocalId?: string | null) 
     patch({ error: "請填自訂物品名稱" });
     return;
   }
+  const normalized = name.toLowerCase();
+  const catalogItems = getCatalogSnapshot()?.items ?? [];
+  const matchedCatalog =
+    catalogItems.find((entry) => entry.isActive && entry.name.trim().toLowerCase() === normalized) ??
+    systemItems.find((entry) => entry.name.trim().toLowerCase() === normalized);
+
   const validTarget =
     targetBagLocalId && draft.bags.some((b) => b.localId === targetBagLocalId) ? targetBagLocalId : null;
+
+  // 若輸入的名稱已對應系統內建／Catalog 物品，優先比對既有項目，避免產生無安檢標籤的重複列
+  if (matchedCatalog) {
+    const alreadySelected = draft.selections.find(
+      (sel) =>
+        sel.itemId === matchedCatalog.id ||
+        (!sel.itemId && (sel.customName ?? "").trim().toLowerCase() === normalized),
+    );
+    const bagLocalId = validTarget ?? preferredBagLocalId(draft, matchedCatalog.name, matchedCatalog.categoryId, matchedCatalog.id);
+    if (!bagLocalId) {
+      patch({ error: "請先新增至少一個包包" });
+      return;
+    }
+    if (alreadySelected) {
+      patch({
+        selections: draft.selections.map((sel) =>
+          sel.localId === alreadySelected.localId ? { ...sel, bagLocalId } : sel,
+        ),
+        pendingKey: null,
+        customItemName: "",
+        rebindingId: null,
+        error: "",
+      });
+      return;
+    }
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(matchedCatalog.id);
+    const catalogNote =
+      "note" in matchedCatalog && typeof matchedCatalog.note === "string"
+        ? matchedCatalog.note
+        : "";
+    const catalogTags: string[] =
+      "tags" in matchedCatalog && Array.isArray(matchedCatalog.tags)
+        ? matchedCatalog.tags.filter((t): t is string => typeof t === "string")
+        : [];
+    patch({
+      selections: [
+        ...draft.selections,
+        {
+          localId: crypto.randomUUID(),
+          itemId: isUuid ? matchedCatalog.id : null,
+          customName: isUuid ? null : matchedCatalog.name,
+          categoryId: matchedCatalog.categoryId,
+          bagLocalId,
+          tags: catalogTags.length > 0 ? catalogTags : undefined,
+          note: catalogNote || undefined,
+          quantity: defaultQuantityForItem(matchedCatalog.name, Number(draft.days) || 1),
+        },
+      ],
+      pendingKey: null,
+      customItemName: "",
+      rebindingId: null,
+      error: "",
+    });
+    return;
+  }
+
+  // 若已存在同名的自訂物品，直接移動到目標包包而非重複建立
+  const duplicateCustom = draft.selections.find(
+    (sel) => !sel.itemId && (sel.customName ?? "").trim().toLowerCase() === normalized,
+  );
   const bagLocalId = validTarget ?? preferredBagLocalId(draft, name, draft.customItemCategoryId);
   if (!bagLocalId) {
     patch({ error: "請先新增至少一個包包" });
     return;
   }
+  if (duplicateCustom) {
+    patch({
+      selections: draft.selections.map((sel) =>
+        sel.localId === duplicateCustom.localId ? { ...sel, bagLocalId } : sel,
+      ),
+      pendingKey: null,
+      customItemName: "",
+      rebindingId: null,
+      error: "",
+    });
+    return;
+  }
+
   patch({
     selections: [
       ...draft.selections,

@@ -113,10 +113,14 @@ export function ShareScreen({ token }: { token: string }) {
             color: bag.color,
             items: itemsFor(store.state, localJourney.id)
               .filter((item) => item.bagId === bag.id)
-              .map((item) => ({
-                id: item.id,
-                name: journeyItemName(store.state, item),
-              })),
+              .map((item) => {
+                const baseName = journeyItemName(store.state, item);
+                const qty = item.quantity && item.quantity > 1 ? item.quantity : 1;
+                return {
+                  id: item.id,
+                  name: qty > 1 ? `${baseName} ×${qty}` : baseName,
+                };
+              }),
           })),
         }
       : remote?.permission === "read_only"

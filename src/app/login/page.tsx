@@ -15,7 +15,7 @@ export default function Page() {
     <Suspense
       fallback={
         <Phone>
-          <p className="p-4 text-sm">正在打開登入</p>
+          <p className="p-4 text-sm font-semibold text-[var(--ink-soft)]">正在載入打包清單…</p>
         </Phone>
       }
     >

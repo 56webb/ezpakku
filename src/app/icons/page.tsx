@@ -1,6 +1,8 @@
-import { redirect } from "next/navigation";
+import { IconWardrobeScreen } from "@/components/icon-wardrobe-screen";
 import { DEFAULT_APP_ICON_ID } from "@/lib/app-icons";
 
+export const instant = false;
+
 export default function IconsIndexPage() {
-  redirect(`/icons/${DEFAULT_APP_ICON_ID}`);
+  return <IconWardrobeScreen activeId={DEFAULT_APP_ICON_ID} />;
 }

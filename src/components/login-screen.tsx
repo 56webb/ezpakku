@@ -74,6 +74,26 @@ export function LoginScreen() {
     if (store.user) router.replace(next);
   }, [store.user, next, router]);
 
+  // 從 OAuth 供應商頁按瀏覽器返回鍵回來（BFCache 還原）時，重置「前往驗證中…」鎖定狀態
+  useEffect(() => {
+    const handlePageShow = () => {
+      setSigningInProvider(null);
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
+
+  // 已登入時不先閃現完整登入表單，直接顯示導向中畫面
+  if (!store.ready || store.user) {
+    return (
+      <Phone>
+        <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+          <p className="text-sm font-semibold text-[var(--ink-soft)]">正在載入打包清單…</p>
+        </div>
+      </Phone>
+    );
+  }
+
   async function signInWithGoogle() {
     setLocalError("");
     setSigningInProvider("google");

@@ -111,6 +111,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   const [shareBusy, setShareBusy] = useState<"read_only" | "editable" | null>(null);
   const [shareError, setShareError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsError, setSettingsError] = useState("");
   const [copyOpen, setCopyOpen] = useState(false);
   const [copyDate, setCopyDate] = useState(todayISO());
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -149,7 +150,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   const [toast, setToast] = useState<{ message: string; undoItem?: JourneyItem } | null>(null);
   const toastTimer = useRef<number | null>(null);
 
-  const [meta, setMeta] = useState(() =>
+  const [metaDraft, setMetaDraft] = useState(() =>
     journey
       ? {
           name: journey.name,
@@ -158,8 +159,30 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
           purpose: journey.purpose,
           startDate: journey.startDate,
         }
-      : null,
+      : {
+          name: "",
+          location: "",
+          days: "1",
+          purpose: "",
+          startDate: todayISO(),
+        },
   );
+  const meta = useMemo(
+    () =>
+      journey
+        ? metaDraft.name || metaDraft.location
+          ? metaDraft
+          : {
+              name: journey.name,
+              location: journey.location,
+              days: String(journey.days),
+              purpose: journey.purpose,
+              startDate: journey.startDate,
+            }
+        : metaDraft,
+    [journey, metaDraft],
+  );
+  const setMeta = setMetaDraft;
 
   useEffect(() => {
     return () => {
@@ -262,7 +285,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
       {
         id: "progress",
         title: "掌握進度與出發天氣",
-        description: "這裡會顯示已收件數與已封箱包數，下方也會自動抓目的地的即時預報或去年同期參考。",
+        description: "這裡會顯示已收項數與已封箱包數，下方也會自動抓目的地的即時預報或去年同期參考。",
         target: progressCardRef,
       },
       {
@@ -333,7 +356,19 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
 
   if (!user) return null;
   const currentUser = user;
-  if (!journey || !meta) {
+  if (!journey) {
+    const waitingCloud = store.cloudBootstrapping || store.isJourneyUploading(rawJourneyId) || store.isJourneyUploading(journeyId);
+    if (waitingCloud) {
+      return (
+        <Phone>
+          <main className="p-6">
+            <div className="wire-card text-center">
+              <p className="text-sm font-bold text-[var(--ink-soft)]">正在同步打包清單…</p>
+            </div>
+          </main>
+        </Phone>
+      );
+    }
     return (
       <Phone>
         <main className="p-6">
@@ -369,7 +404,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
 
   function saveMeta() {
     if (writeBlocked) {
-      setError(editLock.reason ?? "其他人正在編輯這份清單");
+      setSettingsError(editLock.reason ?? "其他人正在編輯這份清單");
       return;
     }
     const result = store.updateMeta(journeyId, {
@@ -379,7 +414,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
       days: Number(meta?.days),
       startDate: meta?.startDate,
     });
-    setError(result.ok ? "" : result.reason);
+    setSettingsError(result.ok ? "" : result.reason);
     if (result.ok) {
       setSettingsOpen(false);
       showToast("已更新旅程資料");
@@ -940,9 +975,9 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 <p className="text-xs font-extrabold text-[var(--ink-soft)]">總打包進度</p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <span className="tabular rounded-full bg-[var(--paper)] px-2.5 py-0.5 text-[11.5px] font-bold text-[var(--ink)]">
-                    已收 {checkedCount} / {rows.length} 件
+                    已收 {checkedCount} / {rows.length} 項
                     {remainingCount > 0 ? (
-                      <span className="ml-1 font-semibold text-[var(--ink-soft)]">（還剩 {remainingCount} 件）</span>
+                      <span className="ml-1 font-semibold text-[var(--ink-soft)]">（還剩 {remainingCount} 項）</span>
                     ) : (
                       <span className="ml-1 font-bold text-[var(--accent)]">（全部收完）</span>
                     )}
@@ -1391,7 +1426,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                   {onlyUnchecked ? "尚未收拾的物品" : "全部物品"}
                 </h2>
                 <span className="tabular text-xs font-bold text-[var(--ink-soft)]">
-                  {filteredRows.length} 件
+                  {filteredRows.length} 項
                 </span>
               </div>
               {filteredRows.length > 0 ? (
@@ -1769,8 +1804,16 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
       </BottomSheet>
 
       {/* ============ Bottom Sheet 4：旅程設定、複製與刪除 ============ */}
-      <BottomSheet open={settingsOpen} title="旅程設定與管理" onClose={() => setSettingsOpen(false)}>
+      <BottomSheet
+        open={settingsOpen}
+        title="旅程設定與管理"
+        onClose={() => {
+          setSettingsError("");
+          setSettingsOpen(false);
+        }}
+      >
         <div className="flex flex-col gap-3">
+          <ErrorText>{settingsError}</ErrorText>
           <SoundSettingCard />
           <p className="text-xs font-bold text-[var(--ink-soft)]">
             模式：{journey.mode === "detail" ? "細節控" : "通用範本"}（不可切換）
@@ -2086,14 +2129,14 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
         <div className="flex flex-col gap-3">
           <p className="text-xs leading-5 text-[var(--ink-soft)]">
             {totalProgress >= 90 && remainingItems.length > 0
-              ? `太棒了，打包已達 ${totalProgress}%！剩下的 ${remainingItems.length} 件很可能是出門前一刻才要放進包包的物品，要不要順手加入手機行事曆提醒自己？`
-              : "把還沒收拾的最後幾件物品存進手機行事曆，時間到準時響鈴不怕忘記帶！"}
+              ? `太棒了，打包已達 ${totalProgress}%！剩下的 ${remainingItems.length} 項很可能是出門前一刻才要放進包包的物品，要不要順手加入手機行事曆提醒自己？`
+              : "把還沒收拾的最後幾項物品存進手機行事曆，時間到準時響鈴不怕忘記帶！"}
           </p>
 
           {remainingItems.length > 0 ? (
             <div className="rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] p-3">
               <p className="text-[11px] font-extrabold text-[var(--ink-soft)]">
-                提醒內容（目前未收拾 {remainingItems.length} 件）
+                提醒內容（目前未收拾 {remainingItems.length} 項）
               </p>
               <ul className="mt-1.5 flex max-h-32 flex-col gap-1 overflow-y-auto text-xs">
                 {remainingItems.map((item) => {
@@ -2191,7 +2234,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
               {bags.length} 個包包已全部完成，準備出發！
             </p>
             <p className="mt-1 text-xs font-semibold text-[var(--ink-soft)]">
-              共整理好 {rows.length} 件物品，隨時可以匯出這份清單留存或傳給旅伴。
+              共整理好 {rows.length} 項物品，隨時可以匯出這份清單留存或傳給旅伴。
             </p>
           </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { OAUTH_FLAG, POINTS_PER_SLOT } from "@/lib/constants";
 import {
   addBag,
@@ -105,6 +105,8 @@ type StoreValue = {
   ) => Promise<{ ok: true; journeyId: string; permission: SharePermission } | { ok: false; reason: string }>;
   journeys: ReturnType<typeof visibleJourneys>;
   resolveJourneyId: (id: string) => string;
+  isJourneyUploading: (id: string) => boolean;
+  cloudBootstrapping: boolean;
   syncNow: () => Promise<void>;
 };
 
@@ -196,28 +198,33 @@ async function bootstrapCloudUser(profile: { id: string; name: string; email: st
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const state = useSyncExternalStore(subscribeAppState, getAppSnapshot, getAppServerSnapshot);
+  const [cloudBootstrapping, setCloudBootstrapping] = useState(() => isSupabaseConfigured());
 
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
     let cancelled = false;
 
     void (async () => {
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const fromOAuth = sessionStorage.getItem(OAUTH_FLAG) === "1";
-      const { data } = await supabase.auth.getClaims();
-      if (cancelled) return;
-      const claims = data?.claims;
-      const sub = typeof claims?.sub === "string" ? claims.sub : "";
-      if (!sub) return;
-      const email = typeof claims?.email === "string" ? claims.email : "";
-      const metadata = claims?.user_metadata;
-      const metadataName =
-        metadata && typeof metadata === "object" && "full_name" in metadata
-          ? String(metadata.full_name ?? "")
-          : "";
-      if (fromOAuth) sessionStorage.removeItem(OAUTH_FLAG);
-      await bootstrapCloudUser({ id: sub, name: metadataName || email || "Google 使用者", email });
+      try {
+        const { createClient } = await import("@/lib/supabase/client");
+        const supabase = createClient();
+        const fromOAuth = sessionStorage.getItem(OAUTH_FLAG) === "1";
+        const { data } = await supabase.auth.getClaims();
+        if (cancelled) return;
+        const claims = data?.claims;
+        const sub = typeof claims?.sub === "string" ? claims.sub : "";
+        if (!sub) return;
+        const email = typeof claims?.email === "string" ? claims.email : "";
+        const metadata = claims?.user_metadata;
+        const metadataName =
+          metadata && typeof metadata === "object" && "full_name" in metadata
+            ? String(metadata.full_name ?? "")
+            : "";
+        if (fromOAuth) sessionStorage.removeItem(OAUTH_FLAG);
+        await bootstrapCloudUser({ id: sub, name: metadataName || email || "Google 使用者", email });
+      } finally {
+        if (!cancelled) setCloudBootstrapping(false);
+      }
     })();
 
     const onOnline = () => {
@@ -245,12 +252,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const value = useMemo(() => (state ? createStoreValue(state) : null), [state]);
+  const value = useMemo(
+    () => (state ? createStoreValue(state, cloudBootstrapping) : null),
+    [state, cloudBootstrapping],
+  );
 
   if (!value) {
     return (
       <div className="phone-shell">
-        <p className="p-4 text-sm">正在讀取這台裝置上的清單</p>
+        <p className="p-4 text-sm font-semibold text-[var(--ink-soft)]">正在載入打包清單…</p>
       </div>
     );
   }
@@ -396,7 +406,7 @@ async function uploadNewJourney(localId: string): Promise<string> {
   }
 }
 
-function createStoreValue(state: AppState): StoreValue {
+function createStoreValue(state: AppState, cloudBootstrapping: boolean): StoreValue {
   const user = state.users.find((entry) => entry.id === state.sessionUserId) ?? null;
 
   function apply<T extends Result<{ state: AppState }>>(
@@ -437,6 +447,8 @@ function createStoreValue(state: AppState): StoreValue {
     quote: user ? quoteCreate(user, ownedJourneyCount(state, user.id)) : null,
     journeys: user ? visibleJourneys(state, user.id) : [],
     resolveJourneyId: resolveCurrentJourneyId,
+    isJourneyUploading: (id) => inFlightCreates.has(id) || isJourneyPendingCreate(id),
+    cloudBootstrapping,
     flushPendingSync: async () => {
       await syncScheduler.flushAll();
       return flushOutbox(() => getAppSnapshot() ?? state, uploadNewJourney);

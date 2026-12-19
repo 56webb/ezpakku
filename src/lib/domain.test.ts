@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { FREE_JOURNEY_LIMIT, POINTS_PER_SLOT } from "@/lib/constants";
-import { categoryIds } from "@/lib/seed";
+import { categoryIds, systemCategories, systemItems } from "@/lib/seed";
 import {
   addBag,
   buySlot,
   commitJourney,
+  copyJourney,
   createInitialState,
   deleteBag,
   deleteJourney,
@@ -257,5 +258,42 @@ describe("包包編輯／刪除與物品復原（Undo）", () => {
     if (!restored.ok) return;
     state = restored.state;
     expect(state.journeyItems.some((item) => item.id === target.id)).toBe(true);
+  });
+
+  it("複製旅程時完整保留物品數量與包中包父子關係並歸零勾選", () => {
+    const base = baseInput();
+    const created = commitJourney(createInitialState(), userA, {
+      ...base,
+      bags: [
+        { name: "28吋行李箱", type: "suitcase", color: "#FBFBF9" },
+        { name: "3C 收納包", type: "tech_pouch", color: "#4E8C70", parentBagIndex: 0 },
+      ],
+      items: [
+        {
+          itemId: systemItems[0].id,
+          customName: null,
+          categoryId: systemCategories[0].id,
+          bagIndex: 1,
+          quantity: 4,
+          note: "每人各 1 個",
+        },
+      ],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const copied = copyJourney(created.state, userA, created.id, "2026-12-30");
+    expect(copied.ok).toBe(true);
+    if (!copied.ok) return;
+
+    const copiedBags = copied.state.bags.filter((b) => b.journeyId === copied.id);
+    expect(copiedBags.length).toBe(2);
+    expect(copiedBags[1].parentBagId).toBe(copiedBags[0].id);
+
+    const copiedItems = copied.state.journeyItems.filter((i) => i.journeyId === copied.id);
+    expect(copiedItems.length).toBe(1);
+    expect(copiedItems[0].quantity).toBe(4);
+    expect(copiedItems[0].note).toBe("每人各 1 個");
+    expect(copiedItems[0].isChecked).toBe(false);
   });
 });
