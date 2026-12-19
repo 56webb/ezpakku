@@ -270,19 +270,46 @@ export async function publishCloudCatalog(
       return { ok: false, error: "請先登入管理者帳號再發布至雲端。" };
     }
 
-    // 1. 先正規化並同步 affiliates（以 key 去重，回傳實際 DB UUID）
+    // 1. 先正規化並同步 affiliates（比對雲端既有 key 保留原 UUID，避免 upsert 改動主鍵撞到 items_affiliate_id_fkey）
     const affiliateIdMap = new Map<string, string>();
     const normalizedAffiliates: CatalogAffiliate[] = [];
     if (draft.affiliates.length > 0) {
-      const affiliateRows = draft.affiliates.map((entry) => ({
-        id: ensureUuid(entry.id, "affiliate"),
-        key: entry.key.trim(),
-        label: entry.label.trim(),
-        url: entry.url.trim(),
-        platform: entry.platform.trim(),
-        is_active: entry.isActive,
-        updated_at: new Date().toISOString(),
-      }));
+      const { data: existingAffRows } = await supabase.from("affiliates").select("id, key");
+      const existingIdByKey = new Map<string, string>();
+      for (const row of existingAffRows ?? []) {
+        const k = String(row.key ?? "").trim();
+        const id = String(row.id ?? "").trim();
+        if (k && id) existingIdByKey.set(k, id);
+      }
+
+      const dedupByKey = new Map<
+        string,
+        {
+          id: string;
+          key: string;
+          label: string;
+          url: string;
+          platform: string;
+          is_active: boolean;
+          updated_at: string;
+        }
+      >();
+      for (const entry of draft.affiliates) {
+        const key = entry.key.trim();
+        if (!key) continue;
+        const resolvedId = existingIdByKey.get(key) ?? ensureUuid(entry.id, "affiliate");
+        dedupByKey.set(key, {
+          id: resolvedId,
+          key,
+          label: entry.label.trim(),
+          url: entry.url.trim(),
+          platform: entry.platform.trim(),
+          is_active: entry.isActive,
+          updated_at: new Date().toISOString(),
+        });
+      }
+
+      const affiliateRows = [...dedupByKey.values()];
       const { data: savedAffiliates, error: affErr } = await supabase
         .from("affiliates")
         .upsert(affiliateRows, { onConflict: "key" })
