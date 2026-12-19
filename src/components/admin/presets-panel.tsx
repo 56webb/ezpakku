@@ -128,13 +128,33 @@ export function PresetsPanel({ onNotice }: { onNotice: (text: string) => void })
             value={editing}
             onCancel={() => setEditing(null)}
             onSave={(preset) => {
-              if (!preset.key.trim() || !preset.name.trim()) {
+              const trimmedKey = preset.key.trim();
+              const trimmedName = preset.name.trim();
+              if (!trimmedKey || !trimmedName) {
                 onNotice("代碼與名稱都不能空白");
                 return;
               }
-              actions.upsertPreset(preset);
+              const dupKey = catalog.presets.some(
+                (entry) =>
+                  entry.id !== preset.id &&
+                  entry.key.trim().toLowerCase() === trimmedKey.toLowerCase(),
+              );
+              if (dupKey) {
+                onNotice(`箱子組合代碼「${trimmedKey}」已存在，請改用其他代碼`);
+                return;
+              }
+              const dupName = catalog.presets.some(
+                (entry) =>
+                  entry.id !== preset.id &&
+                  entry.name.trim().toLowerCase() === trimmedName.toLowerCase(),
+              );
+              if (dupName) {
+                onNotice(`箱子組合名稱「${trimmedName}」已存在，請改用其他名稱`);
+                return;
+              }
+              actions.upsertPreset({ ...preset, key: trimmedKey, name: trimmedName });
               setEditing(null);
-              onNotice(`已儲存箱子組合「${preset.name}」`);
+              onNotice(`已儲存箱子組合「${trimmedName}」`);
             }}
           />
         ) : null}

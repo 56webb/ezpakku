@@ -208,6 +208,18 @@ export function RulesPanel({ onNotice }: { onNotice: (text: string) => void }) {
             key={editingItem.id}
             value={editingRule}
             onSave={(next) => {
+              const isBlank =
+                next.international == null &&
+                next.climates.length === 0 &&
+                next.travelTypes.length === 0 &&
+                next.luggage.length === 0 &&
+                next.needsAdapter == null &&
+                next.highVoltage == null &&
+                next.minDays == null;
+              if (isBlank) {
+                onNotice("請至少設定一個出現條件（若不限制請點「清除規則」）");
+                return;
+              }
               actions.upsertRule(next);
               setEditingItemId(null);
               onNotice(`已儲存「${editingItem.name}」的出現規則`);

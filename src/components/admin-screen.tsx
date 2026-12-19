@@ -15,6 +15,7 @@ import { BrandLockup } from "@/components/brand-logo";
 import { IconCheck, IconChevronLeft, IconShare } from "@/components/icons";
 import { BottomSheet, Phone } from "@/components/ui";
 import { useCatalog, useCatalogActions } from "@/hooks/use-catalog";
+import { useStore } from "@/lib/store";
 import {
   fetchAdminCloudCatalog,
   publishCloudCatalog,
@@ -50,6 +51,7 @@ function formatTimestamp(iso: string | null): string {
 }
 
 export function AdminScreen() {
+  const store = useStore();
   const catalog = useCatalog();
   const actions = useCatalogActions();
   const [tab, setTab] = useState<Tab>("overview");
@@ -61,6 +63,7 @@ export function AdminScreen() {
   const [cloudMeta, setCloudMeta] = useState<CloudCatalogMeta | null>(null);
   const [cloudChecked, setCloudChecked] = useState(!cloudReady);
   const [pulling, setPulling] = useState(false);
+  const [pullOpen, setPullOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [releaseNotes, setReleaseNotes] = useState("");
@@ -182,6 +185,7 @@ export function AdminScreen() {
                   ) : (
                     " · 本機離線模式"
                   )}
+                  {store.user ? ` · 登入：${store.user.email || store.user.name}` : ""}
                 </p>
               </div>
             </div>
@@ -193,7 +197,7 @@ export function AdminScreen() {
                     type="button"
                     disabled={pulling || publishing}
                     className="wire-btn min-h-9 px-3 py-1.5 text-xs"
-                    onClick={handlePullFromCloud}
+                    onClick={() => setPullOpen(true)}
                   >
                     {pulling ? "同步中…" : "從雲端載入"}
                   </button>
@@ -354,6 +358,34 @@ export function AdminScreen() {
               onClick={handlePublish}
             >
               {publishing ? "發布寫入中…" : "確認發布"}
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
+
+      <BottomSheet open={pullOpen} title="從雲端重新載入 Catalog？" onClose={() => setPullOpen(false)}>
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-[var(--ink-soft)]">
+            目前的本機草稿為 <strong className="text-[var(--ink)]">v{catalog.version}</strong>
+            {hasDraftAhead
+              ? "（含有尚未發布至雲端的變更）"
+              : ""}
+            。從雲端載入將會覆蓋並捨棄本機草稿，確定要繼續嗎？
+          </p>
+          <div className="flex gap-2">
+            <button type="button" className="wire-btn flex-1" onClick={() => setPullOpen(false)}>
+              取消
+            </button>
+            <button
+              type="button"
+              data-testid="confirm-pull-btn"
+              className="wire-btn wire-btn-primary flex-1"
+              onClick={() => {
+                setPullOpen(false);
+                void handlePullFromCloud();
+              }}
+            >
+              確認載入雲端版本
             </button>
           </div>
         </div>

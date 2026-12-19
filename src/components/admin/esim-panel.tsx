@@ -13,7 +13,7 @@ import {
   type GuideTopic,
   type GuideTriggerCondition,
 } from "@/lib/esim-recommendations";
-import { BottomSheet } from "@/components/ui";
+import { BottomSheet, ErrorText } from "@/components/ui";
 
 type Draft = {
   id?: string;
@@ -185,8 +185,18 @@ export function EsimPanel({
         setSaving(false);
         return;
       }
+      const wasEdit = Boolean(editing.id);
+      const isActive = editing.isActive;
       setEditing(null);
-      onNotice(editing.id ? "已更新各國攻略推薦（立即生效）" : "已新增各國攻略推薦（立即生效）");
+      onNotice(
+        isActive
+          ? wasEdit
+            ? "已更新各國攻略推薦（立即生效）"
+            : "已新增各國攻略推薦（立即生效）"
+          : wasEdit
+            ? "已更新各國攻略推薦（目前為隱藏狀態）"
+            : "已新增各國攻略推薦（目前為隱藏狀態）",
+      );
       await reload();
     } catch {
       setError("儲存失敗，請稍後再試");
@@ -195,8 +205,10 @@ export function EsimPanel({
     }
   }
 
-  async function handleDelete(rec: EsimRecommendation) {
-    if (!window.confirm(`確定要刪除「${rec.title}」（${scopeLabel(rec)}）嗎？`)) return;
+  const [deleting, setDeleting] = useState<EsimRecommendation | null>(null);
+
+  async function confirmDelete(rec: EsimRecommendation) {
+    setDeleting(null);
     setError("");
     try {
       const res = await fetch(`/api/admin/esim?id=${encodeURIComponent(rec.id)}`, {
@@ -212,6 +224,10 @@ export function EsimPanel({
     } catch {
       setError("刪除失敗");
     }
+  }
+
+  function handleDelete(rec: EsimRecommendation) {
+    setDeleting(rec);
   }
 
   async function handleToggleActive(rec: EsimRecommendation) {
@@ -417,6 +433,7 @@ export function EsimPanel({
       >
         {editing ? (
           <form className="flex flex-col gap-3" onSubmit={handleSave}>
+            <ErrorText>{error}</ErrorText>
             <div className="grid grid-cols-2 gap-2">
               <label className="wire-field">
                 推薦主題
@@ -665,6 +682,32 @@ export function EsimPanel({
               </button>
             </div>
           </form>
+        ) : null}
+      </BottomSheet>
+
+      <BottomSheet
+        open={Boolean(deleting)}
+        title="確定要刪除這筆攻略推薦嗎？"
+        onClose={() => setDeleting(null)}
+      >
+        {deleting ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm leading-6 text-[var(--ink-soft)]">
+              確定要刪除「<strong className="text-[var(--ink)]">{deleting.title}</strong>」（{scopeLabel(deleting)}）嗎？
+            </p>
+            <div className="flex gap-2 pt-1">
+              <button type="button" className="wire-btn flex-1" onClick={() => setDeleting(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="wire-btn wire-btn-danger flex-1"
+                onClick={() => void confirmDelete(deleting)}
+              >
+                確定刪除
+              </button>
+            </div>
+          </div>
         ) : null}
       </BottomSheet>
     </section>

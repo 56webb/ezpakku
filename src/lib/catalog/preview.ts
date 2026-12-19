@@ -1,5 +1,6 @@
 import {
   countryCodeFromName,
+  generatePackingList,
   getCountry,
   isHighVoltage,
   LUGGAGE_PLANS,
@@ -17,19 +18,6 @@ import type {
   CatalogPreviewInput,
   CatalogState,
 } from "@/lib/catalog/types";
-
-function emptyRule(itemId: string): CatalogItemRule {
-  return {
-    itemId,
-    international: null,
-    climates: [],
-    travelTypes: [],
-    luggage: [],
-    needsAdapter: null,
-    highVoltage: null,
-    minDays: null,
-  };
-}
 
 function ruleMatches(
   rule: CatalogItemRule,
@@ -88,22 +76,29 @@ export function previewCatalog(
     days: input.days,
   };
 
+  const generated = generatePackingList({
+    countryName: input.country,
+    startDate: new Date().toISOString().slice(0, 10),
+    days: input.days,
+    types: [input.travelType],
+    luggage: input.luggage,
+    climate: input.climate,
+  });
+  const generatedNames = new Set(generated.items.map((item) => item.customName.trim().toLowerCase()));
+
   const ruleByItem = new Map(catalog.rules.map((rule) => [rule.itemId, rule]));
   const items = catalog.items
     .filter((item) => item.isActive)
     .filter((item) => {
-      const rule = ruleByItem.get(item.id) ?? emptyRule(item.id);
-      // 沒有任何條件的規則＝永遠出現（系統基礎物）
-      const blank =
-        rule.international == null &&
-        rule.climates.length === 0 &&
-        rule.travelTypes.length === 0 &&
-        rule.luggage.length === 0 &&
-        rule.needsAdapter == null &&
-        rule.highVoltage == null &&
-        rule.minDays == null;
-      if (blank) return true;
-      return ruleMatches(rule, ctx);
+      if (!input.withKids && /尿布|奶粉|兒童|奶瓶|嬰兒|推車|圍兜/.test(item.name)) {
+        return false;
+      }
+      const rule = ruleByItem.get(item.id);
+      if (rule) {
+        return ruleMatches(rule, ctx);
+      }
+      // 無專屬規則時，對齊實際生成器產出，避免把滑雪、潛水、嬰幼兒等特殊場景物品全量塞進預覽
+      return generatedNames.has(item.name.trim().toLowerCase());
     })
     .sort((a, b) => a.sortOrder - b.sortOrder);
 

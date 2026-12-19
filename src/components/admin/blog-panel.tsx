@@ -196,7 +196,7 @@ export function BlogPanel({ onNotice }: { onNotice: (text: string) => void }) {
                       : "border-[var(--line)] bg-white text-[var(--ink-muted)]"
                   }`}
                 >
-                  {post.isPublished ? "已發布" : "草稿"}
+                  {busyId === post.id ? "切換中…" : post.isPublished ? "已發布" : "草稿"}
                 </button>
                 <button
                   type="button"
@@ -227,6 +227,19 @@ export function BlogPanel({ onNotice }: { onNotice: (text: string) => void }) {
             </li>
           ))}
         </ul>
+      ) : posts.length > 0 && query.trim() ? (
+        <div className="wire-card flex flex-col items-center gap-3 py-10 text-center">
+          <p className="text-sm font-bold text-[var(--ink)]">
+            找不到符合「{query.trim()}」的文章
+          </p>
+          <button
+            type="button"
+            className="wire-btn !text-xs"
+            onClick={() => setQuery("")}
+          >
+            清除搜尋條件
+          </button>
+        </div>
       ) : (
         <div className="wire-card flex flex-col items-center gap-3 py-10 text-center">
           <p className="text-sm font-bold text-[var(--ink)]">還沒有發表任何文章</p>

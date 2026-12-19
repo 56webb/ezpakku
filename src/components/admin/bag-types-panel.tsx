@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BagGlyph, BottomSheet } from "@/components/ui";
+import { BagGlyph, BottomSheet, ErrorText } from "@/components/ui";
 import { IconEdit, IconPlus, IconTrash } from "@/components/icons";
 import type { BagTypeCatalogEntry } from "@/lib/bag-type-catalog";
 import { BAG_TYPES, type BagZone } from "@/lib/constants";
@@ -84,6 +84,18 @@ export function BagTypesPanel({ onNotice }: { onNotice: (msg: string) => void })
   async function handleSave(event: React.FormEvent) {
     event.preventDefault();
     if (!editing) return;
+    const label = editing.label.trim();
+    if (!label) {
+      setError("箱包名稱不能空白");
+      return;
+    }
+    const duplicate = items.some(
+      (entry) => entry.id !== editing.id && entry.label.trim().toLowerCase() === label.toLowerCase(),
+    );
+    if (duplicate) {
+      setError(`已存在名稱為「${label}」的箱包款式`);
+      return;
+    }
     setSaving(true);
     setError("");
     try {
@@ -93,7 +105,7 @@ export function BagTypesPanel({ onNotice }: { onNotice: (msg: string) => void })
         body: JSON.stringify({
           id: editing.id,
           bagType: editing.bagType,
-          label: editing.label.trim(),
+          label,
           hint: editing.hint.trim(),
           zone: editing.zone,
           sortOrder: Number(editing.sortOrder) || 10,
@@ -106,8 +118,18 @@ export function BagTypesPanel({ onNotice }: { onNotice: (msg: string) => void })
         setSaving(false);
         return;
       }
+      const wasEdit = Boolean(editing.id);
+      const isActive = editing.isActive;
       setEditing(null);
-      onNotice(editing.id ? "已更新箱包款式（立即生效）" : "已新增箱包款式（立即生效）");
+      onNotice(
+        isActive
+          ? wasEdit
+            ? "已更新箱包款式（立即生效）"
+            : "已新增箱包款式（立即生效）"
+          : wasEdit
+            ? "已更新箱包款式（目前為隱藏狀態）"
+            : "已新增箱包款式（目前為隱藏狀態）",
+      );
       await reload();
     } catch {
       setError("儲存失敗，請稍後再試");
@@ -138,10 +160,10 @@ export function BagTypesPanel({ onNotice }: { onNotice: (msg: string) => void })
     }
   }
 
-  async function handleDelete(entry: BagTypeCatalogEntry) {
-    if (!window.confirm(`確定要刪除箱包款式「${entry.label}」嗎？（不會影響旅人已建立的舊旅程）`)) {
-      return;
-    }
+  const [deleting, setDeleting] = useState<BagTypeCatalogEntry | null>(null);
+
+  async function confirmDelete(entry: BagTypeCatalogEntry) {
+    setDeleting(null);
     setError("");
     try {
       const res = await fetch(`/api/admin/bag-types?id=${encodeURIComponent(entry.id)}`, {
@@ -156,6 +178,10 @@ export function BagTypesPanel({ onNotice }: { onNotice: (msg: string) => void })
     } catch {
       setError("刪除失敗");
     }
+  }
+
+  function handleDelete(entry: BagTypeCatalogEntry) {
+    setDeleting(entry);
   }
 
   const largeCount = items.filter((i) => i.zone === "checked").length;
@@ -325,6 +351,7 @@ export function BagTypesPanel({ onNotice }: { onNotice: (msg: string) => void })
       >
         {editing ? (
           <form className="flex flex-col gap-3.5" onSubmit={handleSave}>
+            <ErrorText>{error}</ErrorText>
             <label className="wire-field">
               箱包名稱
               <input
@@ -419,6 +446,32 @@ export function BagTypesPanel({ onNotice }: { onNotice: (msg: string) => void })
               </button>
             </div>
           </form>
+        ) : null}
+      </BottomSheet>
+
+      <BottomSheet
+        open={Boolean(deleting)}
+        title="確定要刪除箱包款式嗎？"
+        onClose={() => setDeleting(null)}
+      >
+        {deleting ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm leading-6 text-[var(--ink-soft)]">
+              確定要刪除箱包款式「<strong className="text-[var(--ink)]">{deleting.label}</strong>」嗎？（不會影響旅人已建立的舊旅程）
+            </p>
+            <div className="flex gap-2 pt-1">
+              <button type="button" className="wire-btn flex-1" onClick={() => setDeleting(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="wire-btn wire-btn-danger flex-1"
+                onClick={() => void confirmDelete(deleting)}
+              >
+                確定刪除
+              </button>
+            </div>
+          </div>
         ) : null}
       </BottomSheet>
     </section>

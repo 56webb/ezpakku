@@ -15,6 +15,7 @@ export function PreviewPanel() {
     travelType: "city",
     luggage: "checked",
     climate: "auto",
+    withKids: false,
   });
   const result = useMemo(() => (catalog ? previewCatalog(catalog, input) : null), [catalog, input]);
 
@@ -66,6 +67,15 @@ export function PreviewPanel() {
             </option>
           ))}
         </select>
+      </label>
+      <label className="flex items-center gap-2 text-xs font-bold text-[var(--ink)]">
+        <input
+          type="checkbox"
+          checked={Boolean(input.withKids)}
+          onChange={(event) => setInput({ ...input, withKids: event.target.checked })}
+          className="h-4 w-4 accent-[var(--accent)]"
+        />
+        含同行孩童／嬰幼兒用品
       </label>
       {result ? (
         <div className="wire-card flex flex-col gap-2">

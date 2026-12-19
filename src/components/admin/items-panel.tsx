@@ -418,14 +418,24 @@ export function ItemsPanel({
               onConsumeQuickAdd?.();
             }}
             onSave={(item) => {
-              if (!item.name.trim()) {
+              const trimmedName = item.name.trim();
+              if (!trimmedName) {
                 onNotice("物品名稱不能空白");
                 return;
               }
-              actions.upsertItem(item);
+              const duplicate = catalog.items.some(
+                (entry) =>
+                  entry.id !== item.id &&
+                  entry.name.trim().toLowerCase() === trimmedName.toLowerCase(),
+              );
+              if (duplicate) {
+                onNotice(`物品庫已存在「${trimmedName}」，請使用不同名稱`);
+                return;
+              }
+              actions.upsertItem({ ...item, name: trimmedName });
               setEditing(null);
               onConsumeQuickAdd?.();
-              onNotice(`已儲存「${item.name}」（記得點「發布至雲端」生效）`);
+              onNotice(`已儲存「${trimmedName}」（記得點「發布至雲端」生效）`);
             }}
           />
         ) : null}

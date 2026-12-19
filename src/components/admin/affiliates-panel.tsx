@@ -2,10 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { IconEdit, IconPlus, IconSearch, IconTrash } from "@/components/icons";
-import { BottomSheet } from "@/components/ui";
+import { BottomSheet, ErrorText } from "@/components/ui";
 import { newId } from "@/components/admin/utils";
 import { useCatalog, useCatalogActions } from "@/hooks/use-catalog";
 import type { CatalogAffiliate } from "@/lib/catalog/types";
+import { isSafeExternalUrl, toSafeHref } from "@/lib/safe-url";
 
 function autoKeyFromLabel(label: string): string {
   const ascii = label
@@ -115,14 +116,20 @@ export function AffiliatesPanel({ onNotice }: { onNotice: (text: string) => void
                         已綁 {boundNames.length} 項物品
                       </span>
                     </div>
-                    <a
-                      className="mt-1 block truncate text-xs text-[var(--accent)] underline"
-                      href={affiliate.url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {affiliate.url}
-                    </a>
+                    {toSafeHref(affiliate.url) ? (
+                      <a
+                        className="mt-1 block truncate text-xs text-[var(--accent)] underline"
+                        href={toSafeHref(affiliate.url)!}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {affiliate.url}
+                      </a>
+                    ) : (
+                      <span className="mt-1 block truncate text-xs font-semibold text-[var(--warn)]">
+                        不安全的網址：{affiliate.url}
+                      </span>
+                    )}
                     {boundNames.length > 0 ? (
                       <p className="mt-1 text-[11px] font-medium text-[var(--ink-soft)]">
                         綁定物品：{boundNames.slice(0, 5).join("、")}
@@ -183,15 +190,13 @@ export function AffiliatesPanel({ onNotice }: { onNotice: (text: string) => void
           <AffiliateForm
             key={editing.id}
             value={editing}
+            existing={affiliates}
             onCancel={() => setEditing(null)}
             onSave={(affiliate) => {
-              if (!affiliate.label.trim() || !affiliate.url.trim()) {
-                onNotice("名稱與網址都不能空白");
-                return;
-              }
+              const resolvedKey = affiliate.key.trim() || autoKeyFromLabel(affiliate.label);
               actions.upsertAffiliate({
                 ...affiliate,
-                key: affiliate.key.trim() || autoKeyFromLabel(affiliate.label),
+                key: resolvedKey,
               });
               setEditing(null);
               onNotice(`已儲存導購「${affiliate.label}」（記得點「發布至雲端」生效）`);
@@ -239,29 +244,59 @@ const PLATFORM_PRESETS = ["部落格", "蝦皮", "momo", "Amazon", "Klook", "KKd
 
 function AffiliateForm({
   value,
+  existing,
   onSave,
   onCancel,
 }: {
   value: CatalogAffiliate;
+  existing: CatalogAffiliate[];
   onSave: (affiliate: CatalogAffiliate) => void;
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(value);
+  const [formError, setFormError] = useState("");
   return (
     <form
       className="flex flex-col gap-3.5"
       onSubmit={(event) => {
         event.preventDefault();
+        const label = draft.label.trim();
+        const url = draft.url.trim();
+        const key = draft.key.trim();
+        if (!label || !url) {
+          setFormError("名稱與網址都不能空白");
+          return;
+        }
+        if (!isSafeExternalUrl(url, false)) {
+          setFormError("導購網址僅允許 https:// 開頭的安全網址");
+          return;
+        }
+        const dupLabel = existing.some(
+          (entry) => entry.id !== draft.id && entry.label.trim().toLowerCase() === label.toLowerCase(),
+        );
+        if (dupLabel) {
+          setFormError(`已存在名稱為「${label}」的導購連結`);
+          return;
+        }
+        if (
+          key &&
+          existing.some((entry) => entry.id !== draft.id && entry.key.trim().toLowerCase() === key.toLowerCase())
+        ) {
+          setFormError(`識別代碼「${key}」已被使用`);
+          return;
+        }
+        setFormError("");
         onSave({
           ...draft,
-          key: draft.key.trim(),
-          label: draft.label.trim(),
-          url: draft.url.trim(),
+          key,
+          label,
+          url,
           platform: draft.platform.trim(),
           buttonText: (draft.buttonText ?? "").trim().slice(0, 24),
         });
       }}
     >
+      <ErrorText>{formError}</ErrorText>
       <label className="wire-field">
         顯示名稱
         <input

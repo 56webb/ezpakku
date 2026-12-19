@@ -49,6 +49,7 @@ export type CatalogPreviewInput = {
   travelType: TravelType;
   luggage: LuggagePlan;
   climate: ClimateChoice;
+  withKids?: boolean;
 };
 
 export type CatalogBagPreset = {
