@@ -67,7 +67,15 @@ export function allowedBagTypeSet(prefs: readonly BagPref[] | undefined | null):
 }
 
 const CHECKED_BAG_TYPES = new Set<BagType>(["suitcase", "duffel", "large_backpack", "custom_large", "gear_bag"]);
-const FORBID_CHECKED_TAGS = new Set(["essential_docs", "powerbank", "lithium", "lighter", "no_checked", "battery"]);
+const FORBID_CHECKED_TAGS = new Set([
+  "essential_docs",
+  "essential_meds",
+  "powerbank",
+  "lithium",
+  "lighter",
+  "no_checked",
+  "battery",
+]);
 
 export function isForbidCheckedItem(
   tags?: readonly string[] | null,

@@ -407,10 +407,19 @@ export function toggleItem(ctx: WizardItemCtx, itemId: string, targetBagLocalId?
     ];
   }
   const targetBag = targetBagLocalId ? nextBags.find((b) => b.localId === targetBagLocalId) : undefined;
-  const validTarget =
-    targetBag && isBagAllowedForPrefs(targetBag.type, itemPrefs, undefined, itemTags)
-      ? targetBag.localId
-      : null;
+  const targetBagKind =
+    targetBag && targetBag.type === "suitcase" && targetBag.name.includes("登機")
+      ? "carryon"
+      : undefined;
+  if (targetBag && !isBagAllowedForPrefs(targetBag.type, itemPrefs, targetBagKind, itemTags)) {
+    patch({
+      error: isForbidCheckedItem(itemTags, itemPrefs)
+        ? `「${item.name}」不可放入「${targetBag.name}」，請切換至隨身包或電子檔再加入`
+        : `「${item.name}」不可放入「${targetBag.name}」`,
+    });
+    return;
+  }
+  const validTarget = targetBag ? targetBag.localId : null;
   const updatedDraft = nextBags === draft.bags ? draft : { ...draft, bags: nextBags };
   const bagLocalId = validTarget ?? preferredBagLocalId(updatedDraft, item.name, item.categoryId, isUuid ? item.id : null);
   if (!bagLocalId) {

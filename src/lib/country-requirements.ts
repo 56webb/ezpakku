@@ -46,7 +46,7 @@ export const COUNTRY_REQUIREMENTS: readonly CountryRequirement[] = [
     entrySummary: "台灣護照免簽 90 天；建議行前免費填寫 Visit Japan Web 並截圖 QR Code。",
     requiredDocs: [
       {
-        itemId: null,
+        itemId: itemIds.vjwQr,
         name: "Visit Japan Web QR Code 截圖",
         target: "digital",
         perPerson: true,

@@ -1,3 +1,5 @@
+import { getCatalogSnapshot } from "@/lib/catalog/local";
+import { systemItems } from "@/lib/seed";
 import type { AppState, Bag, Journey, JourneyItem } from "@/lib/types";
 
 export function bagsFor(state: AppState, journeyId: string): Bag[] {
@@ -14,7 +16,13 @@ export function itemsFor(state: AppState, journeyId: string): JourneyItem[] {
 
 export function journeyItemName(state: AppState, item: JourneyItem): string {
   if (item.customName) return item.customName;
-  return state.items.find((catalog) => catalog.id === item.itemId)?.name ?? "未命名物品";
+  if (!item.itemId) return "未命名物品";
+  return (
+    state.items.find((catalog) => catalog.id === item.itemId)?.name ??
+    getCatalogSnapshot()?.items.find((catalog) => catalog.id === item.itemId)?.name ??
+    systemItems.find((catalog) => catalog.id === item.itemId)?.name ??
+    "未命名物品"
+  );
 }
 
 export function canEditJourney(state: AppState, userId: string, journeyId: string): boolean {

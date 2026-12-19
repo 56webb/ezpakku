@@ -481,12 +481,14 @@ export function BagStudio({
             className="flex flex-col gap-3.5"
             onSubmit={(event) => {
               event.preventDefault();
-              const trimmed = addName.trim() || bagLabel(addingType);
+              const resolvedType: BagType =
+                addingType === "suitcase" && addSize === "20吋" ? "carryon_case" : addingType;
+              const trimmed = addName.trim() || bagLabel(resolvedType);
               onAddBag({
                 name: trimmed,
-                type: addingType,
+                type: resolvedType,
                 color: addColor,
-                parentBagLocalId: isSmallBagType(addingType) ? addParentId : null,
+                parentBagLocalId: isSmallBagType(resolvedType) ? addParentId : null,
                 includeAirtag: addAirtag,
               });
               setAddingType(null);

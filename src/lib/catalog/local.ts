@@ -42,13 +42,13 @@ export function bagPrefsForItem(name: string, categoryId: string, personal = fal
     return ["digital_docs", "wallet", "anti_theft"];
   }
   if (trimmed.includes("SIM")) {
-    return ["wallet", "tech_pouch", "backpack", "briefcase", "anti_theft", "sling"];
+    return ["wallet", "tech_pouch", "backpack", "briefcase", "anti_theft", "sling", "carryon_case"];
   }
   if (trimmed === "退卡針") {
-    return ["tech_pouch", "backpack", "briefcase", "anti_theft", "sling"];
+    return ["tech_pouch", "backpack", "briefcase", "anti_theft", "sling", "carryon_case"];
   }
   if (trimmed === "個人處方藥" || trimmed === "暈車藥") {
-    return ["pouch", "backpack", "anti_theft"];
+    return ["pouch", "backpack", "anti_theft", "carryon_case"];
   }
   if (trimmed === "駕照正本" || trimmed === "國際駕照") {
     return ["wallet", "anti_theft", "backpack", "sling", "digital_docs"];
@@ -266,14 +266,17 @@ function readStored(): CatalogState {
     if (!raw) return createDefaultCatalog();
     const parsed = JSON.parse(raw) as Partial<CatalogState>;
     const base = createDefaultCatalog();
+    const storedItems = Array.isArray(parsed.items)
+      ? parsed.items.map((item) => ({
+          ...item,
+          subgroup: typeof item.subgroup === "string" && item.subgroup.trim() ? item.subgroup.trim() : null,
+          bagPrefs: Array.isArray(item.bagPrefs) ? item.bagPrefs : [],
+        }))
+      : base.items;
+    const storedIds = new Set(storedItems.map((entry) => entry.id));
+    const missingBaseItems = base.items.filter((entry) => !storedIds.has(entry.id));
     return {
-      items: Array.isArray(parsed.items)
-        ? parsed.items.map((item) => ({
-            ...item,
-            subgroup: typeof item.subgroup === "string" && item.subgroup.trim() ? item.subgroup.trim() : null,
-            bagPrefs: Array.isArray(item.bagPrefs) ? item.bagPrefs : [],
-          }))
-        : base.items,
+      items: missingBaseItems.length > 0 ? [...storedItems, ...missingBaseItems] : storedItems,
       affiliates: Array.isArray(parsed.affiliates) ? parsed.affiliates : base.affiliates,
       rules: Array.isArray(parsed.rules) ? parsed.rules : base.rules,
       presets: Array.isArray(parsed.presets) ? parsed.presets : base.presets,

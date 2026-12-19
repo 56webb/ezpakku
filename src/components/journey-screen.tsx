@@ -28,6 +28,7 @@ import {
   quoteCreate,
 } from "@/lib/domain";
 import { isBagAllowedForPrefs, type BagPref } from "@/lib/bag-prefs";
+import { resolveItemBagPrefs } from "@/components/wizard/item-actions";
 import { resolveCountryLinkForItem } from "@/lib/item-country-links";
 import { isSafeExternalUrl, toSafeHref } from "@/lib/safe-url";
 import { groupBySubgroup } from "@/lib/item-subgroups";
@@ -965,21 +966,20 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
               const catalogEntry = row.itemId
                 ? liveCatalog?.items.find((entry) => entry.id === row.itemId)
                 : liveCatalog?.items.find((entry) => entry.name.trim() === itemName.trim());
-              const prefs: BagPref[] | undefined =
-                catalogEntry && catalogEntry.bagPrefs.length > 0 ? catalogEntry.bagPrefs : undefined;
-              const tags = row.tags?.length ? row.tags : catalogEntry?.tags;
-              const allowedBags = prefs
-                ? bags.filter((candidate) =>
-                    isBagAllowedForPrefs(
-                      candidate.type,
-                      prefs,
-                      candidate.type === "suitcase" && candidate.name.includes("登機")
-                        ? "carryon"
-                        : undefined,
-                      tags,
-                    ),
-                  )
-                : bags.filter((candidate) => candidate.type !== "digital_docs" || candidate.id === row.bagId);
+              const prefs: BagPref[] = resolveItemBagPrefs(itemName, row.categoryId, row.itemId);
+              const tags = Array.from(
+                new Set([...(row.tags ?? []), ...(catalogEntry?.tags ?? [])]),
+              );
+              const allowedBags = bags.filter((candidate) =>
+                isBagAllowedForPrefs(
+                  candidate.type,
+                  prefs,
+                  candidate.type === "suitcase" && candidate.name.includes("登機")
+                    ? "carryon"
+                    : undefined,
+                  tags,
+                ),
+              );
               const hasOtherTarget = allowedBags.some((candidate) => candidate.id !== row.bagId);
               return hasOtherTarget ? (
                 <BagPicker
@@ -1766,8 +1766,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 }
                 if (addingBag) {
                   const liveEntry = liveCatalog?.items.find((entry) => entry.id === item.id);
-                  const prefs =
-                    liveEntry && liveEntry.bagPrefs.length > 0 ? liveEntry.bagPrefs : undefined;
+                  const prefs = resolveItemBagPrefs(item.name, item.categoryId, item.id);
                   const tags = liveEntry?.tags;
                   if (
                     prefs &&

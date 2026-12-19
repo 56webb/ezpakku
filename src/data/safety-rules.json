@@ -63,6 +63,14 @@
       "forbidChecked": true,
       "sources": []
     },
+    "essential_meds": {
+      "icon": "💊",
+      "label": { "zh-tw": "必隨身" },
+      "title": { "zh-tw": "處方藥／隨身藥品不可託運" },
+      "detail": { "zh-tw": "個人處方藥與急性備用藥品若放入託運行李，一旦行李延誤或遺失將無法即時取得，請務必放在隨身小包或登機包內。" },
+      "forbidChecked": true,
+      "sources": []
+    },
     "voltage": {
       "icon": "⚡",
       "label": { "zh-tw": "電壓不同" },

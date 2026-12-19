@@ -18,6 +18,7 @@ import { groupBySubgroup } from "@/lib/item-subgroups";
 import { TRAVEL_TYPES, type TravelType } from "@/lib/rules/generator";
 import { clampQuantity, defaultQuantityForItem } from "@/lib/quantity";
 import { isBagAllowedForPrefs } from "@/lib/bag-prefs";
+import { resolveItemBagPrefs } from "@/components/wizard/item-actions";
 import { computeBagSafetyHints } from "@/lib/safety-hints";
 import { matchesItemQuery } from "@/lib/search-synonyms";
 import { systemItems } from "@/lib/seed";
@@ -323,14 +324,11 @@ export function StepItems({
 
   function confirmRemoveRow(row: ItemRow) {
     if (!activeBag || !row.selection) return;
-    if (row.itemId) {
-      toggleItem(row.itemId, activeBag.localId);
-    } else {
-      patch({
-        selections: draft.selections.filter((sel) => sel.localId !== row.selection?.localId),
-        error: "",
-      });
-    }
+    patch({
+      selections: draft.selections.filter((sel) => sel.localId !== row.selection?.localId),
+      rebindingId: draft.rebindingId === row.selection.localId ? null : draft.rebindingId,
+      error: "",
+    });
   }
 
   /** 點擊任一物品：若尚未放入 → 直接放進目前這個包；若已在目前這個包 → 移出；若在別的包 → 改移進目前這個包 */
@@ -348,7 +346,27 @@ export function StepItems({
         confirmRemoveRow(row);
         return;
       }
-      // 已在其他包 → 直接移進目前這個包，並跳輕量提示避免無聲轉移
+    }
+
+    const catalogItem = row.itemId
+      ? activeCatalogItems.find((entry) => entry.id === row.itemId)
+      : activeCatalogItems.find((entry) => entry.name.trim() === row.label.trim());
+    const prefs = resolveItemBagPrefs(row.label, row.categoryId, row.itemId);
+    const tags = Array.from(
+      new Set([...(row.selection?.tags ?? row.tags ?? []), ...(catalogItem?.tags ?? [])]),
+    );
+    const activeBagKind =
+      activeBag.type === "suitcase" && activeBag.name.includes("登機") ? "carryon" : undefined;
+
+    if (!isBagAllowedForPrefs(activeBag.type, prefs, activeBagKind, tags)) {
+      const msg = `「${row.label}」不可放入「${activeBag.name}」，請切換到允許的包包再加入`;
+      patch({ error: msg });
+      showMoveToast(msg);
+      return;
+    }
+
+    if (row.selection) {
+      // 已在其他包 → 驗證通過後移進目前這個包，並跳輕量提示避免無聲轉移
       const fromBag = draft.bags.find((b) => b.localId === row.selection?.bagLocalId);
       patch({
         selections: draft.selections.map((sel) =>
@@ -930,17 +948,17 @@ export function StepItems({
                   ? liveCatalog?.items.find((entry) => entry.id === rebindSelection.itemId)
                   : undefined;
                 const itemName = rebindSelection.customName ?? rebindItem?.name ?? "";
-                const prefs =
-                  rebindItem && rebindItem.bagPrefs.length > 0
-                    ? rebindItem.bagPrefs
-                    : undefined;
-                const tags =
-                  rebindSelection.tags?.length
-                    ? rebindSelection.tags
-                    : rebindItem?.tags;
-                return prefs
-                  ? isBagAllowedForPrefs(bag.type, prefs, undefined, tags)
-                  : bag.type !== "digital_docs" || !itemName;
+                const prefs = resolveItemBagPrefs(
+                  itemName,
+                  rebindSelection.categoryId,
+                  rebindSelection.itemId,
+                );
+                const tags = Array.from(
+                  new Set([...(rebindSelection.tags ?? []), ...(rebindItem?.tags ?? [])]),
+                );
+                const bagKind =
+                  bag.type === "suitcase" && bag.name.includes("登機") ? "carryon" : undefined;
+                return isBagAllowedForPrefs(bag.type, prefs, bagKind, tags);
               })
               .map((bag) => {
               const current = rebindSelection.bagLocalId === bag.localId;
