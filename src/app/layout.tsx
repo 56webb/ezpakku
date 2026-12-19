@@ -1,22 +1,15 @@
 import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
-import { Manrope, Noto_Sans_TC } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import { StoreProvider } from "@/lib/store";
 import "./globals.css";
 
 export const instant = false;
 
-const manrope = Manrope({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["500", "600", "700", "800"],
-  variable: "--font-manrope",
-  display: "swap",
-});
-
-const noto = Noto_Sans_TC({
-  subsets: ["latin"],
-  weight: ["400", "500", "700", "900"],
-  variable: "--font-noto",
+  variable: "--font-jakarta",
   display: "swap",
 });
 
@@ -51,8 +44,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="zh-Hant-TW" className={`${manrope.variable} ${noto.variable}`}>
-      <body style={{ fontFamily: "var(--font-manrope), var(--font-noto), sans-serif" }}>
+    <html lang="zh-Hant-TW" className={plusJakartaSans.variable}>
+      <body
+        style={{
+          fontFamily:
+            'var(--font-jakarta), -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif',
+        }}
+      >
         <StoreProvider>{children}</StoreProvider>
         <Analytics />
       </body>
