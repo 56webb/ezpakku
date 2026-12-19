@@ -719,68 +719,6 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                     </button>
                   );
                 })}
-                {affiliateUrl ? (
-                  <a
-                    href={affiliateUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="item-affiliate-link"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      trackGuideClick({
-                        slot: "area_a",
-                        targetUrl: affiliateUrl,
-                        label: `${itemName}｜${affiliateBadgeText}`,
-                        country: journeyCountryLabel,
-                        topic: "item_affiliate",
-                      });
-                    }}
-                    className="inline-flex shrink-0 items-center rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
-                  >
-                    {affiliateBadgeText} ↗
-                  </a>
-                ) : null}
-                {itemGuideUrl ? (
-                  itemGuideUrl.startsWith("/") ? (
-                    <Link
-                      href={itemGuideUrl}
-                      data-testid="item-guide-link"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        trackGuideClick({
-                          slot: "area_a",
-                          targetUrl: itemGuideUrl,
-                          label: matchedGuide?.title || `${itemName}｜${guideBadgeText}`,
-                          country: journeyCountryLabel,
-                          topic: matchedGuide?.topic || "item_guide",
-                        });
-                      }}
-                      className="inline-flex shrink-0 items-center rounded-full border border-[#cfe0ee] bg-[#f3f8fc] px-2 py-0.5 text-[10.5px] font-extrabold text-[#1B5E99] transition hover:bg-[#e5f0fa]"
-                    >
-                      {guideBadgeText} →
-                    </Link>
-                  ) : (
-                    <a
-                      href={itemGuideUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-testid="item-guide-link"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        trackGuideClick({
-                          slot: "area_a",
-                          targetUrl: itemGuideUrl,
-                          label: matchedGuide?.title || `${itemName}｜${guideBadgeText}`,
-                          country: journeyCountryLabel,
-                          topic: matchedGuide?.topic || "item_guide",
-                        });
-                      }}
-                      className="inline-flex shrink-0 items-center rounded-full border border-[#cfe0ee] bg-[#f3f8fc] px-2 py-0.5 text-[10.5px] font-extrabold text-[#1B5E99] transition hover:bg-[#e5f0fa]"
-                    >
-                      {guideBadgeText} ↗
-                    </a>
-                  )
-                ) : null}
               </span>
               {row.note ? (
                 <span className="mt-0.5 block text-xs font-medium text-[var(--ink-soft)]">{row.note}</span>
@@ -793,20 +731,84 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
             </span>
           </label>
 
-          {!sealed && !writeBlocked ? (
-            <button
-              type="button"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--ink-muted)] transition hover:bg-[var(--paper-subtle)] hover:text-[var(--ink)]"
-              aria-label="更多操作"
-              aria-expanded={menuOpen}
-              onClick={() => {
-                setOpenMenuId(menuOpen ? null : row.id);
-                setMovingId(null);
-              }}
-            >
-              <IconMore size={16} />
-            </button>
-          ) : null}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {affiliateUrl ? (
+              <a
+                href={affiliateUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="item-affiliate-link"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  trackGuideClick({
+                    slot: "area_a",
+                    targetUrl: affiliateUrl,
+                    label: `${itemName}｜${affiliateBadgeText}`,
+                    country: journeyCountryLabel,
+                    topic: "item_affiliate",
+                  });
+                }}
+                className="inline-flex shrink-0 items-center rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2.5 py-0.5 text-[11px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
+              >
+                {affiliateBadgeText} ↗
+              </a>
+            ) : null}
+            {itemGuideUrl ? (
+              itemGuideUrl.startsWith("/") ? (
+                <Link
+                  href={itemGuideUrl}
+                  data-testid="item-guide-link"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    trackGuideClick({
+                      slot: "area_a",
+                      targetUrl: itemGuideUrl,
+                      label: matchedGuide?.title || `${itemName}｜${guideBadgeText}`,
+                      country: journeyCountryLabel,
+                      topic: matchedGuide?.topic || "item_guide",
+                    });
+                  }}
+                  className="inline-flex shrink-0 items-center rounded-full border border-[#cfe0ee] bg-[#f3f8fc] px-2.5 py-0.5 text-[11px] font-extrabold text-[#1B5E99] transition hover:bg-[#e5f0fa]"
+                >
+                  {guideBadgeText} →
+                </Link>
+              ) : (
+                <a
+                  href={itemGuideUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="item-guide-link"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    trackGuideClick({
+                      slot: "area_a",
+                      targetUrl: itemGuideUrl,
+                      label: matchedGuide?.title || `${itemName}｜${guideBadgeText}`,
+                      country: journeyCountryLabel,
+                      topic: matchedGuide?.topic || "item_guide",
+                    });
+                  }}
+                  className="inline-flex shrink-0 items-center rounded-full border border-[#cfe0ee] bg-[#f3f8fc] px-2.5 py-0.5 text-[11px] font-extrabold text-[#1B5E99] transition hover:bg-[#e5f0fa]"
+                >
+                  {guideBadgeText} ↗
+                </a>
+              )
+            ) : null}
+            {!sealed && !writeBlocked ? (
+              <button
+                type="button"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--ink-muted)] transition hover:bg-[var(--paper-subtle)] hover:text-[var(--ink)]"
+                aria-label="更多操作"
+                aria-expanded={menuOpen}
+                onClick={() => {
+                  setOpenMenuId(menuOpen ? null : row.id);
+                  setMovingId(null);
+                }}
+              >
+                <IconMore size={16} />
+              </button>
+            ) : null}
+          </div>
         </div>
 
         {/* 點擊 ⋯ 才展開乾淨操作列，不再每列佔空間 */}
