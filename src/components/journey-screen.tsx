@@ -27,7 +27,7 @@ import {
   quoteCreate,
 } from "@/lib/domain";
 import { packingWarnings, SAFETY_TAGS, type SafetyTag } from "@/lib/rules/generator";
-import { systemCategories, systemItems } from "@/lib/seed";
+import { categoryIds, itemIds, systemCategories, systemItems } from "@/lib/seed";
 import { playCheckSound } from "@/lib/sound";
 import { useStore } from "@/lib/store";
 import type { Bag, BagType, JourneyItem } from "@/lib/types";
@@ -141,6 +141,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   const [bagName, setBagName] = useState("託運行李箱");
   const [bagType, setBagType] = useState<BagType>("suitcase");
   const [bagColor, setBagColor] = useState<string>(BAG_COLORS[0]);
+  const [bagIncludeAirtag, setBagIncludeAirtag] = useState(false);
 
   // Toast 與 5 秒刪除 Undo
   const [toast, setToast] = useState<{ message: string; undoItem?: JourneyItem } | null>(null);
@@ -1549,8 +1550,20 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 setError(result.reason);
                 return;
               }
+              if (bagIncludeAirtag && bagType !== "digital_docs") {
+                store.addItem({
+                  journeyId,
+                  bagId: result.id,
+                  itemId: itemIds.airtag,
+                  customName: null,
+                  categoryId: categoryIds.electronics,
+                });
+              }
+              setBagIncludeAirtag(false);
               setBagSheetMode(null);
-              showToast(`已新增「${bagName}」`);
+              showToast(
+                bagIncludeAirtag ? `已新增「${bagName}」並自動加入 AirTag` : `已新增「${bagName}」`,
+              );
             }
           }}
         >
@@ -1589,6 +1602,25 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
             <p className="text-xs font-bold text-[var(--ink-soft)]">包包配色</p>
             <BagColorPicker value={bagColor} onChange={setBagColor} />
           </div>
+
+          {bagSheetMode === "create" && bagType !== "digital_docs" ? (
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-2.5">
+              <input
+                type="checkbox"
+                checked={bagIncludeAirtag}
+                onChange={(event) => setBagIncludeAirtag(event.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-extrabold text-[var(--ink)]">
+                  這咖包包要放入 AirTag
+                </span>
+                <span className="mt-0.5 block text-[11px] leading-4 text-[var(--ink-soft)]">
+                  打勾後自動幫你加進清單；AirTag 為 CR2032 鈕扣電池，全球航空皆可託運或隨身。
+                </span>
+              </span>
+            </label>
+          ) : null}
 
           {bagSheetMode === "edit" &&
           editingBagId &&

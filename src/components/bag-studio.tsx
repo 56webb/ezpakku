@@ -58,7 +58,13 @@ export function BagStudio({
   bags: StudioBag[];
   editingBagId: string | null;
   locationSummary?: string;
-  onAddBag: (bag: { name: string; type: BagType; color: string; parentBagLocalId: string | null }) => void;
+  onAddBag: (bag: {
+    name: string;
+    type: BagType;
+    color: string;
+    parentBagLocalId: string | null;
+    includeAirtag?: boolean;
+  }) => void;
   onSelectEdit: (localId: string | null) => void;
   onUpdateBag: (
     localId: string,
@@ -77,6 +83,7 @@ export function BagStudio({
   const [addSuitcaseStyle, setAddSuitcaseStyle] = useState<SuitcaseStyleId>("standard");
   const [addColor, setAddColor] = useState<string>(BAG_COLORS[0]);
   const [addParentId, setAddParentId] = useState<string | null>(null);
+  const [addAirtag, setAddAirtag] = useState(false);
 
   // 就地編輯狀態
   const editingBag = editingBagId ? bags.find((b) => b.localId === editingBagId) ?? null : null;
@@ -122,6 +129,7 @@ export function BagStudio({
     }
     setAddColor(BAG_COLORS[bags.length % BAG_COLORS.length]);
     setAddParentId(entry.zone === "organizer" ? (eligibleParentBags[0]?.localId ?? null) : null);
+    setAddAirtag(false);
   }
 
   function startEdit(bag: StudioBag) {
@@ -479,6 +487,7 @@ export function BagStudio({
                 type: addingType,
                 color: addColor,
                 parentBagLocalId: isSmallBagType(addingType) ? addParentId : null,
+                includeAirtag: addAirtag,
               });
               setAddingType(null);
             }}
@@ -583,6 +592,23 @@ export function BagStudio({
               <p className="text-xs font-extrabold text-[var(--ink)]">選擇顏色</p>
               <BagColorPicker value={addColor} onChange={setAddColor} />
             </div>
+
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper)] px-3 py-2.5">
+              <input
+                type="checkbox"
+                checked={addAirtag}
+                onChange={(event) => setAddAirtag(event.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-extrabold text-[var(--ink)]">
+                  這咖包包要放入 AirTag
+                </span>
+                <span className="mt-0.5 block text-[11px] leading-4 text-[var(--ink-soft)]">
+                  打勾後自動幫你加進清單；AirTag 為 CR2032 鈕扣電池，全球航空皆可託運或隨身。
+                </span>
+              </span>
+            </label>
 
             {isSmallBagType(addingType) ? (
               <div className="space-y-2">

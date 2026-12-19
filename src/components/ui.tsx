@@ -116,6 +116,7 @@ export function BagColorPicker({
     <div className="grid grid-cols-5 justify-items-center gap-3 py-1" role="radiogroup" aria-label="包包配色">
       {BAG_COLOR_PALETTE.map((swatch) => {
         const active = value.toLowerCase() === swatch.hex.toLowerCase();
+        const isLight = swatch.id === "white" || swatch.id === "yellow";
         return (
           <button
             key={swatch.id}
@@ -128,7 +129,9 @@ export function BagColorPicker({
             className={`relative flex h-8 w-8 items-center justify-center rounded-full border transition ${
               active
                 ? "scale-105 border-[var(--ink)] ring-2 ring-[var(--ink)]/25"
-                : "border-black/15 hover:scale-105"
+                : swatch.id === "white"
+                  ? "border-[#cbd5e1] hover:scale-105"
+                  : "border-black/15 hover:scale-105"
             }`}
             style={{ background: swatch.hex }}
           >
@@ -136,7 +139,7 @@ export function BagColorPicker({
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
                   d="M20 6 9 17l-5-5"
-                  stroke="#FFFFFF"
+                  stroke={isLight ? "#162B3D" : "#FFFFFF"}
                   strokeWidth="3"
                   strokeLinecap="round"
                   strokeLinejoin="round"

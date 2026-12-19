@@ -5,6 +5,7 @@ import { BagStudio, zoneOfBagType } from "@/components/bag-studio";
 import { BottomSheet } from "@/components/ui";
 import { BAG_COLORS } from "@/lib/constants";
 import { isDomesticTaiwan } from "@/lib/country-requirements";
+import { categoryIds, itemIds } from "@/lib/seed";
 import type { Draft } from "@/components/wizard/draft";
 import type { WizardPatch } from "@/components/wizard/types";
 
@@ -70,23 +71,40 @@ export function StepBags({
         bags={draft.bags}
         editingBagId={draft.editingBagId}
         locationSummary={locationSummary}
-        onAddBag={(bag) =>
+        onAddBag={(bag) => {
+          const newBagLocalId = crypto.randomUUID();
+          const nextSelections = bag.includeAirtag
+            ? [
+                ...draft.selections,
+                {
+                  localId: crypto.randomUUID(),
+                  itemId: itemIds.airtag,
+                  customName: null,
+                  categoryId: categoryIds.electronics,
+                  bagLocalId: newBagLocalId,
+                  note: "CR2032 鈕扣電池可託運可隨身，出發前先確認電量",
+                  tags: [],
+                  quantity: 1,
+                },
+              ]
+            : draft.selections;
           patch({
             bags: [
               ...draft.bags,
               {
-                localId: crypto.randomUUID(),
+                localId: newBagLocalId,
                 name: bag.name,
                 type: bag.type,
                 color: bag.color,
                 parentBagLocalId: bag.parentBagLocalId,
               },
             ],
+            selections: nextSelections,
             digitalBagDismissed: bag.type === "digital_docs" ? false : draft.digitalBagDismissed,
             editingBagId: null,
             error: "",
-          })
-        }
+          });
+        }}
         onSelectEdit={(localId) => patch({ editingBagId: localId, error: "" })}
         onUpdateBag={(localId, updated) =>
           patch({
