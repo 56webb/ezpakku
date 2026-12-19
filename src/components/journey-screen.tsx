@@ -573,11 +573,11 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     }
   }
 
-  function openCreateBagSheet() {
+  function openCreateBagSheet(defaultType: BagType = "suitcase") {
     setBagSheetMode("create");
     setEditingBagId(null);
-    setBagType("suitcase");
-    setBagName(bagLabel("suitcase"));
+    setBagType(defaultType);
+    setBagName(bagLabel(defaultType));
     setBagColor(BAG_COLORS[0]);
   }
 
@@ -1076,13 +1076,10 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
             );
             const digitalZoneBags = bags.filter((b) => b.type === "digital_docs");
             const zoneSections = [
-              { id: "checked", label: "大型託運", list: checkedZoneBags, showAddAfter: false },
-              { id: "carryon", label: "小型隨身", list: carryonZoneBags, showAddAfter: false },
-              { id: "digital", label: "電子檔", list: digitalZoneBags, showAddAfter: false },
-            ].filter((sec) => sec.list.length > 0);
-            if (zoneSections.length > 0) {
-              zoneSections[zoneSections.length - 1].showAddAfter = true;
-            }
+              { id: "checked", label: "大型託運", list: checkedZoneBags },
+              { id: "carryon", label: "小型隨身", list: carryonZoneBags },
+              { id: "digital", label: "電子檔", list: digitalZoneBags },
+            ].filter((sec) => sec.list.length > 0 || sec.id !== "digital");
 
             function focusBagCard(targetBagId: string) {
               setViewMode("bags");
@@ -1099,7 +1096,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 aria-label="包包分區總覽"
                 className="flex flex-col gap-2 rounded-2xl border border-[var(--line)] bg-white p-2.5 shadow-sm"
               >
-                {zoneSections.map((sec) => (
+                {zoneSections.map((sec, secIdx) => (
                   <div key={sec.id} className="flex flex-col gap-1">
                     <span className="px-0.5 text-[10.5px] font-extrabold tracking-wide text-[var(--ink-soft)]">
                       {sec.label}
@@ -1130,34 +1127,28 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                           </button>
                         );
                       })}
-                      {sec.showAddAfter ? (
-                        <button
-                          ref={addBagBtnRef}
-                          type="button"
-                          disabled={writeBlocked}
-                          aria-label="新增包包"
-                          title="新增包包"
-                          onClick={openCreateBagSheet}
-                          className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl border border-dashed border-[var(--accent)]/60 bg-[var(--accent-soft)]/60 text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)] disabled:opacity-45"
-                        >
-                          <IconPlus size={16} />
-                        </button>
-                      ) : null}
+                      <button
+                        ref={secIdx === 0 ? addBagBtnRef : undefined}
+                        type="button"
+                        disabled={writeBlocked}
+                        aria-label={sec.id === "digital" ? "新增電子檔" : `新增${sec.label}包包`}
+                        title={sec.id === "digital" ? "新增電子檔" : `新增${sec.label}包包`}
+                        onClick={() => {
+                          if (sec.id === "digital" && sec.list[0]) {
+                            setAddingBagId(sec.list[0].id);
+                            setAddSearch("");
+                            setAddCategoryFilter("all");
+                            return;
+                          }
+                          openCreateBagSheet(sec.id === "carryon" ? "backpack" : "suitcase");
+                        }}
+                        className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-lg border border-dashed border-[var(--accent)]/60 bg-[var(--accent-soft)]/60 text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)] disabled:opacity-45"
+                      >
+                        <IconPlus size={16} />
+                      </button>
                     </div>
                   </div>
                 ))}
-                {zoneSections.length === 0 ? (
-                  <button
-                    ref={addBagBtnRef}
-                    type="button"
-                    disabled={writeBlocked}
-                    aria-label="新增包包"
-                    onClick={openCreateBagSheet}
-                    className="flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-dashed border-[var(--accent)]/60 bg-[var(--accent-soft)]/60 text-[var(--accent-strong)]"
-                  >
-                    <IconPlus size={16} />
-                  </button>
-                ) : null}
               </section>
             );
           })()}
