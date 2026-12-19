@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useBagTypeCatalog } from "@/hooks/use-bag-type-catalog";
+import type { BagTypeCatalogEntry } from "@/lib/bag-type-catalog";
 import { BAG_COLORS, BAG_TYPES, SUITCASE_SIZES, type BagZone } from "@/lib/constants";
 import type { BagType } from "@/lib/types";
 import { IconCheck, IconPlus, IconTrash } from "@/components/icons";
@@ -25,14 +27,11 @@ export function isOrganizerBagType(type: BagType): boolean {
   return zoneOfBagType(type) === "organizer";
 }
 
-/** 小包分類（全部 11 款）皆可設為包中包；「電子檔」虛擬包不可設為包中包 */
+/** 小包分類皆可設為包中包；「電子檔」虛擬包不可設為包中包 */
 export function isSmallBagType(type: BagType): boolean {
   if (type === "digital_docs") return false;
   return zoneOfBagType(type) !== "checked";
 }
-
-const LARGE_BAG_TYPES = BAG_TYPES.filter((entry) => entry.zone === "checked");
-const SMALL_BAG_TYPES = BAG_TYPES.filter((entry) => entry.zone !== "checked");
 
 /**
  * 航空行李配置台：
@@ -59,10 +58,12 @@ export function BagStudio({
   ) => void;
   onRequestRemoveBag: (localId: string) => void;
 }) {
+  const { largeBags, smallBags } = useBagTypeCatalog();
   const [catalogTab, setCatalogTab] = useState<"large" | "small">("large");
 
   // 新增包包 BottomSheet 狀態
   const [addingType, setAddingType] = useState<BagType | null>(null);
+  const [addingTitle, setAddingTitle] = useState<string>("");
   const [addName, setAddName] = useState("");
   const [addSize, setAddSize] = useState<string>(SUITCASE_SIZES[2]);
   const [addColor, setAddColor] = useState<string>(BAG_COLORS[0]);
@@ -86,18 +87,18 @@ export function BagStudio({
   const counts = new Map<BagType, number>();
   for (const bag of bags) counts.set(bag.type, (counts.get(bag.type) ?? 0) + 1);
 
-  function openAddSheet(type: BagType) {
-    setAddingType(type);
-    if (type === "suitcase") {
+  function openAddSheet(entry: BagTypeCatalogEntry) {
+    setAddingType(entry.bagType);
+    setAddingTitle(entry.label);
+    if (entry.bagType === "suitcase" && entry.label === "行李箱") {
       const defaultSize = SUITCASE_SIZES[2];
       setAddSize(defaultSize);
       setAddName(`${defaultSize}行李箱`);
     } else {
-      setAddName(bagLabel(type));
+      setAddName(entry.label || bagLabel(entry.bagType));
     }
     setAddColor(BAG_COLORS[bags.length % BAG_COLORS.length]);
-    // 收納型小包預設放進第一個大包；隨身型小包（後背包、斜背包等）預設獨立隨身，皆可自由切換為包中包
-    setAddParentId(isOrganizerBagType(type) ? (eligibleParentBags[0]?.localId ?? null) : null);
+    setAddParentId(entry.zone === "organizer" ? (eligibleParentBags[0]?.localId ?? null) : null);
   }
 
   function startEdit(bag: StudioBag) {
@@ -194,7 +195,7 @@ export function BagStudio({
     );
   }
 
-  const visibleCatalog = catalogTab === "large" ? LARGE_BAG_TYPES : SMALL_BAG_TYPES;
+  const visibleCatalog = catalogTab === "large" ? largeBags : smallBags;
 
   return (
     <div className="flex flex-col gap-3" data-testid="bag-studio">
@@ -396,7 +397,7 @@ export function BagStudio({
                 : "text-[var(--ink-soft)] hover:text-[var(--ink)]"
             }`}
           >
-            大箱（{LARGE_BAG_TYPES.length}）
+            大箱（{largeBags.length}）
           </button>
           <button
             type="button"
@@ -407,19 +408,19 @@ export function BagStudio({
                 : "text-[var(--ink-soft)] hover:text-[var(--ink)]"
             }`}
           >
-            小包（{SMALL_BAG_TYPES.length}）
+            小包（{smallBags.length}）
           </button>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
           {visibleCatalog.map((entry) => {
-            const count = counts.get(entry.id) ?? 0;
+            const count = counts.get(entry.bagType) ?? 0;
             return (
               <button
                 key={entry.id}
                 type="button"
-                data-testid={`pick-bag-${entry.id}`}
-                onClick={() => openAddSheet(entry.id)}
+                data-testid={`pick-bag-${entry.bagType}`}
+                onClick={() => openAddSheet(entry)}
                 className="relative flex flex-col items-center gap-1 rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-2 py-3 text-center transition hover:border-[var(--accent)] hover:bg-white"
               >
                 {count > 0 ? (
@@ -427,7 +428,7 @@ export function BagStudio({
                     ×{count}
                   </span>
                 ) : null}
-                <BagGlyph type={entry.id} color={BAG_COLORS[0]} size={30} />
+                <BagGlyph type={entry.bagType} color={BAG_COLORS[0]} size={30} />
                 <span className="text-xs font-extrabold leading-tight text-[var(--ink)]">{entry.label}</span>
                 <span className="line-clamp-1 text-[10px] font-medium text-[var(--ink-muted)]">
                   {entry.hint}
@@ -441,7 +442,7 @@ export function BagStudio({
       {/* 點選包包後彈出的加入抽屜（命名＋10色純色球＋包中包放置位置＋加入） */}
       <BottomSheet
         open={Boolean(addingType)}
-        title={addingType ? `加入「${bagLabel(addingType)}」` : "加入包包"}
+        title={addingType ? `加入「${addingTitle || bagLabel(addingType)}」` : "加入包包"}
         onClose={() => setAddingType(null)}
       >
         {addingType ? (

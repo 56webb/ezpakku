@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AffiliatesPanel } from "@/components/admin/affiliates-panel";
+import { BagTypesPanel } from "@/components/admin/bag-types-panel";
 import { BlogPanel } from "@/components/admin/blog-panel";
 import { EsimPanel } from "@/components/admin/esim-panel";
 import { ItemsPanel } from "@/components/admin/items-panel";
@@ -21,7 +22,7 @@ import {
 } from "@/lib/catalog/cloud";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
-type Tab = "overview" | "items" | "affiliates" | "esim" | "blog" | "presets" | "rules" | "preview";
+type Tab = "overview" | "items" | "affiliates" | "esim" | "blog" | "bagTypes" | "presets" | "rules" | "preview";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "營運總覽" },
@@ -29,6 +30,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "affiliates", label: "導購連結" },
   { id: "esim", label: "各國攻略推薦" },
   { id: "blog", label: "部落格文章" },
+  { id: "bagTypes", label: "箱包款式" },
   { id: "rules", label: "出現規則" },
   { id: "presets", label: "箱子組合" },
   { id: "preview", label: "清單預覽" },
@@ -287,6 +289,7 @@ export function AdminScreen() {
           />
         ) : null}
         {tab === "blog" ? <BlogPanel onNotice={setMessage} /> : null}
+        {tab === "bagTypes" ? <BagTypesPanel onNotice={setMessage} /> : null}
         {tab === "presets" ? <PresetsPanel onNotice={setMessage} /> : null}
         {tab === "rules" ? <RulesPanel onNotice={setMessage} /> : null}
         {tab === "preview" ? <PreviewPanel /> : null}

@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useBagTypeCatalog } from "@/hooks/use-bag-type-catalog";
 import { useCatalog } from "@/hooks/use-catalog";
 import { useEditLock } from "@/hooks/use-edit-lock";
-import { BAG_COLORS, BAG_TYPES } from "@/lib/constants";
+import { BAG_COLORS } from "@/lib/constants";
 import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
 import { matchGuideForItem, normalizeEsimUrl, resolveEsimCountry } from "@/lib/esim-recommendations";
 import { trackGuideClick } from "@/lib/track-click";
@@ -196,6 +197,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     return store.state.items.length ? store.state.items : systemItems;
   }, [liveCatalog, store.state.items]);
 
+  const { all: bagTypeCatalog } = useBagTypeCatalog();
   const { guides: contextualGuides, digitalGuide } = useTravelGuides({
     location: journey?.location ?? "",
     purpose: journey?.purpose ?? "",
@@ -1539,18 +1541,20 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
         >
           {bagType !== "digital_docs" ? (
             <label className="wire-field">
-              包包種類（全 16 款）
+              包包種類（共 {bagTypeCatalog.length} 款）
               <select
                 value={bagType}
                 onChange={(event) => {
                   const next = event.target.value as BagType;
                   setBagType(next);
-                  if (bagSheetMode === "create") setBagName(bagLabel(next));
+                  const matched = bagTypeCatalog.find((entry) => entry.bagType === next);
+                  if (bagSheetMode === "create") setBagName(matched?.label || bagLabel(next));
                 }}
               >
-                {BAG_TYPES.map((type) => (
-                  <option key={type.id} value={type.id}>
-                    {type.label}（{type.hint}）
+                {bagTypeCatalog.map((entry) => (
+                  <option key={entry.id} value={entry.bagType}>
+                    {entry.label}
+                    {entry.hint ? `（${entry.hint}）` : ""}
                   </option>
                 ))}
               </select>
