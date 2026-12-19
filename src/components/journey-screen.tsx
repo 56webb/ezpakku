@@ -118,7 +118,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   // 各種優雅 Bottom Sheet 狀態
   const [addingBagId, setAddingBagId] = useState<string | null>(null);
   const [addSearch, setAddSearch] = useState("");
-  const [customName, setCustomName] = useState("");
+  const [addCategoryFilter, setAddCategoryFilter] = useState<string>("all");
   const [customCategoryId, setCustomCategoryId] = useState(systemCategories[0].id);
 
   const [shareOpen, setShareOpen] = useState(false);
@@ -1418,7 +1418,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                               onClick={() => {
                                 setAddingBagId(bag.id);
                                 setAddSearch("");
-                                setCustomName("");
+                                setAddCategoryFilter("all");
                               }}
                             >
                               <IconPlus size={14} />
@@ -1492,119 +1492,225 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
         </section>
       </main>
 
-      {/* ============ Bottom Sheet 1：塞入新物品（附搜尋） ============ */}
+      {/* ============ Bottom Sheet 1：搜尋與新增物品（單層順滑＋搜尋自訂合一） ============ */}
       <BottomSheet
         open={Boolean(addingBagId)}
         title={`加入物品至「${bags.find((b) => b.id === addingBagId)?.name ?? ""}」`}
-        onClose={() => setAddingBagId(null)}
+        onClose={() => {
+          setAddingBagId(null);
+          setAddSearch("");
+          setAddCategoryFilter("all");
+        }}
       >
-        <div className="flex flex-col gap-3">
-          <form
-            className="flex flex-col gap-2 rounded-xl border border-[var(--line)] bg-[var(--paper)] p-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!addingBagId) return;
-              const result = store.addItem({
-                journeyId,
-                bagId: addingBagId,
-                itemId: null,
-                customName,
-                categoryId: customCategoryId,
-              });
-              if (!result.ok) {
-                setError(result.reason);
-                return;
-              }
-              showToast(`已加入「${customName.trim()}」`);
-              setCustomName("");
-              setError("");
-            }}
-          >
-            <p className="text-xs font-extrabold text-[var(--ink)]">快速新增自訂物品</p>
-            <input
-              className="min-h-[40px] rounded-xl border border-[var(--line)] bg-white px-3 text-sm"
-              placeholder="輸入物品名稱…"
-              value={customName}
-              onChange={(event) => setCustomName(event.target.value)}
-              required
-            />
-            <div className="flex gap-2">
-              <select
-                className="min-h-[40px] flex-1 rounded-xl border border-[var(--line)] bg-white px-2.5 text-xs font-bold"
-                value={customCategoryId}
-                onChange={(event) => setCustomCategoryId(event.target.value)}
-              >
-                {catalogCategories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-              <button type="submit" className="wire-btn wire-btn-primary !min-h-[40px] !text-xs">
-                加入
-              </button>
-            </div>
-          </form>
+        {(() => {
+          const trimmedSearch = addSearch.trim();
+          const hasExactCatalogMatch =
+            Boolean(trimmedSearch) &&
+            catalogItems.some(
+              (item) =>
+                item.isActive &&
+                item.name.trim().toLowerCase() === trimmedSearch.toLowerCase(),
+            );
+          const visibleCategories = catalogCategories.filter((cat) =>
+            catalogItems.some((item) => item.isActive && item.categoryId === cat.id),
+          );
+          const activeFilterCategories =
+            trimmedSearch || addCategoryFilter === "all"
+              ? visibleCategories
+              : visibleCategories.filter((cat) => cat.id === addCategoryFilter);
 
-          <label className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3 py-2">
-            <IconSearch size={15} className="text-[var(--ink-soft)]" />
-            <input
-              value={addSearch}
-              onChange={(event) => setAddSearch(event.target.value)}
-              placeholder="從系統物品庫快速挑選…"
-              className="w-full bg-transparent text-sm outline-none"
-            />
-          </label>
-
-          <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
-            {catalogCategories.map((category) => {
-              const qAdd = addSearch.trim().toLowerCase();
-              const catItems = catalogItems.filter(
+          const matchedSections = activeFilterCategories
+            .map((category) => ({
+              category,
+              items: catalogItems.filter(
                 (item) =>
                   item.categoryId === category.id &&
                   item.isActive &&
-                  (!qAdd || item.name.toLowerCase().includes(qAdd)),
-              );
-              if (catItems.length === 0) return null;
-              return (
-                <div key={category.id} className="rounded-xl border border-[var(--line-soft)] p-2.5">
-                  <p className="mb-1.5 text-xs font-extrabold text-[var(--ink-soft)]">{category.name}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {catItems.map((item) => {
-                      const exists = rows.some((r) => r.itemId === item.id);
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          disabled={exists}
-                          onClick={() => {
-                            if (!addingBagId) return;
-                            const result = store.addItem({
-                              journeyId,
-                              bagId: addingBagId,
-                              itemId: item.id,
-                              customName: null,
-                              categoryId: item.categoryId,
-                            });
-                            if (!result.ok) setError(result.reason);
-                            else showToast(`已加入「${item.name}」`);
-                          }}
-                          className={`rounded-full border px-2.5 py-1 text-xs font-bold transition ${
-                            exists
-                              ? "border-[var(--line-soft)] bg-[var(--paper)] text-[var(--ink-muted)]"
-                              : "border-[var(--line)] bg-white text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                          }`}
-                        >
-                          {exists ? `✓ ${item.name}` : `+ ${item.name}`}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  (!trimmedSearch || matchesItemQuery(trimmedSearch, item.name, item.description ?? "")),
+              ),
+            }))
+            .filter((section) => section.items.length > 0);
+
+          return (
+            <div className="flex flex-col gap-3">
+              {/* 1. 單一萬用搜尋＋新增輸入框 */}
+              <div className="sticky top-0 z-10 -mx-1 bg-white/95 px-1 pb-1 backdrop-blur-sm">
+                <label className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2.5 focus-within:border-[var(--accent)] focus-within:bg-white">
+                  <IconSearch size={15} className="shrink-0 text-[var(--ink-soft)]" />
+                  <input
+                    value={addSearch}
+                    onChange={(event) => setAddSearch(event.target.value)}
+                    placeholder="搜尋物品庫，或輸入想新增的自訂物品…"
+                    className="w-full bg-transparent text-sm outline-none placeholder:text-[var(--ink-muted)]"
+                  />
+                  {trimmedSearch ? (
+                    <button
+                      type="button"
+                      onClick={() => setAddSearch("")}
+                      className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold text-[var(--ink-muted)] hover:bg-[var(--paper-subtle)] hover:text-[var(--ink)]"
+                    >
+                      清除
+                    </button>
+                  ) : null}
+                </label>
+
+                {/* 有打字且無完全同名系統物品時，浮現快速自訂加入條 */}
+                {trimmedSearch && !hasExactCatalogMatch ? (
+                  <form
+                    className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent-soft)]/50 p-2.5"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (!addingBagId || !trimmedSearch) return;
+                      const targetCat =
+                        addCategoryFilter !== "all" ? addCategoryFilter : customCategoryId;
+                      const result = store.addItem({
+                        journeyId,
+                        bagId: addingBagId,
+                        itemId: null,
+                        customName: trimmedSearch,
+                        categoryId: targetCat,
+                      });
+                      if (!result.ok) {
+                        setError(result.reason);
+                        return;
+                      }
+                      showToast(`已加入「${trimmedSearch}」`);
+                      setAddSearch("");
+                      setError("");
+                    }}
+                  >
+                    <span className="min-w-0 flex-1 truncate text-xs font-extrabold text-[var(--accent-strong)]">
+                      ＋ 新增自訂「{trimmedSearch}」
+                    </span>
+                    <select
+                      aria-label="自訂物品分類"
+                      className="min-h-[36px] rounded-lg border border-[var(--line)] bg-white px-2 text-xs font-bold text-[var(--ink)]"
+                      value={addCategoryFilter !== "all" ? addCategoryFilter : customCategoryId}
+                      onChange={(event) => setCustomCategoryId(event.target.value)}
+                    >
+                      {catalogCategories.map((category) => (
+                        <option key={category.id} value={category.id}>
+                          {category.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="submit"
+                      className="wire-btn wire-btn-primary !min-h-[36px] shrink-0 !px-3.5 !py-1 !text-xs"
+                    >
+                      加入
+                    </button>
+                  </form>
+                ) : null}
+              </div>
+
+              {/* 2. 搜尋空白時顯示分類快選膠囊 */}
+              {!trimmedSearch ? (
+                <div className="destination-picks" role="tablist" aria-label="物品分類快選">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={addCategoryFilter === "all"}
+                    onClick={() => setAddCategoryFilter("all")}
+                    className={`inline-flex min-h-[34px] shrink-0 items-center rounded-full border px-3 py-1 text-xs font-extrabold transition ${
+                      addCategoryFilter === "all"
+                        ? "border-[var(--ink)] bg-[var(--ink)] text-white"
+                        : "border-[var(--line)] bg-white text-[var(--ink-soft)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    全部
+                  </button>
+                  {visibleCategories.map((category) => {
+                    const active = addCategoryFilter === category.id;
+                    return (
+                      <button
+                        key={category.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => {
+                          setAddCategoryFilter(category.id);
+                          setCustomCategoryId(category.id);
+                        }}
+                        className={`inline-flex min-h-[34px] shrink-0 items-center rounded-full border px-3 py-1 text-xs font-extrabold transition ${
+                          active
+                            ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                            : "border-[var(--line)] bg-white text-[var(--ink-soft)] hover:text-[var(--ink)]"
+                        }`}
+                      >
+                        {category.name}
+                      </button>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </div>
-        </div>
+              ) : null}
+
+              {/* 3. 單層順滑物品膠囊清單（清楚區分未加入／已在此包／在別的包） */}
+              {matchedSections.length > 0 ? (
+                <div className="space-y-2.5">
+                  {matchedSections.map(({ category, items: catItems }) => (
+                    <div
+                      key={category.id}
+                      className="rounded-xl border border-[var(--line-soft)] bg-[var(--paper)]/40 p-2.5"
+                    >
+                      <p className="mb-2 text-xs font-extrabold text-[var(--ink-soft)]">
+                        {category.name}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {catItems.map((item) => {
+                          const existingRow = rows.find((r) => r.itemId === item.id);
+                          const inThisBag = existingRow?.bagId === addingBagId;
+                          const otherBagName =
+                            existingRow && !inThisBag
+                              ? bags.find((b) => b.id === existingRow.bagId)?.name ?? "其他包"
+                              : null;
+                          const exists = Boolean(existingRow);
+
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              disabled={exists}
+                              onClick={() => {
+                                if (!addingBagId) return;
+                                const result = store.addItem({
+                                  journeyId,
+                                  bagId: addingBagId,
+                                  itemId: item.id,
+                                  customName: null,
+                                  categoryId: item.categoryId,
+                                });
+                                if (!result.ok) setError(result.reason);
+                                else showToast(`已加入「${item.name}」`);
+                              }}
+                              className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-bold transition ${
+                                inThisBag
+                                  ? "border-[var(--accent)]/35 bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                                  : otherBagName
+                                    ? "border-[var(--line-soft)] bg-[var(--paper)] text-[var(--ink-muted)]"
+                                    : "border-[var(--line)] bg-white text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                              }`}
+                            >
+                              {inThisBag
+                                ? `✓ ${item.name}（已在此包）`
+                                : otherBagName
+                                  ? `${item.name}（在${otherBagName}）`
+                                  : `+ ${item.name}`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="py-4 text-center text-xs font-semibold text-[var(--ink-muted)]">
+                  系統物品庫找不到「{trimmedSearch}」，可直接點上方「加入」新增為自訂物品。
+                </p>
+              )}
+            </div>
+          );
+        })()}
       </BottomSheet>
 
       {/* ============ Bottom Sheet 2：新增／編輯／刪除包包 ============ */}
