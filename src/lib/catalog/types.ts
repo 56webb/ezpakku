@@ -8,6 +8,8 @@ export type CatalogAffiliate = {
   label: string;
   url: string;
   platform: string;
+  /** 前台物品旁的膠囊按鈕文字（選填，留白預設顯示「推薦」） */
+  buttonText?: string;
   isActive: boolean;
 };
 

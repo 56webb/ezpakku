@@ -205,10 +205,10 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     [journey?.location],
   );
 
-  // 依 /rymin 發布的最新導購設定建立快速查詢表（依 itemId 與物品名稱皆可命中，自動略過 example.com 測試連結）
+  // 依 /rymin 發布的最新導購設定建立快速查詢表（依 itemId 與物品名稱皆可命中，含自訂按鈕文字，自動略過 example.com）
   const affiliateUrlMap = useMemo(() => {
-    const byId = new Map<string, string>();
-    const byName = new Map<string, string>();
+    const byId = new Map<string, { url: string; buttonText: string }>();
+    const byName = new Map<string, { url: string; buttonText: string }>();
     const isRealAffiliateUrl = (raw: string | null | undefined): raw is string => {
       const u = (raw ?? "").trim();
       return /^https?:\/\//i.test(u) && !/^https?:\/\/([^/]*\.)?example\.com(\/|$)/i.test(u);
@@ -217,22 +217,27 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
       const activeAff = new Map(
         liveCatalog.affiliates
           .filter((entry) => entry.isActive && isRealAffiliateUrl(entry.url))
-          .map((entry) => [entry.id, entry.url.trim()]),
+          .map((entry) => [
+            entry.id,
+            { url: entry.url.trim(), buttonText: (entry.buttonText ?? "").trim() },
+          ]),
       );
       for (const item of liveCatalog.items) {
         if (!item.isActive) continue;
-        const url = (item.affiliateId ? activeAff.get(item.affiliateId) : null) ?? item.affiliateUrl?.trim() ?? null;
+        const bound = item.affiliateId ? activeAff.get(item.affiliateId) : undefined;
+        const url = bound?.url ?? item.affiliateUrl?.trim() ?? null;
         if (isRealAffiliateUrl(url)) {
-          byId.set(item.id, url.trim());
-          byName.set(item.name.trim(), url.trim());
+          const info = { url: url.trim(), buttonText: bound?.buttonText ?? "" };
+          byId.set(item.id, info);
+          byName.set(item.name.trim(), info);
         }
       }
     }
     for (const item of store.state.items) {
       if (isRealAffiliateUrl(item.affiliateUrl)) {
-        const clean = item.affiliateUrl.trim();
-        if (!byId.has(item.id)) byId.set(item.id, clean);
-        if (!byName.has(item.name.trim())) byName.set(item.name.trim(), clean);
+        const info = { url: item.affiliateUrl.trim(), buttonText: "" };
+        if (!byId.has(item.id)) byId.set(item.id, info);
+        if (!byName.has(item.name.trim())) byName.set(item.name.trim(), info);
       }
     }
     return { byId, byName };
@@ -544,13 +549,15 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     const itemName = journeyItemName(store.state, row);
     const matchedGuide = !row.isChecked ? matchGuideForItem(itemName, contextualGuides) : null;
     const guideBlogUrl = matchedGuide ? normalizeEsimUrl(matchedGuide.blogUrl) : null;
-    const affiliateUrl =
-      guideBlogUrl ??
-      (!row.isChecked
-        ? (row.itemId ? affiliateUrlMap.byId.get(row.itemId) : undefined) ??
-          affiliateUrlMap.byName.get(itemName.trim()) ??
-          null
-        : null);
+    const affiliateInfo = !row.isChecked
+      ? (row.itemId ? affiliateUrlMap.byId.get(row.itemId) : undefined) ??
+        affiliateUrlMap.byName.get(itemName.trim()) ??
+        null
+      : null;
+    const affiliateUrl = guideBlogUrl ?? affiliateInfo?.url ?? null;
+    const affiliateBadgeText = guideBlogUrl
+      ? matchedGuide?.ctaLabel || "看實測攻略"
+      : affiliateInfo?.buttonText || "推薦";
     return (
       <li key={row.id} className={`pack-item ${row.isChecked ? "is-checked" : ""}`}>
         <div className="flex items-start justify-between gap-2">
@@ -643,7 +650,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                       }}
                       className="inline-flex shrink-0 items-center rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
                     >
-                      {guideBlogUrl ? `${matchedGuide?.ctaLabel || "看實測攻略"} →` : "推薦 ↗"}
+                      {affiliateBadgeText} →
                     </Link>
                   ) : (
                     <a
@@ -663,7 +670,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                       }}
                       className="inline-flex shrink-0 items-center rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
                     >
-                      {guideBlogUrl ? `${matchedGuide?.ctaLabel || "看實測攻略"} ↗` : "推薦 ↗"}
+                      {affiliateBadgeText} ↗
                     </a>
                   )
                 ) : null}

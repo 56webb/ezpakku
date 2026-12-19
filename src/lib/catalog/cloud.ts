@@ -65,6 +65,7 @@ function mapAffiliateRow(row: Record<string, unknown>): CatalogAffiliate {
     label: row.label as string,
     url: row.url as string,
     platform: (row.platform as string) ?? "",
+    buttonText: typeof row.button_text === "string" ? row.button_text.trim() : "",
     isActive: Boolean(row.is_active),
   };
 }
@@ -200,7 +201,7 @@ export async function fetchAdminCloudCatalog(): Promise<AdminCloudFetchResult | 
           "id, category_id, subgroup, name, description, template_key, default_bag, bag_prefs, tags, note, affiliate_id, affiliate_url, is_active, sort_order",
         )
         .order("sort_order"),
-      supabase.from("affiliates").select("id, key, label, url, platform, is_active").order("key"),
+      supabase.from("affiliates").select("id, key, label, url, platform, button_text, is_active").order("key"),
       supabase.from("item_rules").select("*"),
       supabase.from("safety_tags").select("id, label, title, detail, forbid_checked, international_only"),
       supabase.from("bag_presets").select("*").order("sort_order"),
@@ -290,6 +291,7 @@ export async function publishCloudCatalog(
           label: string;
           url: string;
           platform: string;
+          button_text: string;
           is_active: boolean;
           updated_at: string;
         }
@@ -304,6 +306,7 @@ export async function publishCloudCatalog(
           label: entry.label.trim(),
           url: entry.url.trim(),
           platform: entry.platform.trim(),
+          button_text: (entry.buttonText ?? "").trim().slice(0, 24),
           is_active: entry.isActive,
           updated_at: new Date().toISOString(),
         });
@@ -313,7 +316,7 @@ export async function publishCloudCatalog(
       const { data: savedAffiliates, error: affErr } = await supabase
         .from("affiliates")
         .upsert(affiliateRows, { onConflict: "key" })
-        .select("id, key, label, url, platform, is_active");
+        .select("id, key, label, url, platform, button_text, is_active");
       if (affErr) return { ok: false, error: `業配資料寫入失敗：${affErr.message}` };
 
       const byKey = new Map<string, CatalogAffiliate>();

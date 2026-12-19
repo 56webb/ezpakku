@@ -59,7 +59,7 @@ export function AffiliatesPanel({ onNotice }: { onNotice: (text: string) => void
             導購連結 <span className="tabular text-[var(--ink-soft)]">（{affiliates.length}）</span>
           </h2>
           <p className="text-xs text-[var(--ink-soft)]">
-            可放你的部落格開箱文或電商導購連結，綁定到物品後就會在清單頁顯示「推薦 ↗」
+            可放你的部落格開箱文或電商導購連結，可自訂前台顯示的按鈕文字（留白預設「推薦 ↗」）
           </p>
         </div>
         <button
@@ -72,6 +72,7 @@ export function AffiliatesPanel({ onNotice }: { onNotice: (text: string) => void
               label: "",
               url: "https://",
               platform: "部落格",
+              buttonText: "",
               isActive: true,
             })
           }
@@ -108,6 +109,9 @@ export function AffiliatesPanel({ onNotice }: { onNotice: (text: string) => void
                         {affiliate.platform || "導購"}
                       </span>
                       <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--accent-strong)]">
+                        按鈕：{affiliate.buttonText?.trim() || "推薦"} ↗
+                      </span>
+                      <span className="rounded-full bg-[var(--paper-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--ink-soft)]">
                         已綁 {boundNames.length} 項物品
                       </span>
                     </div>
@@ -254,6 +258,7 @@ function AffiliateForm({
           label: draft.label.trim(),
           url: draft.url.trim(),
           platform: draft.platform.trim(),
+          buttonText: (draft.buttonText ?? "").trim().slice(0, 24),
         });
       }}
     >
@@ -277,6 +282,34 @@ function AffiliateForm({
           required
         />
       </label>
+
+      <div className="space-y-1.5">
+        <label className="wire-field">
+          前台按鈕文字（選填，留白顯示「推薦」）
+          <input
+            value={draft.buttonText ?? ""}
+            onChange={(event) => setDraft({ ...draft, buttonText: event.target.value })}
+            placeholder="例：我用這張、合規款、愛用款、挑法看這"
+            maxLength={24}
+          />
+        </label>
+        <div className="flex flex-wrap gap-1.5">
+          {["我用這張", "愛用款", "實測款", "合規款", "去看看", "哪裡買"].map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => setDraft({ ...draft, buttonText: preset })}
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition ${
+                (draft.buttonText ?? "") === preset
+                  ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                  : "border-[var(--line)] bg-white text-[var(--ink-soft)]"
+              }`}
+            >
+              {preset} ↗
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="space-y-1.5">
         <label className="wire-field">

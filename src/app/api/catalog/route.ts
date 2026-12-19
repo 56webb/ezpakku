@@ -30,7 +30,7 @@ export async function GET() {
           .order("sort_order", { ascending: true }),
         admin
           .from("affiliates")
-          .select("id, key, label, url, platform, is_active")
+          .select("id, key, label, url, platform, button_text, is_active")
           .order("key", { ascending: true }),
         admin
           .from("item_rules")
@@ -79,6 +79,7 @@ export async function GET() {
       label: String(row.label ?? ""),
       url: String(row.url ?? ""),
       platform: String(row.platform ?? ""),
+      buttonText: typeof row.button_text === "string" ? row.button_text.trim() : "",
       isActive: Boolean(row.is_active),
     }));
 
