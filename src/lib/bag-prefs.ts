@@ -66,13 +66,34 @@ export function allowedBagTypeSet(prefs: readonly BagPref[] | undefined | null):
   return set;
 }
 
+const CHECKED_BAG_TYPES = new Set<BagType>(["suitcase", "duffel", "large_backpack", "custom_large", "gear_bag"]);
+const FORBID_CHECKED_TAGS = new Set(["essential_docs", "powerbank", "lithium", "lighter", "no_checked", "battery"]);
+
+export function isForbidCheckedItem(
+  tags?: readonly string[] | null,
+  prefs?: readonly BagPref[] | null,
+): boolean {
+  if (tags && tags.some((tag) => FORBID_CHECKED_TAGS.has(tag))) return true;
+  if (prefs && prefs.length > 0 && prefs.every((pref) => pref === "digital_docs")) return true;
+  return false;
+}
+
 export function isBagAllowedForPrefs(
   bagType: BagType,
   prefs: readonly BagPref[] | undefined | null,
+  bagKind?: string,
+  itemTags?: readonly string[] | null,
 ): boolean {
+  const isCheckedBag = bagKind ? bagKind === "checked" : CHECKED_BAG_TYPES.has(bagType);
+  if (isCheckedBag && isForbidCheckedItem(itemTags, prefs)) return false;
+
   const allowed = allowedBagTypeSet(prefs);
   if (!allowed) return bagType !== "digital_docs";
-  return allowed.has(bagType);
+
+  // 廉航登機箱暫時仍可能以 type=suitcase + kind=carryon 儲存，判斷時先視為 carryon_case（第三批統一改 type）
+  const effectiveType: BagType =
+    bagType === "suitcase" && bagKind === "carryon" ? "carryon_case" : bagType;
+  return allowed.has(effectiveType);
 }
 
 export function bagPrefsFromLegacy(

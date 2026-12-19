@@ -27,7 +27,12 @@ const CATEGORY_KEY_BY_ID: Record<string, string> = {
 
 export function bagPrefsForItem(name: string, categoryId: string, personal = false): BagPref[] {
   const trimmed = name.trim();
-  if (trimmed === "eSIM" || trimmed.includes("旅平險") || trimmed.includes("保單電子檔")) {
+  if (
+    trimmed === "eSIM" ||
+    trimmed.includes("旅平險") ||
+    trimmed.includes("保單電子檔") ||
+    trimmed === "Visit Japan Web QR Code 截圖"
+  ) {
     return ["digital_docs"];
   }
   if (trimmed === "機票" || trimmed === "住宿確認單") {
@@ -36,8 +41,47 @@ export function bagPrefsForItem(name: string, categoryId: string, personal = fal
   if (trimmed === "簽證" || trimmed === "護照影本") {
     return ["digital_docs", "wallet", "anti_theft"];
   }
-  if (trimmed.includes("SIM") || trimmed === "退卡針") {
+  if (trimmed.includes("SIM")) {
+    return ["wallet", "tech_pouch", "backpack", "briefcase", "anti_theft", "sling"];
+  }
+  if (trimmed === "退卡針") {
     return ["tech_pouch", "backpack", "briefcase", "anti_theft", "sling"];
+  }
+  if (trimmed === "個人處方藥" || trimmed === "暈車藥") {
+    return ["pouch", "backpack", "anti_theft"];
+  }
+  if (trimmed === "駕照正本" || trimmed === "國際駕照") {
+    return ["wallet", "anti_theft", "backpack", "sling", "digital_docs"];
+  }
+  if (trimmed === "證件大頭照") {
+    return ["wallet", "anti_theft", "sling", "backpack", "digital_docs"];
+  }
+  if (trimmed === "手錶") {
+    return ["carryon_case", "backpack", "sling", "duffel", "large_backpack", "custom_large", "packing_cube"];
+  }
+  if (trimmed === "飾品") {
+    return ["anti_theft", "carryon_case", "backpack", "sling", "packing_cube", "duffel", "large_backpack", "custom_large"];
+  }
+  if (trimmed === "維持器") {
+    return ["pouch", "makeup_bag", "carryon_case", "backpack", "sling"];
+  }
+  if (trimmed === "退稅單防水夾鏈袋") {
+    return ["wallet", "anti_theft", "backpack", "sling"];
+  }
+  if (trimmed === "原子筆") {
+    return ["backpack", "sling", "anti_theft", "pouch"];
+  }
+  if (trimmed === "相機組" || trimmed === "筆電" || trimmed === "耳機" || trimmed === "Wi-Fi 分享器") {
+    return ["tech_pouch", "backpack", "briefcase", "anti_theft", "sling"];
+  }
+  if (
+    trimmed === "眼鏡" ||
+    trimmed === "隱形眼鏡" ||
+    trimmed === "隱眼水盒" ||
+    trimmed === "隱眼保養藥水" ||
+    trimmed === "隱眼小夾子"
+  ) {
+    return ["pouch", "backpack", "anti_theft"];
   }
   if (name.includes("行動電源") || name.includes("充電器") || name.includes("充電線")) {
     return ["backpack", "anti_theft", "sling"];
@@ -234,6 +278,7 @@ function readStored(): CatalogState {
       rules: Array.isArray(parsed.rules) ? parsed.rules : base.rules,
       presets: Array.isArray(parsed.presets) ? parsed.presets : base.presets,
       safetyTags: Array.isArray(parsed.safetyTags) ? parsed.safetyTags : base.safetyTags,
+      countryLinks: Array.isArray(parsed.countryLinks) ? parsed.countryLinks : [],
       version: typeof parsed.version === "number" ? parsed.version : base.version,
     };
   } catch {

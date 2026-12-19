@@ -934,7 +934,13 @@ export function StepItems({
                   rebindItem && rebindItem.bagPrefs.length > 0
                     ? rebindItem.bagPrefs
                     : undefined;
-                return prefs ? isBagAllowedForPrefs(bag.type, prefs) : bag.type !== "digital_docs" || !itemName;
+                const tags =
+                  rebindSelection.tags?.length
+                    ? rebindSelection.tags
+                    : rebindItem?.tags;
+                return prefs
+                  ? isBagAllowedForPrefs(bag.type, prefs, undefined, tags)
+                  : bag.type !== "digital_docs" || !itemName;
               })
               .map((bag) => {
               const current = rebindSelection.bagLocalId === bag.localId;

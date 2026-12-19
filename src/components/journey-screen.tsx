@@ -967,8 +967,18 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 : liveCatalog?.items.find((entry) => entry.name.trim() === itemName.trim());
               const prefs: BagPref[] | undefined =
                 catalogEntry && catalogEntry.bagPrefs.length > 0 ? catalogEntry.bagPrefs : undefined;
+              const tags = row.tags?.length ? row.tags : catalogEntry?.tags;
               const allowedBags = prefs
-                ? bags.filter((candidate) => isBagAllowedForPrefs(candidate.type, prefs))
+                ? bags.filter((candidate) =>
+                    isBagAllowedForPrefs(
+                      candidate.type,
+                      prefs,
+                      candidate.type === "suitcase" && candidate.name.includes("登機")
+                        ? "carryon"
+                        : undefined,
+                      tags,
+                    ),
+                  )
                 : bags.filter((candidate) => candidate.type !== "digital_docs" || candidate.id === row.bagId);
               const hasOtherTarget = allowedBags.some((candidate) => candidate.id !== row.bagId);
               return hasOtherTarget ? (
@@ -976,7 +986,18 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                   bags={allowedBags}
                   onPick={(bagId) => {
                     const targetBag = bags.find((b) => b.id === bagId);
-                    if (targetBag && prefs && !isBagAllowedForPrefs(targetBag.type, prefs)) {
+                    if (
+                      targetBag &&
+                      prefs &&
+                      !isBagAllowedForPrefs(
+                        targetBag.type,
+                        prefs,
+                        targetBag.type === "suitcase" && targetBag.name.includes("登機")
+                          ? "carryon"
+                          : undefined,
+                        tags,
+                      )
+                    ) {
                       setError(`「${itemName}」不可放入「${targetBag.name}」`);
                       return;
                     }
@@ -1318,10 +1339,17 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 const bagDone = allBagRows.filter((row) => row.isChecked).length + childDoneCount;
                 const bagSafetyHints = computeBagSafetyHints(
                   bag.type,
-                  allBagRows.map((row) => ({
-                    name: journeyItemName(store.state, row),
-                    tags: row.tags,
-                  })),
+                  allBagRows.map((row) => {
+                    const itemName = journeyItemName(store.state, row);
+                    const catalogEntry = row.itemId
+                      ? liveCatalog?.items.find((entry) => entry.id === row.itemId)
+                      : liveCatalog?.items.find((entry) => entry.name.trim() === itemName.trim());
+                    return {
+                      name: itemName,
+                      tags: Array.from(new Set([...(row.tags ?? []), ...(catalogEntry?.tags ?? [])])),
+                    };
+                  }),
+                  bag.type === "suitcase" && bag.name.includes("登機") ? "carryon" : undefined,
                 );
                 const bagTotal = allBagRows.length + childBags.length;
                 const bagProgress = bagTotal === 0 ? 0 : Math.round((bagDone / bagTotal) * 100);
@@ -1740,7 +1768,20 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                   const liveEntry = liveCatalog?.items.find((entry) => entry.id === item.id);
                   const prefs =
                     liveEntry && liveEntry.bagPrefs.length > 0 ? liveEntry.bagPrefs : undefined;
-                  if (prefs && !isBagAllowedForPrefs(addingBag.type, prefs)) return false;
+                  const tags = liveEntry?.tags;
+                  if (
+                    prefs &&
+                    !isBagAllowedForPrefs(
+                      addingBag.type,
+                      prefs,
+                      addingBag.type === "suitcase" && addingBag.name.includes("登機")
+                        ? "carryon"
+                        : undefined,
+                      tags,
+                    )
+                  ) {
+                    return false;
+                  }
                 }
                 return true;
               }),

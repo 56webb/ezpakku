@@ -435,6 +435,9 @@ export function ItemsPanel({
           <ItemForm
             key={editing.id}
             value={editing}
+            existingNames={catalog.items
+              .filter((entry) => entry.id !== editing.id)
+              .map((entry) => entry.name.trim().toLowerCase())}
             affiliates={affiliates}
             blogPosts={blogPosts}
             initialCountryLinks={(catalog.countryLinks ?? []).filter((l) => l.itemId === editing.id)}
@@ -444,19 +447,6 @@ export function ItemsPanel({
             }}
             onSave={(item, countryLinks) => {
               const trimmedName = item.name.trim();
-              if (!trimmedName) {
-                onNotice("物品名稱不能空白");
-                return;
-              }
-              const duplicate = catalog.items.some(
-                (entry) =>
-                  entry.id !== item.id &&
-                  entry.name.trim().toLowerCase() === trimmedName.toLowerCase(),
-              );
-              if (duplicate) {
-                onNotice(`物品庫已存在「${trimmedName}」，請使用不同名稱`);
-                return;
-              }
               actions.upsertItem({ ...item, name: trimmedName });
               actions.setItemCountryLinks(item.id, countryLinks);
               setEditing(null);
@@ -506,6 +496,7 @@ const SAFETY_TAG_ENTRIES = Object.entries(SAFETY_TAGS);
 
 function ItemForm({
   value,
+  existingNames,
   affiliates,
   blogPosts,
   initialCountryLinks,
@@ -513,6 +504,7 @@ function ItemForm({
   onCancel,
 }: {
   value: CatalogItemRow;
+  existingNames: string[];
   affiliates: CatalogAffiliate[];
   blogPosts: BlogPost[];
   initialCountryLinks: CatalogItemCountryLink[];
@@ -544,6 +536,15 @@ function ItemForm({
       className="flex flex-col gap-3.5"
       onSubmit={(event) => {
         event.preventDefault();
+        const trimmedName = draft.name.trim();
+        if (!trimmedName) {
+          setFormError("物品名稱不能空白");
+          return;
+        }
+        if (existingNames.includes(trimmedName.toLowerCase())) {
+          setFormError(`物品庫已存在「${trimmedName}」，請使用不同名稱`);
+          return;
+        }
         const guideUrlTrimmed = (draft.guideUrl ?? "").trim();
         if (guideUrlTrimmed && !isSafeExternalUrl(guideUrlTrimmed, false)) {
           setFormError("介紹文章連結僅允許 https:// 開頭的安全網址");
@@ -616,30 +617,16 @@ function ItemForm({
         </label>
 
         <label className="wire-field">
-          預設放置區
+          預設放置區（實體退回落點）
           <select
-            value={draft.bagPrefs.includes("digital_docs") ? "digital_docs" : draft.defaultBag}
+            value={draft.defaultBag === "personal" ? "personal" : "main"}
             onChange={(event) => {
-              const v = event.target.value as "personal" | "main" | "digital_docs";
-              if (v === "digital_docs") {
-                const rest = draft.bagPrefs.filter((p) => p !== "digital_docs");
-                setDraft({
-                  ...draft,
-                  defaultBag: "personal",
-                  bagPrefs: ["digital_docs", ...rest],
-                });
-              } else {
-                setDraft({
-                  ...draft,
-                  defaultBag: v,
-                  bagPrefs: draft.bagPrefs.filter((p) => p !== "digital_docs"),
-                });
-              }
+              const v = event.target.value as "personal" | "main";
+              setDraft({ ...draft, defaultBag: v });
             }}
           >
             <option value="personal">隨身包</option>
             <option value="main">主行李箱</option>
-            <option value="digital_docs">電子檔（出國專屬）</option>
           </select>
         </label>
       </div>
@@ -766,9 +753,11 @@ function ItemForm({
               }
               onChange={(event) => {
                 const slug = event.target.value;
-                if (!slug) return;
                 setFormError("");
-                setDraft({ ...draft, guideUrl: `https://ezpakku.vercel.app/blog/${slug}` });
+                setDraft({
+                  ...draft,
+                  guideUrl: slug ? `https://ezpakku.vercel.app/blog/${slug}` : null,
+                });
               }}
             >
               <option value="">從已發布部落格文章選擇…</option>

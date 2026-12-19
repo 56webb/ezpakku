@@ -1,4 +1,5 @@
 import { zoneOfBagType } from "@/components/bag-studio";
+import { SAFETY_TAGS } from "@/lib/rules/generator";
 import type { BagType } from "@/lib/types";
 
 const LIQUID_KEYWORDS = [
@@ -32,16 +33,18 @@ export type InlineSafetyHint = {
 export function computeBagSafetyHints(
   bagType: BagType,
   items: { name: string; tags?: string[] }[],
+  bagKind?: string,
 ): InlineSafetyHint[] {
   if (bagType === "digital_docs") return [];
   const zone = zoneOfBagType(bagType);
-  const isChecked = zone === "checked";
+  const isChecked = bagKind ? bagKind === "checked" : zone === "checked";
   const hints: InlineSafetyHint[] = [];
 
   const hasLiquidInCarryon =
     !isChecked &&
     items.some(
       (item) =>
+        item.tags?.includes("liquids") ||
         item.tags?.includes("liquid") ||
         LIQUID_KEYWORDS.some((kw) => item.name.includes(kw)),
     );
@@ -58,6 +61,7 @@ export function computeBagSafetyHints(
     const forbiddenItems = items
       .filter(
         (item) =>
+          item.tags?.some((tag) => SAFETY_TAGS[tag]?.forbidChecked) ||
           item.tags?.includes("no_checked") ||
           item.tags?.includes("battery") ||
           FORBID_CHECKED_KEYWORDS.some((kw) => item.name.includes(kw)),
@@ -87,7 +91,9 @@ export function computeBagSafetyHints(
     }
   }
 
-  const lighterItem = items.find((item) => item.name.includes("打火機"));
+  const lighterItem = items.find(
+    (item) => item.tags?.includes("lighter") || item.name.includes("打火機"),
+  );
   if (lighterItem) {
     hints.push({
       id: "lighter-rule",
