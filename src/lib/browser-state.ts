@@ -18,8 +18,19 @@ function readStoredState(): AppState {
   }
 }
 
+let storageListenerBound = false;
+
 export function subscribeAppState(listener: Listener): () => void {
   listeners.add(listener);
+  if (typeof window !== "undefined" && !storageListenerBound) {
+    storageListenerBound = true;
+    window.addEventListener("storage", (event) => {
+      if (event.key !== STORAGE_KEY) return;
+      snapshot = readStoredState();
+      booted = true;
+      listeners.forEach((entry) => entry());
+    });
+  }
   if (!booted && !bootScheduled && typeof window !== "undefined") {
     bootScheduled = true;
     queueMicrotask(() => {

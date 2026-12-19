@@ -80,6 +80,13 @@ export class JourneySyncScheduler {
     slot.dirty = false;
   }
 
+  /** 取消所有尚未送出的同步排程（登出或憑證失效時呼叫）。 */
+  cancelAll(): void {
+    for (const id of Array.from(this.slots.keys())) {
+      this.cancel(id);
+    }
+  }
+
   private drain(journeyId: string): Promise<void> {
     const slot = this.getSlot(journeyId);
     if (slot.inFlight) return slot.inFlight;

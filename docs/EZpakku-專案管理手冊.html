@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EZpakku 人類專案管理手冊</title>
+  <style>
+    :root {
+      --ink: #162b3d;
+      --ink-soft: #526576;
+      --ink-muted: #7f91a0;
+      --paper: #f7f8f6;
+      --surface: #ffffff;
+      --subtle: #eef2ef;
+      --line: #dce3e6;
+      --accent: #1f7a54;
+      --accent-strong: #175e40;
+      --accent-soft: #e6f3ec;
+      --warn: #c93b2b;
+      --warn-soft: #fdf2f0;
+      --gold: #8a6508;
+      --gold-soft: #fbf6e8;
+      --radius: 16px;
+      --shadow: 0 10px 28px -14px rgba(22, 43, 61, 0.14);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      color: var(--ink);
+      background-color: var(--paper);
+      background-image:
+        linear-gradient(to right, rgba(22, 43, 61, 0.028) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(22, 43, 61, 0.028) 1px, transparent 1px);
+      background-size: 24px 24px;
+      line-height: 1.65;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      max-width: 1180px;
+      margin: 0 auto;
+      min-height: 100vh;
+    }
+
+    aside {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      padding: 28px 20px;
+      border-right: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(8px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .brand-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: var(--accent);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 16px;
+      letter-spacing: -0.03em;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 900;
+      line-height: 1.2;
+    }
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 11px;
+      color: var(--ink-soft);
+      font-weight: 600;
+    }
+
+    .search-box {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-size: 13px;
+      background: var(--paper);
+      color: var(--ink);
+      outline: none;
+      margin-bottom: 16px;
+    }
+    .search-box:focus {
+      border-color: var(--accent);
+      background: #fff;
+    }
+
+    nav a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      color: var(--ink-soft);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 700;
+      margin-bottom: 4px;
+      transition: background 0.15s, color 0.15s;
+    }
+    nav a:hover {
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+    }
+
+    .side-meta {
+      margin-top: 22px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    main {
+      padding: 36px 40px 80px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #162b3d 0%, #1f7a54 100%);
+      color: #fff;
+      border-radius: 22px;
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+    }
+    .hero-eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      opacity: 0.8;
+      font-weight: 800;
+    }
+    .hero h2 {
+      margin: 6px 0 8px;
+      font-size: 26px;
+      line-height: 1.25;
+      font-weight: 900;
+    }
+    .hero p {
+      margin: 0;
+      font-size: 14px;
+      opacity: 0.92;
+      max-width: 680px;
+    }
+    .hero-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .hero-links a {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.15);
+      color: #fff;
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 700;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+    }
+    .hero-links a:hover { background: rgba(255, 255, 255, 0.25); }
+
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 24px 26px;
+      box-shadow: var(--shadow);
+    }
+    section.card.hidden { display: none; }
+
+    .sec-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--subtle);
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+    }
+    .sec-head h3 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 900;
+    }
+    .tag {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+    }
+    .tag.warn { background: var(--warn-soft); color: var(--warn); }
+    .tag.gold { background: var(--gold-soft); color: var(--gold); }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .mini-box {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px 16px;
+      background: var(--paper);
+    }
+    .mini-box h4 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+    .mini-box p, .mini-box li {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink-soft);
+    }
+
+    .arch {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      align-items: stretch;
+      margin: 12px 0;
+    }
+    .arch-node {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+    }
+    .arch-node strong { display: block; font-size: 13px; margin-bottom: 4px; }
+    .arch-node span { display: block; font-size: 11.5px; color: var(--ink-soft); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      margin-top: 8px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--subtle);
+      vertical-align: top;
+    }
+    th {
+      font-size: 12px;
+      color: var(--ink-soft);
+      background: var(--paper);
+      font-weight: 800;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      background: var(--subtle);
+      padding: 2px 6px;
+      border-radius: 6px;
+      color: var(--ink);
+    }
+
+    .cmd-block {
+      position: relative;
+      background: #16232e;
+      color: #e9f1f5;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin: 10px 0 14px;
+      overflow-x: auto;
+    }
+    .cmd-block pre {
+      margin: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.6;
+      padding-right: 72px;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.22); }
+
+    .callout {
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      padding: 12px 15px;
+      border-radius: 0 10px 10px 0;
+      font-size: 13px;
+      color: var(--ink);
+      margin: 12px 0;
+    }
+    .callout.warn {
+      border-left-color: var(--warn);
+      background: var(--warn-soft);
+    }
+
+    details {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 15px;
+      margin-bottom: 10px;
+      background: var(--paper);
+    }
+    details summary {
+      cursor: pointer;
+      font-weight: 800;
+      font-size: 14px;
+      color: var(--ink);
+    }
+    details p, details ul {
+      margin: 10px 0 0;
+      font-size: 13px;
+      color: var(--ink-soft);
+    }
+
+    .checklist {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .checklist li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      font-size: 13.5px;
+    }
+    .checklist input[type="checkbox"] {
+      margin-top: 3px;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .checklist li.done label {
+      text-decoration: line-through;
+      color: var(--ink-muted);
+    }
+    .checklist label { cursor: pointer; flex: 1; }
+
+    .progress-bar {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--subtle);
+      overflow: hidden;
+      margin: 6px 0 14px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      aside {
+        position: static;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--line);
+      }
+      main { padding: 20px 16px 60px; }
+      .grid-2, .grid-3, .arch { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">
+        <div class="brand-badge">EZ</div>
+        <div>
+          <h1>EZpakku 管理手冊</h1>
+          <p>人類產品主人專用版</p>
+        </div>
+      </div>
+
+      <input id="search" class="search-box" type="search" placeholder="搜尋關鍵字（例：LINE、部署、文案）" />
+
+      <nav>
+        <a href="#map">1. 專案全景地圖</a>
+        <a href="#daily">2. 日常 5 大任務</a>
+        <a href="#rymin">3. /rymin 營運後台教學</a>
+        <a href="#commands">4. 常用指令（一鍵複製）</a>
+        <a href="#ai-pm">5. 人類管 AI 的 6 大心法</a>
+        <a href="#secrets">6. 金鑰與資安紅線</a>
+        <a href="#roadmap">7. 上線前檢查清單</a>
+        <a href="#faq">8. 緊急排錯速查</a>
+      </nav>
+
+      <div class="side-meta">
+        <div>本機路徑：<code>/Users/chang/EZpakku_V2</code></div>
+        <div style="margin-top:6px;">最後更新：2026-12-13</div>
+      </div>
+    </aside>
+
+    <main>
+      <div class="hero">
+        <div class="hero-eyebrow">Human Project Management Playbook</div>
+        <h2>你是產品總導演，AI 是你的工程團隊</h2>
+        <p>這份手冊把 EZpakku 的檔案位置、外部平台、上線流程、金鑰規則與跟 AI 協作的節奏一次整理清楚。平常只要打開這頁，就能輕鬆掌控整個專案。</p>
+        <div class="hero-links">
+          <a href="https://ezpakku.vercel.app" target="_blank" rel="noreferrer">正式站 ezpakku.vercel.app ↗</a>
+          <a href="https://ezpakku.vercel.app/rymin" target="_blank" rel="noreferrer">後台 /rymin ↗</a>
+          <a href="https://github.com/56webb/ezpakku" target="_blank" rel="noreferrer">GitHub 倉庫 ↗</a>
+          <a href="https://supabase.com/dashboard/project/qmjuhixpgxevpgaxpaeb" target="_blank" rel="noreferrer">Supabase 後台 ↗</a>
+          <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Google Cloud ↗</a>
+          <a href="https://developers.line.biz/console/" target="_blank" rel="noreferrer">LINE Developers ↗</a>
+        </div>
+      </div>
+
+      <!-- 1. 全景地圖 -->
+      <section id="map" class="card" data-searchable>
+        <div class="sec-head">
+          <h3>1. 專案全景地圖（5 個角色各管什麼）</h3>
+          <span class="tag">架構總覽</span>
+        </div>
+        <div class="arch">
+          <div class="arch-node">
+            <strong>💻 本機資料夾</strong>
+            <span><code>~/EZpakku_V2</code><br/>寫程式、改文字、跑測試</span>
+          </div>
+          <div class="arch-node">
+            <strong>🐙 GitHub</strong>
+            <span><code>56webb/ezpakku</code><br/>程式碼版本備份庫</span>
+          </div>
+          <div class="arch-node">
+            <strong>▲ Vercel</strong>
+            <span>Team <code>just-ry</code><br/>正式網站主機＋環境變數</span>
+          </div>
+          <div class="arch-node">
+            <strong>🗄️ Supabase</strong>
+            <span>專案 <code>ezpakku</code><br/>資料庫、帳號系統、即時同步</span>
+          </div>
+          <div class="arch-node">
+            <strong>🔑 Google / LINE</strong>
+            <span>OAuth 第三方登入<br/>透過自有 API 回呼驗證</span>
+          </div>
+        </div>
+        <div class="callout">
+          <strong>一句話記住資料流：</strong>你在 <strong>本機</strong> 改完 → 存進 <strong>GitHub</strong> 備份 → 推上 <strong>Vercel</strong> 讓全世界上線看到 → 使用者的帳號與打包清單存在 <strong>Supabase</strong>。
+        </div>
+      </section>
+
+      <!-- 2. 日常 5 大任務 -->
+      <section id="daily" class="card" data-searchable>
+        <div class="sec-head">
+          <h3>2. 日常 5 大高頻任務怎麼做</h3>
+          <span class="tag">實戰操作</span>
+        </div>
+
+        <h4 style="margin:0 0 8px;font-size:14.5px;">① 自己改網頁小文字（對照表）</h4>
+        <table>
+          <thead>
+            <tr><th>想改哪一頁</th><th>檔案路徑</th><th>備註</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>登入頁 <code>/login</code></td><td><code>src/components/login-screen.tsx</code></td><td>底部免責聲明在 <code>src/lib/constants.ts</code></td></tr>
+            <tr><td>首頁 / 我的清單 <code>/</code></td><td><code>src/components/home-screen.tsx</code></td><td>含右上角帳號切換抽屜</td></tr>
+            <tr><td>建立旅程流程 <code>/new</code></td><td><code>src/components/wizard/step-*.tsx</code></td><td>通用範本 3 步、細節控 6 步</td></tr>
+            <tr><td>打包清單主頁 <code>/journey/[id]</code></td><td><code>src/components/journey-screen.tsx</code></td><td>包包配置、分袋、安檢提醒</td></tr>
+            <tr><td>主畫面圖示衣櫃 <code>/icons</code></td><td><code>src/lib/app-icons.ts</code></td><td>9 款行李箱名稱與副標</td></tr>
+            <tr><td>品牌介紹頁 <code>/site</code></td><td><code>src/components/site-screen.tsx</code></td><td>官網行銷文案</td></tr>
+            <tr><td>共用小字（登出、點數等）</td><td><code>src/i18n/zh-TW.ts</code></td><td>全站共用繁中詞彙</td></tr>
+          </tbody>
+        </table>
+
+        <div class="grid-2" style="margin-top:16px;">
+          <div class="mini-box">
+            <h4>② 新增或更換行李箱 ICON</h4>
+            <p>把新圖（建議 <code>1024×1024</code> PNG）放進 <code>refs/raw-icons/</code>，再請 AI 幫你切出 <code>cutout</code>（透明去背）、<code>180</code>、<code>512</code> 三種版本並註冊進 <code>src/lib/app-icons.ts</code>。</p>
+          </div>
+          <div class="mini-box">
+            <h4>③ 調整系統物品與規則</h4>
+            <p>用管理員帳號（<code>skunkqq@gmail.com</code>）登入正式站後開啟 <code>/rymin</code>，修改物品、規則或預設箱子，按「發布到雲端」即可生效。</p>
+          </div>
+          <div class="mini-box">
+            <h4>④ 管理環境變數（金鑰）</h4>
+            <p>本機改 <code>.env.local</code>，正式站改 <strong>Vercel → Settings → Environment Variables</strong>。改完 Vercel 變數後<strong>必須重新部署一次</strong>才會生效。</p>
+          </div>
+          <div class="mini-box">
+            <h4>⑤ 改壞了怎麼 10 秒救回來</h4>
+            <p>進 Vercel 後台 → Deployments → 找到上一筆綠燈的部署 → 點右側 <code>⋯</code> → <strong>Promote to Production</strong>，10 秒無痛退回上一版。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. /rymin 營運後台 -->
+      <section id="rymin" class="card" data-searchable>
+        <div class="sec-head">
+          <h3>3. /rymin 營運後台管理教學</h3>
+          <span class="tag">免改程式即可更新</span>
+        </div>
+        <p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-soft);">
+          網址：<a href="https://ezpakku.vercel.app/rymin" target="_blank" rel="noreferrer" style="color:var(--accent);font-weight:700;">https://ezpakku.vercel.app/rymin</a>。僅限管理員帳號（<code>skunkqq@gmail.com</code>，<code>public.users.is_admin = true</code>）進入，一般人會看到 404 且不會被搜尋引擎收錄。若要新增其他管理員，到 Supabase → <code>public.users</code> 將該帳號的 <code>is_admin</code> 設為 <code>true</code>。
+        </p>
+        <table>
+          <thead>
+            <tr><th>後台分頁</th><th>管理內容</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>物品</strong></td><td>新增／編輯系統打包物品（名稱、分類、預設進哪種包、數量公式、安檢標籤）</td></tr>
+            <tr><td><strong>業配</strong></td><td>管理物品對應的導購連結、合作商品標題與顯示文案</td></tr>
+            <tr><td><strong>箱子</strong></td><td>管理預設包包組合（幾個包、包型、顏色、隨身／托運屬性）</td></tr>
+            <tr><td><strong>規則</strong></td><td>設定物品自動出現條件（出國／國內、氣候、旅行類型、最少天數、轉接頭／高電壓）</td></tr>
+            <tr><td><strong>預覽</strong></td><td>營運模擬器：輸入國家、天數、類型、氣候，先試跑檢查會生成哪些包與物品</td></tr>
+          </tbody>
+        </table>
+        <div class="callout" style="margin-top:14px;">
+          <strong>標準操作流程（本機草稿 → 發布上雲）：</strong><br/>
+          1. 開工前先點「<strong>從雲端載入</strong>」拉回線上最新版，避免換電腦覆蓋舊資料。<br/>
+          2. 在「物品 / 業配 / 箱子 / 規則」修改時只會存在本機草稿，不會馬上影響線上旅人。<br/>
+          3. 到「<strong>預覽</strong>」分頁測試沒問題後，點右上角「<strong>發布至雲端</strong>」即可讓所有旅人自動套用新版。<br/>
+          4. 若草稿改亂：點「<strong>從雲端載入</strong>」放棄草稿拉回線上版；點「<strong>還原預設</strong>」回到系統內建範本。
+        </div>
+      </section>
+
+      <!-- 4. 常用指令 -->
+      <section id="commands" class="card" data-searchable>
+        <div class="sec-head">
+          <h3>4. 常用指令庫（點右上角一鍵複製）</h3>
+          <span class="tag">終端機</span>
+        </div>
+
+        <p style="margin:0 0 6px;font-size:13px;font-weight:700;">啟動本機開發預覽（開 http://localhost:3000）</p>
+        <div class="cmd-block">
+          <button class="copy-btn" type="button">複製</button>
+          <pre>cd /Users/chang/EZpakku_V2
+npm run dev</pre>
+        </div>
+
+        <p style="margin:0 0 6px;font-size:13px;font-weight:700;">改完程式後的標準驗收（跑測試 + 檢查型別 + 試建置）</p>
+        <div class="cmd-block">
+          <button class="copy-btn" type="button">複製</button>
+          <pre>cd /Users/chang/EZpakku_V2
+npm test -- --run && npx tsc --noEmit && npm run build</pre>
+        </div>
+
+        <p style="margin:0 0 6px;font-size:13px;font-weight:700;">存檔到 GitHub 並立刻部署到正式站</p>
+        <div class="cmd-block">
+          <button class="copy-btn" type="button">複製</button>
+          <pre>cd /Users/chang/EZpakku_V2
+git add src/ public/
+git commit -m "調整頁面文案與細節"
+git push origin main
+npx --yes vercel@latest deploy --prod --yes --scope just-ry</pre>
+        </div>
+
+        <p style="margin:0 0 6px;font-size:13px;font-weight:700;">查看最近 10 次改版紀錄</p>
+        <div class="cmd-block">
+          <button class="copy-btn" type="button">複製</button>
+          <pre>cd /Users/chang/EZpakku_V2 && git log -n 10 --oneline</pre>
+        </div>
+      </section>
+
+      <!-- 5. 人類管 AI 心法 -->
+      <section id="ai-pm" class="card" data-searchable>
+        <div class="sec-head">
+          <h3>5. 人類 PM 駕馭 AI 開發的 6 大心法</h3>
+          <span class="tag gold">協作訣竅</span>
+        </div>
+        <div class="grid-2">
+          <div class="mini-box">
+            <h4>1. 大改動先「討論再動手」</h4>
+            <p>像流程刪減、資料結構變動，先說「我們討論後再動作」，讓 AI 列出 A/B/C 方案與取捨，你拍板後它再寫程式，返工率直接歸零。</p>
+          </div>
+          <div class="mini-box">
+            <h4>2. 截圖比打 200 字有用</h4>
+            <p>看到畫面不順眼、報錯、或外部後台（Google / LINE / Supabase）看不懂要填啥，直接截圖丟給 AI 問「這個要填嗎／不要這個框框」。</p>
+          </div>
+          <div class="mini-box">
+            <h4>3. 一次聚焦一件事</h4>
+            <p>把「改登入流程」跟「換視覺圖示」分開兩輪做完、各留一筆乾淨的 Git commit，出問題才好追蹤、好回滾。</p>
+          </div>
+          <div class="mini-box">
+            <h4>4. 善用交接文件當長期記憶</h4>
+            <p>新開對話時，只要跟 AI 說「先讀 <code>EZpakku_V2</code> 進度」，它就會看 <code>HANDOFF.md</code>、<code>DESIGN.md</code>、<code>docs/NEXT.md</code> 與 <code>git log</code> 立刻接軌。</p>
+          </div>
+          <div class="mini-box">
+            <h4>5. 堅持「直接測正式站」</h4>
+            <p>手機上的 Safari、Google/LINE OAuth 回呼、主畫面圖示，只有上正式 HTTPS 測才準。要求 AI 改完跑測試就直接部上線驗證。</p>
+          </div>
+          <div class="mini-box">
+            <h4>6. 你管「產品品味與決策」</h4>
+            <p>不要花時間手寫重複樣板碼，把精力留在：使用者會不會覺得步驟太煩？文案像不像人話？圖示放桌面上好不好看？</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. 金鑰與資安 -->
+      <section id="secrets" class="card" data-searchable>
+        <div class="sec-head">
+          <h3>6. 金鑰與資安紅線</h3>
+          <span class="tag warn">必看防呆</span>
+        </div>
+        <div class="callout warn">
+          <strong>唯一鐵律：</strong>凡是 <code>SECRET</code>、<code>SERVICE_ROLE</code> 結尾的金鑰，<strong>絕對不能加上 <code>NEXT_PUBLIC_</code></strong>，也<strong>絕對不能放進 <code>src/</code> 或 commit 到 GitHub</strong>。
+        </div>
+        <table>
+          <thead>
+            <tr><th>環境變數名稱</th><th>用途</th><th>能不能公開給前端？</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>NEXT_PUBLIC_SUPABASE_URL</code></td><td>Supabase 專案網址</td><td>✅ 可以（公開）</td></tr>
+            <tr><td><code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code></td><td>Supabase 前端公開金鑰</td><td>✅ 可以（受 RLS 保護）</td></tr>
+            <tr><td><code>SUPABASE_SERVICE_ROLE_KEY</code></td><td>伺服器端 Admin（LINE / Google 自有登入用）</td><td>❌ 絕不可公開</td></tr>
+            <tr><td><code>GOOGLE_CLIENT_ID</code> / <code>GOOGLE_CLIENT_SECRET</code></td><td>自有網域 Google 登入</td><td>❌ 僅限伺服器端</td></tr>
+            <tr><td><code>LINE_CHANNEL_ID</code> / <code>LINE_CHANNEL_SECRET</code></td><td>LINE Login 登入</td><td>❌ 僅限伺服器端</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- 7. 上線前檢查清單 -->
+      <section id="roadmap" class="card" data-searchable>
+        <div class="sec-head">
+          <h3>7. 正式對外上線前檢查清單（可勾選，自動存檔）</h3>
+          <span class="tag" id="progress-label">0 / 7 完成</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+        <ul class="checklist" id="checklist">
+          <li><input type="checkbox" id="c1" /><label for="c1"><strong>測試 LINE 登入完整流程</strong>：確認 LINE Developers Console 的 Callback URL 與 <code>Published</code> 狀態正常</label></li>
+          <li><input type="checkbox" id="c2" /><label for="c2"><strong>測試 Google 切換帳號</strong>：確認登入畫面顯示 <code>ezpakku.vercel.app</code> 且能自由切換不同 Google 帳號</label></li>
+          <li><input type="checkbox" id="c3" /><label for="c3"><strong>確認 Supabase Migrations 全數套用</strong>：特別是 <code>20261205143000_expand_bag_types.sql</code></label></li>
+          <li><input type="checkbox" id="c4" /><label for="c4"><strong>正式網域與品牌驗證</strong>：買正式網域（例 <code>ezpakku.com</code>）並送審 Google OAuth 同意畫面顯示「EZpakku」</label></li>
+          <li><input type="checkbox" id="c5" /><label for="c5"><strong>改造 <code>/site</code> 為真正公開 SSR 行銷頁</strong>：讓搜尋引擎與未登入訪客能直接看產品介紹</label></li>
+          <li><input type="checkbox" id="c6" /><label for="c6"><strong>正式金流與點數上線策略</strong>：決定點數購買方式，上線前限制非管理員呼叫示範加點</label></li>
+          <li><input type="checkbox" id="c7" /><label for="c7"><strong>商業化導購與熱門組合定案</strong>：把示意導購文案換成正式合作連結</label></li>
+        </ul>
+      </section>
+
+      <!-- 8. FAQ -->
+      <section id="faq" class="card" data-searchable>
+        <div class="sec-head">
+          <h3>8. 緊急排錯速查表</h3>
+          <span class="tag">FAQ</span>
+        </div>
+        <details>
+          <summary>Q1：改完程式推到 GitHub，但正式站畫面沒變？</summary>
+          <p>目前 Vercel 專案尚未綁定 Git 自動部署（或是瀏覽器有快取）。請執行上方「部署到正式站」指令 <code>npx --yes vercel@latest deploy --prod --yes --scope just-ry</code>，部署完成後手機重新整理即可。</p>
+        </details>
+        <details>
+          <summary>Q2：LINE 登入跳錯誤或說尚未設定？</summary>
+          <ul>
+            <li>檢查 LINE Developers Console → LINE Login → Callback URL 是否有完全一致的 <code>https://ezpakku.vercel.app/api/auth/line/callback</code>。</li>
+            <li>如果換別人的 LINE 帳號無法登入，檢查 Channel 右上角是否還停在 <code>Developing</code>（要切 <code>Published</code>）。</li>
+          </ul>
+        </details>
+        <details>
+          <summary>Q3：iPhone 加到主畫面後，換了別件衣服圖示沒變？</summary>
+          <p>這是 iOS 系統限制：已加到桌面的捷徑無法由網頁動態改圖。請先在 <code>/icons</code> 選好新造型，再刪掉舊桌面捷徑並重新「分享 → 加入主畫面」。</p>
+        </details>
+        <details>
+          <summary>Q4：一段時間沒用網站，突然登入或讀取資料變慢／失敗？</summary>
+          <p>Supabase 免費方案 7 天無活動可能會自動暫停（Pause）。到 Supabase Dashboard 點一下「Restore project」喚醒即可恢復。</p>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // 一鍵複製指令
+    document.querySelectorAll(".cmd-block").forEach((block) => {
+      const btn = block.querySelector(".copy-btn");
+      const code = block.querySelector("pre");
+      btn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(code.textContent.trim());
+          btn.textContent = "已複製 ✓";
+          setTimeout(() => (btn.textContent = "複製"), 1500);
+        } catch {
+          btn.textContent = "複製失敗";
+        }
+      });
+    });
+
+    // 檢查清單自動儲存至本機 localStorage
+    const CHECK_KEY = "ezpakku-pm-guide-checks-v1";
+    const checkboxes = Array.from(document.querySelectorAll('#checklist input[type="checkbox"]'));
+    const saved = JSON.parse(localStorage.getItem(CHECK_KEY) || "{}");
+
+    function updateProgress() {
+      const done = checkboxes.filter((c) => c.checked).length;
+      const pct = Math.round((done / checkboxes.length) * 100);
+      document.getElementById("progress-label").textContent = `${done} / ${checkboxes.length} 完成`;
+      document.getElementById("progress-fill").style.width = `${pct}%`;
+    }
+
+    checkboxes.forEach((cb) => {
+      cb.checked = Boolean(saved[cb.id]);
+      cb.closest("li").classList.toggle("done", cb.checked);
+      cb.addEventListener("change", () => {
+        saved[cb.id] = cb.checked;
+        localStorage.setItem(CHECK_KEY, JSON.stringify(saved));
+        cb.closest("li").classList.toggle("done", cb.checked);
+        updateProgress();
+      });
+    });
+    updateProgress();
+
+    // 即時關鍵字搜尋過濾章節
+    const searchInput = document.getElementById("search");
+    const sections = Array.from(document.querySelectorAll("[data-searchable]"));
+    searchInput.addEventListener("input", () => {
+      const q = searchInput.value.trim().toLowerCase();
+      sections.forEach((sec) => {
+        const match = !q || sec.textContent.toLowerCase().includes(q);
+        sec.classList.toggle("hidden", !match);
+      });
+    });
+  </script>
+</body>
+</html>

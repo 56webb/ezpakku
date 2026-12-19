@@ -106,6 +106,8 @@ export function ShareScreen({ token }: { token: string }) {
           location: localJourney.location,
           days: localJourney.days,
           canDirectCopy: Boolean(store.user),
+          checkedCount: itemsFor(store.state, localJourney.id).filter((item) => item.isChecked).length,
+          totalCount: itemsFor(store.state, localJourney.id).length,
           bags: bagsFor(store.state, localJourney.id).map((bag) => ({
             id: bag.id,
             name: bag.name,
@@ -130,6 +132,10 @@ export function ShareScreen({ token }: { token: string }) {
             location: remote.journey.location,
             days: remote.journey.days,
             canDirectCopy: Boolean(store.user),
+            checkedCount: remote.progress?.checkedCount ?? 0,
+            totalCount:
+              remote.progress?.totalCount ??
+              remote.bags.reduce((sum, bag) => sum + bag.items.length, 0),
             bags: remote.bags,
           }
         : null;
@@ -161,9 +167,9 @@ export function ShareScreen({ token }: { token: string }) {
       }
     >
       <main className="mx-auto flex max-w-[780px] flex-col gap-3 p-4 pb-10">
-        <div className="wire-card flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <h1 className="text-lg font-black text-[var(--ink)]">{headerTitle}</h1>
+        <div className="wire-card flex min-w-0 flex-col gap-1.5 overflow-hidden">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <h1 className="min-w-0 break-words text-lg font-black text-[var(--ink)]">{headerTitle}</h1>
             {readOnlyView ? (
               <span className="rounded-full bg-[var(--paper-subtle)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--ink-soft)]">
                 唯讀檢視
@@ -171,10 +177,15 @@ export function ShareScreen({ token }: { token: string }) {
             ) : null}
           </div>
           {readOnlyView ? (
-            <p className="text-xs font-semibold text-[var(--ink-soft)]">
-              {readOnlyView.location ? `${readOnlyView.location} · ` : ""}
-              {readOnlyView.days} 天 · 複製一份即可變成你的專屬清單並自由調整。
-            </p>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--ink-soft)]">
+              <span>
+                {readOnlyView.location ? `${readOnlyView.location} · ` : ""}
+                {readOnlyView.days} 天 · 複製一份即可變成你的專屬清單並自由調整。
+              </span>
+              <span className="tabular rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-extrabold text-[var(--accent)]">
+                分享者已準備 {readOnlyView.checkedCount}/{readOnlyView.totalCount} 項
+              </span>
+            </div>
           ) : null}
         </div>
 
@@ -199,7 +210,7 @@ export function ShareScreen({ token }: { token: string }) {
                     <BagGlyph type={bag.type} color={bag.color} size={26} />
                     <span>{bag.name}</span>
                     <span className="tabular ml-auto text-xs font-bold text-[var(--ink-muted)]">
-                      {bag.items.length} 件
+                      {bag.items.length} 項
                     </span>
                   </h2>
                   <ul className="divide-y divide-[var(--line-soft)] text-sm">
@@ -334,7 +345,7 @@ export function ShareScreen({ token }: { token: string }) {
           }}
         >
           <p className="text-xs leading-5 text-[var(--ink-soft)]">
-            會使用 1 個旅程空位，收拾勾選會重新開始。
+            會使用 1 個旅程空位，收拾勾選會重新開始；出發日將設為今天（可自行修改）。
           </p>
           <label className="wire-field">
             你的出發日

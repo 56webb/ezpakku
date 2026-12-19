@@ -161,7 +161,7 @@ export function HomeScreen() {
                 <button
                   type="button"
                   data-testid="slot-plus"
-                  className="wire-btn wire-btn-primary w-full"
+                  className="wire-btn wire-btn-primary w-full whitespace-normal !text-white"
                   onClick={() => {
                     if (user.points < POINTS_PER_SLOT) {
                       setError(`點數不足。${POINTS_PER_SLOT} 點可永久增加一個旅程欄位。`);
@@ -171,8 +171,8 @@ export function HomeScreen() {
                     setBuying(true);
                   }}
                 >
-                  <IconLock size={16} />
-                  <span>用 {POINTS_PER_SLOT} 點永久加一格</span>
+                  <IconLock size={16} className="shrink-0" />
+                  <span className="text-white">用 {POINTS_PER_SLOT} 點永久加一格</span>
                 </button>
               </div>
             ) : null}
@@ -195,16 +195,18 @@ export function HomeScreen() {
             return (
               <article
                 key={journey.id}
-                className="wire-card group transition hover:border-[#bdd0c7] hover:shadow-md"
+                className="wire-card group min-w-0 overflow-hidden transition hover:border-[#bdd0c7] hover:shadow-md"
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-start justify-between gap-2">
                   <Link
                     href={`/journey/${journey.id}`}
                     data-testid="journey-card"
-                    className="min-w-0 flex-1"
+                    className="min-w-0 flex-1 overflow-hidden"
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-base font-black text-[var(--ink)]">{journey.name}</span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="min-w-0 truncate text-base font-black text-[var(--ink)]">
+                        {journey.name}
+                      </span>
                       {shared ? (
                         <span className="shrink-0 rounded-full bg-[#eef4fa] px-2 py-0.5 text-[10.5px] font-bold text-[#234b6e]">
                           共用

@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   clearDraft,
   getDraftServerSnapshot,
@@ -44,13 +44,29 @@ function stepProgress(step: Step, mode: Draft["mode"]): { current: number; total
   return { current: idx >= 0 ? idx + 1 : 1, total: sequence.length };
 }
 
+const TEMPLATE_PRESETS: Record<string, { city: string; country: string; purpose?: string }> = {
+  japan: { city: "東京", country: "日本" },
+  tokyo: { city: "東京", country: "日本" },
+  osaka: { city: "大阪", country: "日本" },
+  korea: { city: "首爾", country: "韓國" },
+  seoul: { city: "首爾", country: "韓國" },
+  taiwan: { city: "台北", country: "台灣" },
+  thailand: { city: "曼谷", country: "泰國" },
+  bangkok: { city: "曼谷", country: "泰國" },
+  europe: { city: "巴黎", country: "法國" },
+  usa: { city: "紐約", country: "美國" },
+};
+
 export function WizardScreen() {
   const store = useStore();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [blockError, setBlockError] = useState("");
+  const [queryNotice, setQueryNotice] = useState("");
   const [abandonOpen, setAbandonOpen] = useState(false);
   const [removingBagId, setRemovingBagId] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const appliedQueryKeyRef = useRef("");
   const storedDraft = useSyncExternalStore(subscribeDraft, getDraftSnapshot, getDraftServerSnapshot);
   const draft = useMemo(() => {
     const merged = { ...emptyDraft(), ...(storedDraft ?? {}) } as Draft;
@@ -60,6 +76,81 @@ export function WizardScreen() {
       rawStep === "mode" || rawStep === "preset" || rawStep === "map" ? "basics" : merged.step;
     return { ...merged, step, mode: merged.mode ?? "detail", modeLocked: true };
   }, [storedDraft]);
+
+  // 讀取 /new?template=...&days=... 深連結參數並套用至草稿
+  useEffect(() => {
+    const rawTpl = searchParams.get("template");
+    const rawDays = searchParams.get("days");
+    if (!rawTpl && !rawDays) return;
+    const key = `${rawTpl ?? ""}|${rawDays ?? ""}`;
+    if (appliedQueryKeyRef.current === key) return;
+    appliedQueryKeyRef.current = key;
+
+    const latest = { ...emptyDraft(), ...(getDraftSnapshot() ?? {}) } as Draft;
+    const nextPatch: Partial<Draft> = {};
+    const notices: string[] = [];
+
+    if (rawTpl) {
+      const preset = TEMPLATE_PRESETS[rawTpl.trim().toLowerCase()];
+      if (preset) {
+        nextPatch.city = preset.city;
+        nextPatch.country = preset.country;
+        nextPatch.location = preset.city;
+      } else {
+        notices.push(`找不到範本「${rawTpl}」，請直接輸入目的地`);
+      }
+    }
+
+    if (rawDays !== null) {
+      const parsed = Number(rawDays);
+      if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 365) {
+        nextPatch.days = String(parsed);
+      } else {
+        const clamped = Number.isFinite(parsed)
+          ? Math.max(1, Math.min(365, Math.round(parsed) || 7))
+          : 7;
+        nextPatch.days = String(clamped);
+        notices.push(`天數須介於 1–365 天，已調整為 ${clamped} 天`);
+      }
+    }
+
+    if (Object.keys(nextPatch).length > 0) {
+      writeDraft({ ...latest, ...nextPatch });
+    }
+    if (notices.length > 0) {
+      queueMicrotask(() => setQueryNotice(notices.join("；")));
+    }
+  }, [searchParams]);
+
+  // 將精靈步驟寫入 browser history，按瀏覽器上一頁時退回上一步而非直接離開 /new
+  const lastHistoryStepRef = useRef<Step | null>(null);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (lastHistoryStepRef.current === null) {
+      lastHistoryStepRef.current = draft.step;
+      window.history.replaceState({ ...(window.history.state ?? {}), ezStep: draft.step }, "");
+      return;
+    }
+    if (lastHistoryStepRef.current !== draft.step) {
+      lastHistoryStepRef.current = draft.step;
+      window.history.pushState({ ...(window.history.state ?? {}), ezStep: draft.step }, "");
+    }
+  }, [draft.step]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPopState = (event: PopStateEvent) => {
+      const targetStep = (event.state as { ezStep?: Step } | null)?.ezStep;
+      if (!targetStep) return;
+      lastHistoryStepRef.current = targetStep;
+      const latest = { ...emptyDraft(), ...(getDraftSnapshot() ?? {}) } as Draft;
+      if (latest.step !== targetStep) {
+        writeDraft({ ...latest, step: targetStep, error: "" });
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   const categories = useMemo(
     () =>
@@ -71,7 +162,7 @@ export function WizardScreen() {
   );
 
   if (!store.user || !store.quote) return null;
-  if (!store.quote.allowed) {
+  if (!finishing && !store.quote.allowed) {
     return (
       <Phone
         header={
@@ -188,6 +279,11 @@ export function WizardScreen() {
     >
       <main className="flex flex-col gap-3 p-4">
         <ErrorText>{draft.error}</ErrorText>
+        {queryNotice ? (
+          <p className="rounded-xl border border-[#e7d49e] bg-[#fffaf0] px-3 py-2 text-xs font-semibold text-[#8a5b00]">
+            {queryNotice}
+          </p>
+        ) : null}
         {draft.step === "mode" && (
           <StepMode
             draft={draft}

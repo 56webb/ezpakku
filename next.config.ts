@@ -18,6 +18,18 @@ const CONTENT_SECURITY_POLICY = [
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  async rewrites() {
+    return [
+      {
+        source: "/manifest.webmanifest",
+        destination: "/api/manifest?icon=classic",
+      },
+      {
+        source: "/manifest.json",
+        destination: "/api/manifest?icon=classic",
+      },
+    ];
+  },
   async headers() {
     return [
       {

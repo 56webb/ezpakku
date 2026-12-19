@@ -10,7 +10,8 @@ import { BAG_COLORS } from "@/lib/constants";
 import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
 import { matchGuideForItem, normalizeEsimUrl, resolveEsimCountry } from "@/lib/esim-recommendations";
 import { trackGuideClick } from "@/lib/track-click";
-import { isIsoDate, todayISO } from "@/lib/dates";
+import { isIsoDate, todayISO, validateTravelDate } from "@/lib/dates";
+import { useSyncNotice } from "@/lib/sync/status";
 import {
   buildPackingText,
   downloadDepartureCalendarIcs,
@@ -26,6 +27,8 @@ import {
   ownedJourneyCount,
   quoteCreate,
 } from "@/lib/domain";
+import { computeBagSafetyHints } from "@/lib/safety-hints";
+import { matchesItemQuery } from "@/lib/search-synonyms";
 import { packingWarnings, SAFETY_TAGS, type SafetyTag } from "@/lib/rules/generator";
 import { categoryIds, itemIds, systemCategories, systemItems } from "@/lib/seed";
 import { playCheckSound } from "@/lib/sound";
@@ -70,6 +73,7 @@ type ViewMode = "bags" | "all";
 
 export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }) {
   const store = useStore();
+  const syncNotice = useSyncNotice();
   const liveCatalog = useCatalog();
   const router = useRouter();
   const journeyId = store.resolveJourneyId(rawJourneyId);
@@ -89,6 +93,17 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
       router.replace(`/journey/${journeyId}`);
     }
   }, [journeyId, rawJourneyId, router]);
+
+  useEffect(() => {
+    if (
+      store.ready &&
+      !store.cloudBootstrapping &&
+      !journey &&
+      syncNotice.message === "這份清單已在其他分頁刪除"
+    ) {
+      router.replace("/");
+    }
+  }, [journey, router, store.cloudBootstrapping, store.ready, syncNotice.message]);
 
   const [error, setError] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("bags");
@@ -348,9 +363,9 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     return rows.filter((row) => {
       if (onlyUnchecked && row.isChecked) return false;
       if (!q) return true;
-      const name = journeyItemName(store.state, row).toLowerCase();
-      const bagNameValue = bags.find((bag) => bag.id === row.bagId)?.name.toLowerCase() ?? "";
-      return name.includes(q) || bagNameValue.includes(q) || row.note.toLowerCase().includes(q);
+      const name = journeyItemName(store.state, row);
+      const bagNameValue = bags.find((bag) => bag.id === row.bagId)?.name ?? "";
+      return matchesItemQuery(q, name, `${bagNameValue} ${row.note}`);
     });
   }, [bags, onlyUnchecked, query, rows, store.state]);
 
@@ -433,8 +448,9 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
   }
 
   function confirmCopy() {
-    if (!isIsoDate(copyDate)) {
-      setError("請選出發日");
+    const dateCheck = validateTravelDate(copyDate);
+    if (!dateCheck.ok) {
+      setError(dateCheck.reason);
       return;
     }
     const result = store.copy(journeyId, copyDate);
@@ -1110,6 +1126,11 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 只看未收拾
               </button>
             </div>
+            {query.trim() || onlyUnchecked ? (
+              <p className="mt-1.5 text-[11px] font-bold text-[var(--ink-soft)]">
+                篩選結果：共 {filteredRows.length} 項
+              </p>
+            ) : null}
           </div>
 
           {/* 依包包檢視 */}
@@ -1124,6 +1145,13 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                   : null;
                 const childDoneCount = childBags.filter((child) => child.packedIntoParent).length;
                 const bagDone = allBagRows.filter((row) => row.isChecked).length + childDoneCount;
+                const bagSafetyHints = computeBagSafetyHints(
+                  bag.type,
+                  allBagRows.map((row) => ({
+                    name: journeyItemName(store.state, row),
+                    tags: row.tags,
+                  })),
+                );
                 const bagTotal = allBagRows.length + childBags.length;
                 const bagProgress = bagTotal === 0 ? 0 : Math.round((bagDone / bagTotal) * 100);
                 const sealedExpanded = expandedSealedBagIds.has(bag.id);
@@ -1188,6 +1216,22 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                     <div className="progress-track mt-2.5" aria-hidden="true">
                       <div className="progress-fill" style={{ width: `${bagProgress}%` }} />
                     </div>
+                    {bagSafetyHints.length > 0 ? (
+                      <div className="mt-2.5 flex flex-col gap-1.5">
+                        {bagSafetyHints.map((hint) => (
+                          <p
+                            key={hint.id}
+                            className={`rounded-xl px-3 py-2 text-[11px] font-semibold leading-5 ${
+                              hint.tone === "warn"
+                                ? "border border-[#f2c4bd] bg-[#fff5f3] text-[#a33327]"
+                                : "border border-[#cde2f5] bg-[#f4f8fc] text-[#1B5E99]"
+                            }`}
+                          >
+                            {hint.message}
+                          </p>
+                        ))}
+                      </div>
+                    ) : null}
 
                     {!bag.sealed && bag.name.includes("推車") ? (
                       <details className="mt-2.5 rounded-xl border border-[#e8d9b8] bg-[var(--gold-soft)]/60 px-3 py-2 text-xs">
@@ -1826,8 +1870,20 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
             }}
           >
             <label className="wire-field">
-              清單名稱
-              <input value={meta.name} onChange={(event) => setMeta({ ...meta, name: event.target.value })} />
+              <span className="flex items-center justify-between gap-2">
+                <span>清單名稱</span>
+                <span className="tabular text-[11px] font-semibold text-[var(--ink-muted)]">
+                  {meta.name.length}/100
+                </span>
+              </span>
+              <input
+                maxLength={100}
+                value={meta.name}
+                onChange={(event) => {
+                  setSettingsError("");
+                  setMeta({ ...meta, name: event.target.value });
+                }}
+              />
             </label>
             <label className="wire-field">
               目的地
@@ -1838,8 +1894,13 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 出發日
                 <input
                   type="date"
+                  min="2000-01-01"
+                  max="2100-12-31"
                   value={meta.startDate}
-                  onChange={(event) => setMeta({ ...meta, startDate: event.target.value })}
+                  onChange={(event) => {
+                    setSettingsError("");
+                    setMeta({ ...meta, startDate: event.target.value });
+                  }}
                 />
               </label>
               <label className="wire-field">
@@ -1847,10 +1908,18 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 <input
                   inputMode="numeric"
                   value={meta.days}
-                  onChange={(event) => setMeta({ ...meta, days: event.target.value })}
+                  onChange={(event) => {
+                    setSettingsError("");
+                    setMeta({ ...meta, days: event.target.value });
+                  }}
                 />
               </label>
             </div>
+            {meta.startDate && isIsoDate(meta.startDate) && meta.startDate < todayISO() ? (
+              <p className="text-[11px] font-semibold text-[#9a6300]">
+                提醒：您選擇了過去的日期（將提供去年同期氣候參考）
+              </p>
+            ) : null}
             <label className="wire-field">
               目的
               <input value={meta.purpose} onChange={(event) => setMeta({ ...meta, purpose: event.target.value })} />
@@ -1898,7 +1967,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
           }}
         >
           <p className="text-xs leading-5 text-[var(--ink-soft)]">
-            會使用 1 個旅程空位，收拾勾選會重新開始，天數沿用目前這份清單。
+            會使用 1 個旅程空位，收拾勾選會重新開始，天數沿用目前這份清單；出發日將設為今天（可自行修改）。
           </p>
           <label className="wire-field">
             新清單的出發日

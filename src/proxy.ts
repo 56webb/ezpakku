@@ -3,6 +3,21 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured, supabaseKey, supabaseUrl } from "@/lib/supabase/env";
 
 export async function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  // 將大寫靜態路由（例如 /NEW、/LOGIN）導向小寫，避免大小寫敏感造成 404
+  if (
+    pathname !== pathname.toLowerCase() &&
+    !pathname.startsWith("/api/") &&
+    !pathname.startsWith("/share/") &&
+    !pathname.startsWith("/journey/") &&
+    !pathname.startsWith("/icons/")
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = pathname.toLowerCase();
+    url.search = search;
+    return NextResponse.redirect(url, 308);
+  }
+
   if (!isSupabaseConfigured()) {
     return NextResponse.next({ request });
   }

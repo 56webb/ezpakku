@@ -17,6 +17,8 @@ import { ESSENTIAL_LOCK_TAG } from "@/lib/country-requirements";
 import { groupBySubgroup } from "@/lib/item-subgroups";
 import { TRAVEL_TYPES, type TravelType } from "@/lib/rules/generator";
 import { clampQuantity, defaultQuantityForItem } from "@/lib/quantity";
+import { computeBagSafetyHints } from "@/lib/safety-hints";
+import { matchesItemQuery } from "@/lib/search-synonyms";
 import { systemItems } from "@/lib/seed";
 import type { Category } from "@/lib/types";
 import type { Draft, DraftSelection } from "@/components/wizard/draft";
@@ -282,14 +284,30 @@ export function StepItems({
 
   const displayedRows: ItemRow[] = useMemo(() => {
     if (q) {
-      return allFlatRows.filter(
-        (row) => row.label.toLowerCase().includes(q) || row.categoryName.toLowerCase().includes(q),
+      return allFlatRows.filter((row) =>
+        matchesItemQuery(q, row.label, `${row.categoryName} ${row.note ?? ""}`),
       );
     }
     if (activeTab === "special") return specialRows;
     if (activeTab === "all") return allFlatRows;
     return allCategoryRowsMap.get(activeTab) ?? [];
   }, [q, activeTab, allFlatRows, allCategoryRowsMap, specialRows]);
+
+  const activeBagSafetyHints = useMemo(() => {
+    if (!activeBag) return [];
+    const bagItems = draft.selections
+      .filter((sel) => sel.bagLocalId === activeBag.localId)
+      .map((sel) => {
+        const catalog = sel.itemId
+          ? activeCatalogItems.find((entry) => entry.id === sel.itemId)
+          : undefined;
+        return {
+          name: sel.customName ?? catalog?.name ?? "",
+          tags: sel.tags ?? catalog?.tags ?? [],
+        };
+      });
+    return computeBagSafetyHints(activeBag.type, bagItems);
+  }, [activeBag, activeCatalogItems, draft.selections]);
 
   const rebindSelection = rebindSelectionId
     ? draft.selections.find((sel) => sel.localId === rebindSelectionId) ?? null
@@ -563,7 +581,7 @@ export function StepItems({
                   您想在「{activeBag.name}」放什麼？
                 </h2>
                 <p className="text-[11px] font-semibold text-[var(--ink-soft)]">
-                  此包已放入 {bagCountMap.get(activeBag.localId) ?? 0} 件
+                  此包已放入 {bagCountMap.get(activeBag.localId) ?? 0} 項
                   {activeBagParent ? ` · 放在「${activeBagParent.name}」內` : ""}
                 </p>
               </div>
@@ -631,6 +649,18 @@ export function StepItems({
               此區專放手機截圖、PDF、QR Code 與電子憑證；紙本簽證與護照正本請改放實體隨身包。
             </p>
           ) : null}
+          {activeBagSafetyHints.map((hint) => (
+            <p
+              key={hint.id}
+              className={`rounded-xl px-3 py-2 text-[11px] font-semibold leading-5 ${
+                hint.tone === "warn"
+                  ? "border border-[#f2c4bd] bg-[#fff5f3] text-[#a33327]"
+                  : "border border-[#cde2f5] bg-[#f4f8fc] text-[#1B5E99]"
+              }`}
+            >
+              {hint.message}
+            </p>
+          ))}
         </section>
       ) : null}
 
@@ -651,9 +681,14 @@ export function StepItems({
           type="button"
           data-testid="open-add-custom-item"
           onClick={() => {
+            const nextPatch: Partial<Draft> = {};
             if (activeTab !== "special" && activeTab !== "all" && categories.some((c) => c.id === activeTab)) {
-              patch({ customItemCategoryId: activeTab });
+              nextPatch.customItemCategoryId = activeTab;
             }
+            if (query.trim() && !draft.customItemName.trim()) {
+              nextPatch.customItemName = query.trim();
+            }
+            if (Object.keys(nextPatch).length > 0) patch(nextPatch);
             setCustomSheetOpen(true);
           }}
           className="wire-btn !min-h-[42px] shrink-0 gap-1 !px-3 !text-xs"
@@ -1004,7 +1039,7 @@ export function StepItems({
           </form>
         </div>
       </BottomSheet>
-      {/* 尚有空包包（0 件）提醒 BottomSheet */}
+      {/* 尚有空包包（0 項）提醒 BottomSheet */}
       <BottomSheet
         open={emptyBagConfirmOpen}
         title="還有包包是空的喔！"
@@ -1012,7 +1047,7 @@ export function StepItems({
       >
         <div className="flex flex-col gap-3">
           <p className="text-sm leading-6 text-[var(--ink-soft)]">
-            以下包包目前還沒有放入任何物品（0 件）：
+            以下包包目前還沒有放入任何物品（0 項）：
           </p>
           <div className="flex flex-wrap gap-1.5">
             {emptyBags.map((bag) => (

@@ -162,7 +162,9 @@ export function WeatherHint({
           <p className="text-xs font-medium text-[var(--ink-muted)]">正在載入當地天氣預報…</p>
         ) : null}
         {status === "error" ? (
-          <p className="text-xs font-medium text-[var(--ink-muted)]">暫時無法載入天氣（{error}）</p>
+          <p className="text-xs font-medium text-[var(--ink-muted)]">
+            {error.includes("近 14 天") ? `此日期尚無天氣資料（${error}）` : `暫時無法載入天氣（${error}）`}
+          </p>
         ) : null}
         {status === "ready" && weather ? (
           <div>

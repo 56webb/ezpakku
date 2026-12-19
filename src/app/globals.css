@@ -110,6 +110,7 @@
   flex-direction: column;
   background: var(--paper);
   position: relative;
+  overflow-x: clip;
 }
 
 .phone-shell.shell-wide {
@@ -178,7 +179,8 @@
 .wire-btn-primary {
   border-color: transparent;
   background: var(--accent);
-  color: #ffffff;
+  color: #ffffff !important;
+  max-width: 100%;
   box-shadow: 0 4px 14px -4px rgba(31, 122, 84, 0.45);
 }
 
@@ -212,11 +214,14 @@
 }
 
 .icon-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--paper-elevated);
@@ -266,6 +271,8 @@
 
 /* 卡片與彈出區塊 */
 .wire-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--paper-elevated);
@@ -343,7 +350,10 @@
   gap: 0.4rem;
   overflow-x: auto;
   padding-bottom: 0.15rem;
+  padding-right: 1.5rem;
   scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
 }
 
 .destination-picks::-webkit-scrollbar {
@@ -564,6 +574,7 @@
 }
 
 .pack-check {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -576,6 +587,12 @@
   color: var(--accent-strong);
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pack-check::after {
+  content: "";
+  position: absolute;
+  inset: -11px;
 }
 
 .pack-check:hover:not(:disabled) {
@@ -598,12 +615,14 @@
 .pack-icon-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.25rem;
-  min-height: 30px;
+  min-height: 44px;
+  min-width: 44px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #ffffff;
-  padding: 0.2rem 0.6rem;
+  padding: 0.2rem 0.65rem;
   font-size: 0.75rem;
   font-weight: 700;
   color: var(--ink-soft);

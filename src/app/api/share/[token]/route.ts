@@ -43,6 +43,10 @@ export type PublicSharePayload =
         endDate: string;
       };
       bags: PublicShareBag[];
+      progress: {
+        checkedCount: number;
+        totalCount: number;
+      };
     };
 
 /** 公開唯讀分享 API：僅對 read_only 連結回傳去識別化清單內容，editable 連結僅回傳權限提示。 */
@@ -99,7 +103,7 @@ export async function GET(
       .order("sort_order", { ascending: true }),
     admin
       .from("journey_items")
-      .select("id, bag_id, item_id, custom_name, category_id, tags, note, sort_order")
+      .select("id, bag_id, item_id, custom_name, category_id, is_checked, tags, note, sort_order")
       .eq("journey_id", share.journey_id)
       .order("sort_order", { ascending: true }),
   ]);
@@ -154,6 +158,9 @@ export async function GET(
       }),
   }));
 
+  const totalCount = (journeyItems ?? []).length;
+  const checkedCount = (journeyItems ?? []).filter((item) => Boolean(item.is_checked)).length;
+
   return NextResponse.json<PublicSharePayload>(
     {
       ok: true,
@@ -168,6 +175,10 @@ export async function GET(
         endDate: (journey.end_date as string) || "",
       },
       bags: publicBags,
+      progress: {
+        checkedCount,
+        totalCount,
+      },
     },
     {
       headers: {

@@ -27,19 +27,25 @@ export function StepName({ draft, patch, finish, goBack, submitting = false }: P
         <h2 className="text-base font-black text-[var(--ink)]">最後一步，為這趟旅程命名</h2>
         <p className="tabular text-xs font-semibold text-[var(--ink-soft)]">
           {draft.location || `${draft.country} ${draft.city}`} · {draft.days} 天 · {draft.bags.length} 個包包 ·{" "}
-          {draft.selections.length} 件物品
+          {draft.selections.length} 項物品
         </p>
       </div>
 
       <div className="wire-card">
         <label className="wire-field">
-          清單名稱
+          <span className="flex items-center justify-between gap-2">
+            <span>清單名稱</span>
+            <span className="tabular text-[11px] font-semibold text-[var(--ink-muted)]">
+              {draft.name.length}/100
+            </span>
+          </span>
           <input
             data-testid="field-list-name"
             placeholder="例：東京賞楓 5 日遊"
+            maxLength={100}
             value={draft.name}
             disabled={submitting}
-            onChange={(event) => patch({ name: event.target.value })}
+            onChange={(event) => patch({ name: event.target.value, error: "" })}
             required
           />
         </label>

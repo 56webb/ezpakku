@@ -1,4 +1,4 @@
-import { addDays, isIsoDate } from "@/lib/dates";
+import { addDays, validateTravelDate } from "@/lib/dates";
 import { clampQuantity } from "@/lib/quantity";
 import type { AppState, Journey, NewJourneyInput, Result } from "@/lib/types";
 import { bagsFor, canEditJourney, canReadWithToken, itemsFor } from "@/lib/domain/queries";
@@ -20,7 +20,8 @@ export function commitJourney(
   if (!Number.isInteger(input.days) || input.days < 1 || input.days > 365) {
     return { ok: false, reason: "天數要是 1 到 365 的整數" };
   }
-  if (!isIsoDate(input.startDate)) return { ok: false, reason: "出發日不正確" };
+  const dateCheck = validateTravelDate(input.startDate);
+  if (!dateCheck.ok) return { ok: false, reason: dateCheck.reason };
   if (input.bags.length < 1) return { ok: false, reason: "至少要一個包包" };
   if (input.bags.some((bag) => !bag.name.trim())) return { ok: false, reason: "每個包包都要有名稱" };
   if (input.mode !== "detail" && input.mode !== "template") {
@@ -231,7 +232,8 @@ export function updateJourneyMeta(
   if (!Number.isInteger(days) || days < 1 || days > 365) {
     return { ok: false, reason: "天數要是 1 到 365 的整數" };
   }
-  if (!isIsoDate(startDate)) return { ok: false, reason: "出發日不正確" };
+  const dateCheck = validateTravelDate(startDate);
+  if (!dateCheck.ok) return { ok: false, reason: dateCheck.reason };
 
   return {
     ok: true,

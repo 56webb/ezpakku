@@ -6,6 +6,7 @@ import { fetchCloudCatalog } from "@/lib/catalog/cloud";
 import { updateCatalog } from "@/lib/catalog/local";
 import { canonicalItemRank, groupBySubgroup } from "@/lib/item-subgroups";
 import { SAFETY_TAGS } from "@/lib/rules/generator";
+import { matchesItemQuery } from "@/lib/search-synonyms";
 import { systemCategories } from "@/lib/seed";
 import { IconSearch } from "@/components/icons";
 import { BottomNav, Phone } from "@/components/ui";
@@ -47,10 +48,7 @@ export function CatalogScreen() {
         .filter((item) => {
           if (activeCategory !== "all" && item.categoryId !== activeCategory) return false;
           if (!q) return true;
-          return (
-            item.name.toLowerCase().includes(q) ||
-            (item.description ?? "").toLowerCase().includes(q)
-          );
+          return matchesItemQuery(q, item.name, item.description ?? "");
         })
         .sort((a, b) => {
           if (a.categoryId !== b.categoryId) {
@@ -73,7 +71,7 @@ export function CatalogScreen() {
             <h1 className="text-lg font-black text-[var(--ink)]">所有物品庫</h1>
           </div>
           <span className="tabular rounded-full bg-[var(--paper-subtle)] px-3 py-1 text-xs font-bold text-[var(--ink-soft)]">
-            共 {items.length} 項
+            {q || activeCategory !== "all" ? `顯示 ${filteredItems.length} / ${items.length} 項` : `共 ${items.length} 項`}
           </span>
         </header>
       }

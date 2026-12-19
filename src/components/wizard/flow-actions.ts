@@ -1,7 +1,7 @@
 import { clearDraft } from "@/lib/browser-state";
 import { DIGITAL_DOCS_BAG_NAME } from "@/lib/constants";
 import { isDomesticTaiwan } from "@/lib/country-requirements";
-import { isIsoDate } from "@/lib/dates";
+import { validateTravelDate } from "@/lib/dates";
 import { inferCountryFromText } from "@/lib/destinations";
 import { clampQuantity, defaultQuantityForItem } from "@/lib/quantity";
 import { generatePackingList, TRAVEL_TYPES } from "@/lib/rules/generator";
@@ -52,8 +52,9 @@ export function saveBasics(ctx: WizardFlowCtx) {
     ctx.patch({ error: "天數要是 1 到 365 的整數" });
     return;
   }
-  if (!isIsoDate(ctx.draft.startDate)) {
-    ctx.patch({ error: "請選出發日" });
+  const dateCheck = validateTravelDate(ctx.draft.startDate);
+  if (!dateCheck.ok) {
+    ctx.patch({ error: dateCheck.reason });
     return;
   }
 
@@ -157,22 +158,26 @@ export function saveBasics(ctx: WizardFlowCtx) {
 export function finish(ctx: WizardFlowCtx): boolean {
   if (!ctx.draft.mode || !ctx.userId) return false;
   const visibleCategoryIds = new Set(ctx.categories.map((category) => category.id));
+  const fallbackCategoryId = ctx.categories[0]?.id ?? "";
   // 送出時固定將實體包包排前面、「電子檔」排最後面
   const orderedBags = [
     ...ctx.draft.bags.filter((bag) => bag.type !== "digital_docs"),
     ...ctx.draft.bags.filter((bag) => bag.type === "digital_docs"),
   ];
-  const items = ctx.draft.selections
-    .filter((selection) => visibleCategoryIds.has(selection.categoryId))
-    .map((selection) => ({
+  const items = ctx.draft.selections.map((selection) => {
+    const resolvedBagIdx = orderedBags.findIndex((bag) => bag.localId === selection.bagLocalId);
+    return {
       itemId: selection.itemId,
       customName: selection.customName,
-      categoryId: selection.categoryId,
-      bagIndex: orderedBags.findIndex((bag) => bag.localId === selection.bagLocalId),
+      categoryId: visibleCategoryIds.has(selection.categoryId)
+        ? selection.categoryId
+        : fallbackCategoryId,
+      bagIndex: resolvedBagIdx >= 0 ? resolvedBagIdx : 0,
       tags: selection.tags ?? [],
       note: selection.note ?? "",
       quantity: clampQuantity(selection.quantity ?? 1),
-    }));
+    };
+  });
   const result = ctx.commit({
     mode: ctx.draft.mode,
     location: ctx.draft.location,
@@ -201,6 +206,26 @@ export function finish(ctx: WizardFlowCtx): boolean {
     ctx.patch({ error: result.reason });
     return false;
   }
+
+  // 驗收防呆：建立前後逐項比對使用者勾選清單，確保必帶項只加入、絕不取代或遺失已選物品
+  const committedState = result.state as { journeyItems?: { journeyId: string; itemId: string | null; customName: string | null }[] };
+  const createdItems = (committedState.journeyItems ?? []).filter((entry) => entry.journeyId === result.id);
+  const allSelectionsPreserved = ctx.draft.selections.every((sel) =>
+    createdItems.some((created) =>
+      sel.itemId
+        ? created.itemId === sel.itemId
+        : (created.customName ?? "").trim() === (sel.customName ?? "").trim(),
+    ),
+  );
+  if (!allSelectionsPreserved) {
+    console.error("[wizard.finish] 物品比對不一致，已攔截建立", {
+      expectedCount: ctx.draft.selections.length,
+      createdCount: createdItems.length,
+    });
+    ctx.patch({ error: "清單項目比對異常，請再試一次" });
+    return false;
+  }
+
   clearDraft();
   ctx.routerPush(`/journey/${result.id}`);
   return true;

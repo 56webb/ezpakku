@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { WizardScreen } from "@/components/wizard-screen";
 import { RequireUser } from "@/components/ui";
 
@@ -12,7 +13,9 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <RequireUser>
-      <WizardScreen />
+      <Suspense fallback={null}>
+        <WizardScreen />
+      </Suspense>
     </RequireUser>
   );
 }

@@ -46,3 +46,11 @@ EZpakku **已有真實用戶在線使用**，任何更新都必須確保「**舊
 ## 4. 開發與驗收指令
 - 每次修改後必跑：`npm run lint && npm run typecheck && npm test -- --run`
 - 無頭手機瀏覽器實測（免 Chrome 彈窗授權）：先啟動 `PORT=3000 npm run dev`，再以 Playwright Python 環境執行 `scripts/e2e-mobile.py`（Python 環境一律用 `uv` + `.venv`）。
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

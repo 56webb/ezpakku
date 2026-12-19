@@ -1,5 +1,5 @@
 import { decodeNoteWithQuantity, encodeNoteWithQuantity } from "@/lib/quantity";
-import { FREE_JOURNEY_LIMIT, LEGACY_BAG_TYPE_FALLBACK } from "@/lib/constants";
+import { FREE_JOURNEY_LIMIT } from "@/lib/constants";
 import { systemCategories, systemItems } from "@/lib/seed";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { journeyBundlePayload } from "@/lib/sync/bundle";
@@ -356,7 +356,7 @@ export async function createJourneyOnCloud(
 
   const { createClient } = await import("@/lib/supabase/client");
   const supabase = createClient();
-  const buildArgs = (fallbackEnum: boolean) => ({
+  const buildArgs = () => ({
     p_name: journey.name,
     p_location: journey.location,
     p_days: journey.days,
@@ -366,7 +366,7 @@ export async function createJourneyOnCloud(
     p_bags: bags.map((bag, index) => ({
       key: `bag-${index}`,
       name: bag.name,
-      type: fallbackEnum ? (LEGACY_BAG_TYPE_FALLBACK[bag.type] ?? "custom") : bag.type,
+      type: bag.type,
       color: bag.color,
       sort_order: bag.sortOrder,
       parent_bag_key: bag.parentBagId ? (bagKeyById.get(bag.parentBagId) ?? null) : null,
@@ -396,12 +396,13 @@ export async function createJourneyOnCloud(
     }),
   });
 
-  let { data, error } = await supabase.rpc("create_journey", buildArgs(false));
-  if (error && error.message.includes("invalid input value for enum bag_type")) {
-    ({ data, error } = await supabase.rpc("create_journey", buildArgs(true)));
+  const { data, error } = await supabase.rpc("create_journey", buildArgs());
+  if (error) {
+    if (error.message.includes("invalid input value for enum bag_type")) {
+      return { ok: false, reason: "雲端尚未支援此包款，請重新整理後再試" };
+    }
+    return { ok: false, reason: error.message };
   }
-
-  if (error) return { ok: false, reason: error.message };
   if (typeof data !== "string" || !data) return { ok: false, reason: "雲端沒有回傳旅程 id" };
   return { ok: true, cloudId: data };
 }
@@ -409,52 +410,54 @@ export async function createJourneyOnCloud(
 export async function deleteJourneyOnCloud(
   journeyId: string,
   sessionUserId?: string | null,
-): Promise<{ ok: boolean; reason?: string }> {
+): Promise<{ ok: boolean; authError?: boolean; reason?: string }> {
   if (!isSupabaseConfigured() || journeyId.startsWith("demo-") || (sessionUserId && isDemoUserId(sessionUserId))) {
     return { ok: true };
   }
   const { createClient } = await import("@/lib/supabase/client");
   const supabase = createClient();
   const { error } = await supabase.from("journeys").delete().eq("id", journeyId);
-  if (error) return { ok: false, reason: error.message };
+  if (error) {
+    if (/permission denied|42501|not authenticated|jwt/i.test(error.message)) {
+      return { ok: false, authError: true, reason: "登入狀態已失效，請重新登入後再試" };
+    }
+    return { ok: false, reason: "雲端刪除暫時失敗，請稍後再試" };
+  }
   return { ok: true };
 }
 
 export async function pushJourneyBundle(
   state: AppState,
   journeyId: string,
-): Promise<{ ok: boolean; reason?: string; conflict?: boolean; updatedAt?: string }> {
+): Promise<{
+  ok: boolean;
+  reason?: string;
+  conflict?: boolean;
+  notFound?: boolean;
+  authError?: boolean;
+  updatedAt?: string;
+}> {
   if (!isSupabaseConfigured() || (state.sessionUserId && isDemoUserId(state.sessionUserId))) {
     return { ok: true };
   }
   const targetJourney = state.journeys.find((entry) => entry.id === journeyId);
   if (targetJourney && isDemoUserId(targetJourney.ownerId)) return { ok: true };
   const payload = journeyBundlePayload(state, journeyId);
-  if (!payload) return { ok: false, reason: "找不到清單" };
+  if (!payload) return { ok: false, notFound: true, reason: "這份清單已在其他分頁刪除" };
 
   const { createClient } = await import("@/lib/supabase/client");
   const supabase = createClient();
-  const buildArgs = (fallbackEnum: boolean) => ({
+  const args = {
     p_journey_id: journeyId,
     p_session_id: getSyncSessionId(),
     p_base_updated_at: payload.baseUpdatedAt,
     p_meta: payload.meta,
-    p_bags: fallbackEnum
-      ? payload.bags.map((bag) => ({ ...bag, type: LEGACY_BAG_TYPE_FALLBACK[bag.type] ?? "custom" }))
-      : payload.bags,
+    p_bags: payload.bags,
     p_categories: payload.categories,
     p_items: payload.items,
-  });
-
-  const invoke = async () => {
-    let res = await supabase.rpc("upsert_journey_bundle", buildArgs(false));
-    if (res.error && res.error.message.includes("invalid input value for enum bag_type")) {
-      res = await supabase.rpc("upsert_journey_bundle", buildArgs(true));
-    }
-    return res;
   };
 
-  let { data, error } = await invoke();
+  let { data, error } = await supabase.rpc("upsert_journey_bundle", args);
 
   // 向下相容：私人清單不再長駐 Realtime 鎖，若線上尚未套用免鎖 SQL 導致回 edit lock required，自動按需補鎖一次再重送
   if (error && /edit lock required/i.test(error.message) && state.sessionUserId) {
@@ -464,15 +467,62 @@ export async function pushJourneyBundle(
     if (isPrivateOwn) {
       const lock = await acquireEditLock(journeyId, state.sessionUserId);
       if (lock.ok) {
-        ({ data, error } = await invoke());
+        ({ data, error } = await supabase.rpc("upsert_journey_bundle", args));
       }
     }
   }
 
-  if (error) return { ok: false, reason: error.message };
+  if (error) {
+    if (/journey not found/i.test(error.message)) {
+      return { ok: false, notFound: true, reason: "這份清單已在其他分頁刪除" };
+    }
+    if (/not authenticated|jwt|permission denied|42501|cannot edit/i.test(error.message)) {
+      return { ok: false, authError: true, reason: "登入狀態已失效，請重新登入" };
+    }
+    if (error.message.includes("invalid input value for enum bag_type")) {
+      return { ok: false, reason: "雲端尚未支援此包款，請重新整理後再試" };
+    }
+    return { ok: false, reason: error.message };
+  }
   const result = data as { ok?: boolean; conflict?: boolean; updated_at?: string };
-  if (result?.conflict) return { ok: false, conflict: true, reason: "雲端有較新版本" };
+  if (result?.conflict) {
+    return { ok: false, conflict: true, reason: "這份清單已在其他分頁更新，已載入最新狀態" };
+  }
   if (!result?.ok) return { ok: false, reason: "上傳失敗" };
+  return { ok: true, updatedAt: result.updated_at };
+}
+
+/** 逐項寫入單一物品的打勾狀態，避免整包覆寫造成跨分頁 lost-update。 */
+export async function setJourneyItemCheckedOnCloud(
+  itemId: string,
+  isChecked: boolean,
+): Promise<{
+  ok: boolean;
+  updatedAt?: string;
+  notFound?: boolean;
+  authError?: boolean;
+  reason?: string;
+}> {
+  if (!isSupabaseConfigured()) return { ok: true };
+  const { createClient } = await import("@/lib/supabase/client");
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc("set_journey_item_checked", {
+    p_item_id: itemId,
+    p_is_checked: isChecked,
+  });
+  if (error) {
+    if (/not authenticated|jwt|permission denied|42501|cannot edit/i.test(error.message)) {
+      return { ok: false, authError: true, reason: "登入狀態已失效，請重新登入" };
+    }
+    return { ok: false, reason: error.message };
+  }
+  const result = data as { ok?: boolean; not_found?: boolean; updated_at?: string } | null;
+  if (result?.not_found) {
+    return { ok: false, notFound: true, reason: "這份清單已在其他分頁刪除" };
+  }
+  if (!result?.ok) {
+    return { ok: false, reason: "同步打勾狀態失敗" };
+  }
   return { ok: true, updatedAt: result.updated_at };
 }
 

@@ -16,14 +16,14 @@ export type BagZone = "checked" | "carryon" | "organizer";
 
 /** 全套 16 款現代旅行包包（大箱 5 款 + 小型隨身／小收納包 11 款） */
 export const BAG_TYPES = [
-  // 大箱 / 大型託運（Checked，5 款）
+  // 大箱 / 大型託運（Checked，4 款）
   { id: "suitcase", label: "行李箱", hint: "24–32 吋硬殼箱", zone: "checked" as BagZone },
-  { id: "carryon_case", label: "登機箱", hint: "20 吋隨身行李箱", zone: "checked" as BagZone },
   { id: "duffel", label: "大型手提袋", hint: "軟質波士頓行李袋", zone: "checked" as BagZone },
   { id: "large_backpack", label: "大型後背包", hint: "長途・登山大容量", zone: "checked" as BagZone },
   { id: "custom_large", label: "自訂大行李", hint: "自由命名大型箱袋", zone: "checked" as BagZone },
 
-  // 小型隨身 / 小收納包（Carry-on & Organizer，11 款）
+  // 小型隨身 / 登機箱（Carry-on，6 款）
+  { id: "carryon_case", label: "登機箱", hint: "20 吋隨身行李箱", zone: "carryon" as BagZone },
   { id: "backpack", label: "後背包", hint: "筆電・行動電源主力", zone: "carryon" as BagZone },
   { id: "sling", label: "斜背包", hint: "護照・手機隨拿隨用", zone: "carryon" as BagZone },
   { id: "anti_theft", label: "防盜貼身包", hint: "歐洲・治安區必備", zone: "carryon" as BagZone },
