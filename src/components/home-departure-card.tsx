@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconCheck, IconChevronDown } from "@/components/icons";
 import { playCheckSound } from "@/lib/sound";
 
@@ -79,6 +79,15 @@ export function HomeDepartureCard({
 }) {
   const [expanded, setExpanded] = useState(false);
   const [checkedIds, setCheckedIds] = useState<string[]>(() => loadCheckedIds(journeyId));
+  const cardRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const timer = window.setTimeout(() => {
+      cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [expanded]);
 
   const checkedSet = new Set(checkedIds);
   const checkedCount = checkedIds.length;
@@ -99,9 +108,10 @@ export function HomeDepartureCard({
 
   return (
     <section
+      ref={cardRef}
       aria-label="離家檢查"
       data-testid="home-departure-card"
-      className="pack-bag-card !border-[var(--line)] !bg-white"
+      className="pack-bag-card scroll-mt-4 !border-[var(--line)] !bg-white"
     >
       <button
         type="button"
