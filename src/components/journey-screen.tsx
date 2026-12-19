@@ -27,6 +27,7 @@ import {
   ownedJourneyCount,
   quoteCreate,
 } from "@/lib/domain";
+import { groupBySubgroup } from "@/lib/item-subgroups";
 import { computeBagSafetyHints } from "@/lib/safety-hints";
 import { matchesItemQuery } from "@/lib/search-synonyms";
 import { packingWarnings, SAFETY_TAGS, type SafetyTag } from "@/lib/rules/generator";
@@ -1645,63 +1646,82 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 </div>
               ) : null}
 
-              {/* 3. 單層順滑物品膠囊清單（清楚區分未加入／已在此包／在別的包） */}
+              {/* 3. 子群組分段 ＋ 整齊兩欄列表（取代雜亂膠囊牆） */}
               {matchedSections.length > 0 ? (
-                <div className="space-y-2.5">
-                  {matchedSections.map(({ category, items: catItems }) => (
-                    <div
-                      key={category.id}
-                      className="rounded-xl border border-[var(--line-soft)] bg-[var(--paper)]/40 p-2.5"
-                    >
-                      <p className="mb-2 text-xs font-extrabold text-[var(--ink-soft)]">
-                        {category.name}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {catItems.map((item) => {
-                          const existingRow = rows.find((r) => r.itemId === item.id);
-                          const inThisBag = existingRow?.bagId === addingBagId;
-                          const otherBagName =
-                            existingRow && !inThisBag
-                              ? bags.find((b) => b.id === existingRow.bagId)?.name ?? "其他包"
-                              : null;
-                          const exists = Boolean(existingRow);
+                <div className="space-y-3">
+                  {matchedSections.map(({ category, items: catItems }) => {
+                    const subgroups = trimmedSearch
+                      ? [{ label: "", rows: catItems }]
+                      : groupBySubgroup(
+                          category.id,
+                          catItems,
+                          (item) => item.name,
+                        );
+                    return (
+                      <div
+                        key={category.id}
+                        className="rounded-xl border border-[var(--line-soft)] bg-white p-3"
+                      >
+                        <p className="mb-2 text-xs font-black text-[var(--ink)]">
+                          {category.name}
+                        </p>
+                        <div className="space-y-2.5">
+                          {subgroups.map((sub) => (
+                            <div key={sub.label || "default"} className="space-y-1.5">
+                              {sub.label ? (
+                                <p className="text-[11px] font-bold text-[var(--ink-muted)]">
+                                  {sub.label}
+                                </p>
+                              ) : null}
+                              <div className="grid grid-cols-2 gap-1.5">
+                                {sub.rows.map((item) => {
+                                  const existingRow = rows.find((r) => r.itemId === item.id);
+                                  const inThisBag = existingRow?.bagId === addingBagId;
+                                  const otherBagName =
+                                    existingRow && !inThisBag
+                                      ? bags.find((b) => b.id === existingRow.bagId)?.name ?? "他包"
+                                      : null;
+                                  const exists = Boolean(existingRow);
 
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              disabled={exists}
-                              onClick={() => {
-                                if (!addingBagId) return;
-                                const result = store.addItem({
-                                  journeyId,
-                                  bagId: addingBagId,
-                                  itemId: item.id,
-                                  customName: null,
-                                  categoryId: item.categoryId,
-                                });
-                                if (!result.ok) setError(result.reason);
-                                else showToast(`已加入「${item.name}」`);
-                              }}
-                              className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-bold transition ${
-                                inThisBag
-                                  ? "border-[var(--accent)]/35 bg-[var(--accent-soft)] text-[var(--accent-strong)]"
-                                  : otherBagName
-                                    ? "border-[var(--line-soft)] bg-[var(--paper)] text-[var(--ink-muted)]"
-                                    : "border-[var(--line)] bg-white text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                              }`}
-                            >
-                              {inThisBag
-                                ? `✓ ${item.name}（已在此包）`
-                                : otherBagName
-                                  ? `${item.name}（在${otherBagName}）`
-                                  : `+ ${item.name}`}
-                            </button>
-                          );
-                        })}
+                                  return (
+                                    <button
+                                      key={item.id}
+                                      type="button"
+                                      disabled={exists}
+                                      onClick={() => {
+                                        if (!addingBagId) return;
+                                        const result = store.addItem({
+                                          journeyId,
+                                          bagId: addingBagId,
+                                          itemId: item.id,
+                                          customName: null,
+                                          categoryId: item.categoryId,
+                                        });
+                                        if (!result.ok) setError(result.reason);
+                                        else showToast(`已加入「${item.name}」`);
+                                      }}
+                                      className={`flex min-h-[40px] items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left text-xs font-bold transition ${
+                                        inThisBag
+                                          ? "border-[var(--accent)]/35 bg-[var(--accent-soft)]/70 text-[var(--accent-strong)]"
+                                          : otherBagName
+                                            ? "border-[var(--line-soft)] bg-[var(--paper)] text-[var(--ink-muted)]"
+                                            : "border-[var(--line)] bg-[var(--paper)]/50 text-[var(--ink)] hover:border-[var(--accent)] hover:bg-white hover:text-[var(--accent)]"
+                                      }`}
+                                    >
+                                      <span className="min-w-0 truncate">{item.name}</span>
+                                      <span className="shrink-0 text-[11px] font-extrabold">
+                                        {inThisBag ? "✓" : otherBagName ? otherBagName : "＋"}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="py-4 text-center text-xs font-semibold text-[var(--ink-muted)]">
