@@ -1254,7 +1254,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 const bagExpanded =
                   hasActiveFilter && bagRows.length > 0
                     ? true
-                    : (expandedBagIds[bag.id] ?? bagIdx === 0);
+                    : Boolean(expandedBagIds[bag.id]);
 
                 return (
                   <section
