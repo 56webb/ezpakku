@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { decodeNoteWithQuantity } from "@/lib/quantity";
+import { isSafeExternalUrl } from "@/lib/safe-url";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { systemItems } from "@/lib/seed";
 import type { BagType } from "@/lib/types";
@@ -13,6 +14,8 @@ export type PublicShareItem = {
   note: string;
   tags: string[];
   quantity: number;
+  affiliateUrl?: string | null;
+  affiliateButtonText?: string | null;
 };
 
 type PublicShareBag = {
@@ -90,44 +93,62 @@ export async function GET(
     });
   }
 
-  const [{ data: journey }, { data: bags }, { data: journeyItems }] = await Promise.all([
-    admin
-      .from("journeys")
-      .select("id, name, location, purpose, days, start_date, end_date")
-      .eq("id", share.journey_id)
-      .maybeSingle(),
-    admin
-      .from("bags")
-      .select("id, name, type, color, sort_order, parent_bag_id")
-      .eq("journey_id", share.journey_id)
-      .order("sort_order", { ascending: true }),
-    admin
-      .from("journey_items")
-      .select("id, bag_id, item_id, custom_name, category_id, is_checked, tags, note, sort_order")
-      .eq("journey_id", share.journey_id)
-      .order("sort_order", { ascending: true }),
-  ]);
+  const [{ data: journey }, { data: bags }, { data: journeyItems }, { data: allDbItems }, { data: allDbAffiliates }] =
+    await Promise.all([
+      admin
+        .from("journeys")
+        .select("id, name, location, purpose, days, start_date, end_date")
+        .eq("id", share.journey_id)
+        .maybeSingle(),
+      admin
+        .from("bags")
+        .select("id, name, type, color, sort_order, parent_bag_id")
+        .eq("journey_id", share.journey_id)
+        .order("sort_order", { ascending: true }),
+      admin
+        .from("journey_items")
+        .select("id, bag_id, item_id, custom_name, category_id, is_checked, tags, note, sort_order")
+        .eq("journey_id", share.journey_id)
+        .order("sort_order", { ascending: true }),
+      admin
+        .from("items")
+        .select("id, name, affiliate_id, affiliate_url, is_active"),
+      admin
+        .from("affiliates")
+        .select("id, url, button_text, is_active"),
+    ]);
 
   if (!journey) {
     return NextResponse.json({ ok: false, reason: "找不到這份分享清單。" }, { status: 404 });
   }
 
-  // 解析物品名稱（先查系統內建，再補查資料庫 items 表）
+  // 解析物品名稱與導購連結（支援 item_id 與名稱比對，過濾不安全網址與 example.com 示意連結）
+  const isRealAffiliateUrl = (raw: string | null | undefined): raw is string => {
+    const u = (raw ?? "").trim();
+    return isSafeExternalUrl(u, false) && !/^https:\/\/([^/]*\.)?example\.com(\/|$)/i.test(u);
+  };
+  const activeAffMap = new Map<string, { url: string; buttonText: string }>();
+  for (const aff of allDbAffiliates ?? []) {
+    if (aff.is_active && isRealAffiliateUrl(aff.url as string | null)) {
+      activeAffMap.set(aff.id as string, {
+        url: (aff.url as string).trim(),
+        buttonText: ((aff.button_text as string | null) ?? "").trim(),
+      });
+    }
+  }
+
   const nameMap = new Map<string, string>(systemItems.map((entry) => [entry.id, entry.name]));
-  const missingIds = Array.from(
-    new Set(
-      (journeyItems ?? [])
-        .map((row) => row.item_id as string | null)
-        .filter((id): id is string => typeof id === "string" && id.length > 0 && !nameMap.has(id)),
-    ),
-  );
-  if (missingIds.length > 0) {
-    const { data: dbItems } = await admin
-      .from("items")
-      .select("id, name")
-      .in("id", missingIds);
-    for (const row of dbItems ?? []) {
-      nameMap.set(row.id as string, row.name as string);
+  const affById = new Map<string, { url: string; buttonText: string }>();
+  const affByName = new Map<string, { url: string; buttonText: string }>();
+  for (const row of allDbItems ?? []) {
+    nameMap.set(row.id as string, row.name as string);
+    if (!row.is_active) continue;
+    const bound = row.affiliate_id ? activeAffMap.get(row.affiliate_id as string) : undefined;
+    const url = bound?.url ?? (row.affiliate_url as string | null)?.trim() ?? null;
+    if (isRealAffiliateUrl(url)) {
+      const info = { url: url.trim(), buttonText: bound?.buttonText ?? "" };
+      affById.set(row.id as string, info);
+      affByName.set((row.name as string).trim(), info);
     }
   }
 
@@ -145,6 +166,9 @@ export async function GET(
           (item.item_id ? nameMap.get(item.item_id as string) : undefined) ||
           "未命名物品";
         const { note: cleanNote, quantity } = decodeNoteWithQuantity(item.note as string | null | undefined);
+        const aff =
+          (item.item_id ? affById.get(item.item_id as string) : undefined) ??
+          affByName.get(baseName);
         return {
           id: item.id as string,
           name: quantity > 1 ? `${baseName} ×${quantity}` : baseName,
@@ -154,6 +178,8 @@ export async function GET(
           note: cleanNote,
           tags: Array.isArray(item.tags) ? (item.tags as string[]) : [],
           quantity,
+          affiliateUrl: aff?.url ?? null,
+          affiliateButtonText: aff?.buttonText ?? null,
         };
       }),
   }));

@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { PublicSharePayload } from "@/app/api/share/[token]/route";
+import { useCatalog } from "@/hooks/use-catalog";
 import { isIsoDate, todayISO } from "@/lib/dates";
 import { bagsFor, itemsFor, journeyItemName, ownedJourneyCount, quoteCreate } from "@/lib/domain";
+import { isSafeExternalUrl, toSafeHref } from "@/lib/safe-url";
 import { systemCategories } from "@/lib/seed";
 import { useStore } from "@/lib/store";
+import { trackGuideClick } from "@/lib/track-click";
 import { BrandLockup } from "@/components/brand-logo";
 import { HomeDepartureCard } from "@/components/home-departure-card";
 import { IconChevronLeft, IconCopy } from "@/components/icons";
@@ -15,6 +18,7 @@ import { BagGlyph, BottomSheet, ErrorText, Phone } from "@/components/ui";
 
 export function ShareScreen({ token }: { token: string }) {
   const store = useStore();
+  const liveCatalog = useCatalog();
   const router = useRouter();
   const [copyError, setCopyError] = useState("");
   const [copyOpen, setCopyOpen] = useState(false);
@@ -93,6 +97,33 @@ export function ShareScreen({ token }: { token: string }) {
     };
   }, [localJourney, localShare, token]);
 
+  const localAffMap = useMemo(() => {
+    const byId = new Map<string, { url: string; buttonText: string }>();
+    const byName = new Map<string, { url: string; buttonText: string }>();
+    const isReal = (raw: string | null | undefined): raw is string => {
+      const u = (raw ?? "").trim();
+      return isSafeExternalUrl(u, false) && !/^https:\/\/([^/]*\.)?example\.com(\/|$)/i.test(u);
+    };
+    if (liveCatalog) {
+      const affs = new Map(
+        liveCatalog.affiliates
+          .filter((a) => a.isActive && isReal(a.url))
+          .map((a) => [a.id, { url: a.url.trim(), buttonText: (a.buttonText ?? "").trim() }]),
+      );
+      for (const item of liveCatalog.items) {
+        if (!item.isActive) continue;
+        const bound = item.affiliateId ? affs.get(item.affiliateId) : undefined;
+        const url = bound?.url ?? item.affiliateUrl?.trim() ?? null;
+        if (isReal(url)) {
+          const info = { url: url.trim(), buttonText: bound?.buttonText ?? "" };
+          byId.set(item.id, info);
+          byName.set(item.name.trim(), info);
+        }
+      }
+    }
+    return { byId, byName };
+  }, [liveCatalog]);
+
   const loadingRemote = !(localShare && localJourney) && !remoteSettled;
 
   const backHref = store.user ? "/" : "/site";
@@ -119,9 +150,14 @@ export function ShareScreen({ token }: { token: string }) {
               .map((item) => {
                 const baseName = journeyItemName(store.state, item);
                 const qty = item.quantity && item.quantity > 1 ? item.quantity : 1;
+                const aff =
+                  (item.itemId ? localAffMap.byId.get(item.itemId) : undefined) ??
+                  localAffMap.byName.get(baseName);
                 return {
                   id: item.id,
                   name: qty > 1 ? `${baseName} ×${qty}` : baseName,
+                  affiliateUrl: aff?.url ?? null,
+                  affiliateButtonText: aff?.buttonText ?? null,
                 };
               }),
           })),
@@ -215,11 +251,32 @@ export function ShareScreen({ token }: { token: string }) {
                     </span>
                   </h2>
                   <ul className="divide-y divide-[var(--line-soft)] text-sm">
-                    {bag.items.map((item) => (
-                      <li key={item.id} className="py-1.5 font-medium text-[var(--ink)]">
-                        {item.name}
-                      </li>
-                    ))}
+                    {bag.items.map((item) => {
+                      const safeAffHref = toSafeHref(item.affiliateUrl, false);
+                      return (
+                        <li key={item.id} className="flex items-center justify-between gap-2 py-1.5 font-medium text-[var(--ink)]">
+                          <span className="min-w-0 break-words">{item.name}</span>
+                          {safeAffHref ? (
+                            <a
+                              href={safeAffHref}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={() =>
+                                trackGuideClick({
+                                  slot: "area_a",
+                                  label: item.affiliateButtonText || item.name,
+                                  targetUrl: safeAffHref,
+                                  topic: "share_item",
+                                })
+                              }
+                              className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#cfe3d9] bg-[var(--accent-soft)]/70 px-2.5 py-0.5 text-[11px] font-extrabold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)]"
+                            >
+                              <span>{item.affiliateButtonText || "推薦"} ↗</span>
+                            </a>
+                          ) : null}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </section>
               ))}
