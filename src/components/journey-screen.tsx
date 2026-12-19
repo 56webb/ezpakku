@@ -1143,6 +1143,21 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                       <div className="progress-fill" style={{ width: `${bagProgress}%` }} />
                     </div>
 
+                    {!bag.sealed && bag.name.includes("推車") ? (
+                      <details className="mt-2.5 rounded-xl border border-[#e8d9b8] bg-[var(--gold-soft)]/60 px-3 py-2 text-xs">
+                        <summary className="cursor-pointer font-extrabold text-[var(--accent-gold)]">
+                          推車搭機小提醒（點此展開 5 項注意）
+                        </summary>
+                        <ul className="mt-2 list-disc space-y-1 pl-4 text-[11.5px] leading-5 text-[var(--ink)]">
+                          <li>報到櫃檯先告知「機邊託運（Gate Check）」並領取推車專屬行李條。</li>
+                          <li>登機推車若要手提上機，多數航空須裝進專屬收納袋並符合尺寸限制。</li>
+                          <li>夾式推車電風扇等含鋰電池配件，託運前務必拆下改放隨身包登機。</li>
+                          <li>杯架、掛鉤、雨罩先拆下收進拉鍊袋，推車本體建議套保護袋並綁顯眼名牌。</li>
+                          <li>登機口交給地勤前，順口確認落地是在空橋門口領取還是行李轉盤領取。</li>
+                        </ul>
+                      </details>
+                    ) : null}
+
                     {!bag.sealed ? (
                       bagRows.length > 0 || visibleChildBags.length > 0 ? (
                         <ul className="pack-item-list">
