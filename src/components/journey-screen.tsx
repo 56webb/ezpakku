@@ -205,29 +205,34 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
     [journey?.location],
   );
 
-  // 依 /rymin 發布的最新導購設定建立快速查詢表（依 itemId 與物品名稱皆可命中）
+  // 依 /rymin 發布的最新導購設定建立快速查詢表（依 itemId 與物品名稱皆可命中，自動略過 example.com 測試連結）
   const affiliateUrlMap = useMemo(() => {
     const byId = new Map<string, string>();
     const byName = new Map<string, string>();
+    const isRealAffiliateUrl = (raw: string | null | undefined): raw is string => {
+      const u = (raw ?? "").trim();
+      return /^https?:\/\//i.test(u) && !/^https?:\/\/([^/]*\.)?example\.com(\/|$)/i.test(u);
+    };
     if (liveCatalog) {
       const activeAff = new Map(
         liveCatalog.affiliates
-          .filter((entry) => entry.isActive && /^https?:\/\//i.test(entry.url.trim()))
+          .filter((entry) => entry.isActive && isRealAffiliateUrl(entry.url))
           .map((entry) => [entry.id, entry.url.trim()]),
       );
       for (const item of liveCatalog.items) {
         if (!item.isActive) continue;
         const url = (item.affiliateId ? activeAff.get(item.affiliateId) : null) ?? item.affiliateUrl?.trim() ?? null;
-        if (url && /^https?:\/\//i.test(url)) {
-          byId.set(item.id, url);
-          byName.set(item.name.trim(), url);
+        if (isRealAffiliateUrl(url)) {
+          byId.set(item.id, url.trim());
+          byName.set(item.name.trim(), url.trim());
         }
       }
     }
     for (const item of store.state.items) {
-      if (item.affiliateUrl && /^https?:\/\//i.test(item.affiliateUrl.trim())) {
-        if (!byId.has(item.id)) byId.set(item.id, item.affiliateUrl.trim());
-        if (!byName.has(item.name.trim())) byName.set(item.name.trim(), item.affiliateUrl.trim());
+      if (isRealAffiliateUrl(item.affiliateUrl)) {
+        const clean = item.affiliateUrl.trim();
+        if (!byId.has(item.id)) byId.set(item.id, clean);
+        if (!byName.has(item.name.trim())) byName.set(item.name.trim(), clean);
       }
     }
     return { byId, byName };

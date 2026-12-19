@@ -55,7 +55,25 @@ type Listener = () => void;
 let snapshot: CatalogState | null = null;
 let booted = false;
 let bootScheduled = false;
+let cloudHydrationStarted = false;
 const listeners = new Set<Listener>();
+
+function hydratePublicCatalogOnce(): void {
+  if (cloudHydrationStarted || typeof window === "undefined") return;
+  // 在 /rymin 後台保留管理者本機草稿，由後台自行比對版本決定同步，避免覆蓋未發布修改
+  if (window.location.pathname.startsWith("/rymin")) return;
+  cloudHydrationStarted = true;
+  fetch("/api/catalog", { cache: "no-store" })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data: { catalog?: CatalogState | null } | null) => {
+      const cloud = data?.catalog;
+      if (!cloud || !Array.isArray(cloud.items) || cloud.items.length === 0) return;
+      replaceCatalog(cloud);
+    })
+    .catch(() => {
+      // 離線或讀取失敗時維持既有本機快取，不影響正常使用
+    });
+}
 
 function defaultAffiliates(): CatalogAffiliate[] {
   return [
@@ -219,7 +237,10 @@ export function subscribeCatalog(listener: Listener): () => void {
       snapshot = readStored();
       booted = true;
       listeners.forEach((entry) => entry());
+      hydratePublicCatalogOnce();
     });
+  } else if (booted && typeof window !== "undefined") {
+    hydratePublicCatalogOnce();
   }
   return () => listeners.delete(listener);
 }
