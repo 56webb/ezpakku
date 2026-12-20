@@ -293,6 +293,25 @@ export function HomeScreen() {
             );
           })}
 
+          {/* 貼旅行團行程一鍵產清單入口 */}
+          <Link
+            href="/import"
+            data-testid="home-import-itinerary"
+            className="flex items-center justify-between gap-3 rounded-[20px] border border-[#cfe3d9] bg-[var(--accent-soft)]/55 px-4 py-3.5 transition hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]/80"
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-black text-[var(--accent-strong)]">
+                貼上旅行團行程，自動產生打包清單
+              </p>
+              <p className="mt-0.5 text-xs font-medium text-[var(--ink-soft)]">
+                貼上社團／旅行社行程文字，自動抓雪地、溫泉、連泊訊號並附理由備註（導遊可接著發團員連結）
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-[var(--accent)] px-3 py-1.5 text-xs font-extrabold text-white">
+              貼行程
+            </span>
+          </Link>
+
           {/* 空欄位卡片 */}
           {Array.from({ length: emptySlots }, (_, index) => (
             <Link

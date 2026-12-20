@@ -50,6 +50,9 @@ export default function PrivacyPolicyPage() {
             <ul className="mt-2 list-disc space-y-1 pl-5">
               <li>提供跨裝置的旅程打包清單儲存、雲端同步與旅伴共編功能。</li>
               <li>依據您選擇的目的地與日期查詢當地天氣預報、電壓與插座資訊（僅傳送地點座標與日期，不含個人身分資料）。</li>
+              <li>
+                <strong>行程文字解析</strong>：當您使用「貼行程產清單」功能時，系統會在送交 AI 補抽活動前自動遮罩護照號碼、身分證字號、電話與訂位代號；<strong>行程原文不會留存於伺服器或紀錄檔中</strong>，僅保存去識別化的內容雜湊與結構化打包訊號。
+              </li>
               <li>我們<strong>不會</strong>將您的個人資料出售、出租或交換給任何第三方廣告商。</li>
             </ul>
           </section>
