@@ -11,12 +11,36 @@ export type GuestCustomItem = {
   checked: boolean;
 };
 
+export type GuestSnapshotItem = {
+  id: string;
+  baseName: string;
+  itemId: string | null;
+  customName: string | null;
+  categoryId: string | null;
+  note: string;
+  tags: string[];
+  quantity: number;
+  affiliateUrl: string | null;
+  affiliateButtonText: string;
+  guideUrl: string | null;
+};
+
+export type GuestSnapshotBag = {
+  id: string;
+  name: string;
+  type: string;
+  color: string;
+  parentBagId: string | null;
+  items: GuestSnapshotItem[];
+};
+
 export type GuestPackState = {
   started: boolean;
   checkedIds: string[];
   qtyOverrides: Record<string, number>;
   customItems: GuestCustomItem[];
   knownTemplateIds: string[];
+  snapshotBags?: GuestSnapshotBag[];
 };
 
 const STORAGE_PREFIX = "ezpakku-guest-pack:";
@@ -53,6 +77,9 @@ export function loadGuestPack(token: string): GuestPackState | null {
       knownTemplateIds: Array.isArray(parsed.knownTemplateIds)
         ? parsed.knownTemplateIds.filter((x) => typeof x === "string")
         : [],
+      snapshotBags: Array.isArray(parsed.snapshotBags)
+        ? (parsed.snapshotBags as GuestSnapshotBag[])
+        : undefined,
     };
   } catch {
     return null;
@@ -95,6 +122,7 @@ export function diffGuestTemplate(
 export function syncGuestTemplate(
   state: GuestPackState,
   currentTemplateIds: readonly string[],
+  nextSnapshotBags?: GuestSnapshotBag[],
 ): GuestPackState {
   const currentSet = new Set(currentTemplateIds);
   const customIdSet = new Set(state.customItems.map((item) => item.id));
@@ -107,5 +135,6 @@ export function syncGuestTemplate(
     checkedIds: state.checkedIds.filter((id) => currentSet.has(id) || customIdSet.has(id)),
     qtyOverrides: nextQtyOverrides,
     knownTemplateIds: Array.from(currentSet),
+    snapshotBags: nextSnapshotBags ?? state.snapshotBags,
   };
 }

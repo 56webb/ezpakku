@@ -389,6 +389,7 @@ export async function createJourneyOnCloud(
         custom_name: item.customName,
         category_id: item.categoryId,
         bag_key: bagKeyById.get(item.bagId) ?? "bag-0",
+        is_checked: Boolean(item.isChecked),
         sort_order: index,
         tags: item.tags,
         note: encodeNoteWithQuantity(item.note, item.quantity),

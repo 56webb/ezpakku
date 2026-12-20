@@ -328,6 +328,10 @@ export function ShareScreen({ token }: { token: string }) {
       started: true,
       knownTemplateIds:
         prev.knownTemplateIds.length > 0 ? prev.knownTemplateIds : currentTemplateIds,
+      snapshotBags:
+        prev.snapshotBags && prev.snapshotBags.length > 0
+          ? prev.snapshotBags
+          : (readOnlyView?.bags ?? []),
     }));
   }
 
@@ -404,18 +408,28 @@ export function ShareScreen({ token }: { token: string }) {
 
   const isGuestPacking = Boolean(guestPack?.started);
 
+  // 導遊更新範本後、團員尚未點擊「同步更新」前，維持舊版清單快照避免畫面突變造成困惑
+  const displayedBags: ShareDisplayBag[] = useMemo(() => {
+    if (!readOnlyView) return [];
+    if (isGuestPacking && templateDiff.hasChanges && guestPack?.snapshotBags?.length) {
+      return guestPack.snapshotBags as ShareDisplayBag[];
+    }
+    return readOnlyView.bags;
+  }, [guestPack?.snapshotBags, isGuestPacking, readOnlyView, templateDiff.hasChanges]);
+
   const guestProgress = useMemo(() => {
     if (!readOnlyView || !guestPack) return { checked: 0, total: 0 };
     const checkedSet = new Set(guestPack.checkedIds);
-    const tplTotal = currentTemplateIds.length;
-    const tplChecked = currentTemplateIds.filter((id) => checkedSet.has(id)).length;
+    const displayedIds = displayedBags.flatMap((bag) => bag.items.map((item) => item.id));
+    const tplTotal = displayedIds.length;
+    const tplChecked = displayedIds.filter((id) => checkedSet.has(id)).length;
     const customTotal = guestPack.customItems.length;
     const customChecked = guestPack.customItems.filter((item) => item.checked).length;
     return {
       checked: tplChecked + customChecked,
       total: tplTotal + customTotal,
     };
-  }, [currentTemplateIds, guestPack, readOnlyView]);
+  }, [displayedBags, guestPack, readOnlyView]);
 
   const isEditableShare = localShare?.permission === "editable" || remote?.permission === "editable";
   const headerTitle =
@@ -551,7 +565,11 @@ export function ShareScreen({ token }: { token: string }) {
             <button
               type="button"
               data-testid="sync-guest-template"
-              onClick={() => updateGuestPack((prev) => syncGuestTemplate(prev, currentTemplateIds))}
+              onClick={() =>
+                updateGuestPack((prev) =>
+                  syncGuestTemplate(prev, currentTemplateIds, readOnlyView.bags),
+                )
+              }
               className="wire-btn !min-h-[34px] !px-3 !py-1 !text-xs"
             >
               同步更新
@@ -574,7 +592,7 @@ export function ShareScreen({ token }: { token: string }) {
         {readOnlyView ? (
           <>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {readOnlyView.bags.map((bag) => {
+              {displayedBags.map((bag) => {
                 const bagCustomItems = isGuestPacking
                   ? (guestPack?.customItems ?? []).filter((entry) => entry.bagId === bag.id)
                   : [];
@@ -862,7 +880,7 @@ export function ShareScreen({ token }: { token: string }) {
             if (!readOnlyView) return;
 
             const bagIndexById = new Map<string, number>();
-            readOnlyView.bags.forEach((bag, idx) => bagIndexById.set(bag.id, idx));
+            displayedBags.forEach((bag, idx) => bagIndexById.set(bag.id, idx));
             const baseCategories = store.state.categories.length
               ? store.state.categories
               : systemCategories;
@@ -870,7 +888,7 @@ export function ShareScreen({ token }: { token: string }) {
               baseCategories[0]?.id ?? "10000000-0000-4000-8000-000000000006";
 
             const checkedSet = new Set(guestPack?.checkedIds ?? []);
-            const templateItems = readOnlyView.bags.flatMap((bag, bagIndex) =>
+            const templateItems = displayedBags.flatMap((bag, bagIndex) =>
               bag.items.map((item) => {
                 const finalQty = isGuestPacking
                   ? (guestPack?.qtyOverrides[item.id] ?? item.quantity)
@@ -909,7 +927,7 @@ export function ShareScreen({ token }: { token: string }) {
               purpose: readOnlyView.purpose || "",
               startDate: copyDate,
               mode: "detail",
-              bags: readOnlyView.bags.map((bag) => ({
+              bags: displayedBags.map((bag) => ({
                 name: bag.name,
                 type: bag.type,
                 color: bag.color,
