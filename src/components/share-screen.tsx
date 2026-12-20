@@ -657,30 +657,6 @@ export function ShareScreen({ token }: { token: string }) {
                               </div>
 
                               <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-                                {isGuestPacking ? (
-                                  <div className="inline-flex items-center rounded-full border border-[var(--line)] bg-[var(--paper)]">
-                                    <button
-                                      type="button"
-                                      aria-label={`減少 ${item.baseName} 數量`}
-                                      onClick={() => stepGuestQuantity(item.id, item.quantity, -1)}
-                                      className="flex h-8 w-8 items-center justify-center text-xs font-black text-[var(--ink-soft)] hover:text-[var(--ink)]"
-                                    >
-                                      −
-                                    </button>
-                                    <span className="tabular min-w-[20px] text-center text-xs font-bold text-[var(--ink)]">
-                                      {qty}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      aria-label={`增加 ${item.baseName} 數量`}
-                                      onClick={() => stepGuestQuantity(item.id, item.quantity, 1)}
-                                      className="flex h-8 w-8 items-center justify-center text-xs font-black text-[var(--ink-soft)] hover:text-[var(--ink)]"
-                                    >
-                                      ＋
-                                    </button>
-                                  </div>
-                                ) : null}
-
                                 {safeAffHref ? (
                                   <a
                                     href={safeAffHref}
@@ -718,6 +694,29 @@ export function ShareScreen({ token }: { token: string }) {
                                   >
                                     <span>看介紹 ↗</span>
                                   </a>
+                                ) : null}
+                                {isGuestPacking ? (
+                                  <div className="inline-flex items-center rounded-full border border-[var(--line)] bg-[var(--paper)]">
+                                    <button
+                                      type="button"
+                                      aria-label={`減少 ${item.baseName} 數量`}
+                                      onClick={() => stepGuestQuantity(item.id, item.quantity, -1)}
+                                      className="flex h-8 w-8 items-center justify-center text-xs font-black text-[var(--ink-soft)] hover:text-[var(--ink)]"
+                                    >
+                                      −
+                                    </button>
+                                    <span className="tabular min-w-[20px] text-center text-xs font-bold text-[var(--ink)]">
+                                      {qty}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      aria-label={`增加 ${item.baseName} 數量`}
+                                      onClick={() => stepGuestQuantity(item.id, item.quantity, 1)}
+                                      className="flex h-8 w-8 items-center justify-center text-xs font-black text-[var(--ink-soft)] hover:text-[var(--ink)]"
+                                    >
+                                      ＋
+                                    </button>
+                                  </div>
                                 ) : null}
                               </div>
                             </div>
