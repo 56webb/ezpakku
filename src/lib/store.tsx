@@ -22,6 +22,8 @@ import {
   restoreJourneyItem,
   setBagPackedIntoParent,
   setBagSealed,
+  disableShare,
+  rotateShareToken,
   setSharePermission,
   togglePacked,
   travelDays,
@@ -44,11 +46,13 @@ import { touchJourneyUpdatedAt } from "@/lib/sync/bundle";
 import {
   createJourneyOnCloud,
   deleteJourneyOnCloud,
+  disableShareOnCloud,
   flushOutbox,
   grantPointsOnCloud,
   openShareOnCloud,
   pullCloudIntoState,
   pushJourneyBundle,
+  rotateShareTokenOnCloud,
   setJourneyItemCheckedOnCloud,
   setSharePermissionOnCloud,
 } from "@/lib/sync/cloud";
@@ -101,6 +105,12 @@ type StoreValue = {
     journeyId: string,
     permission: SharePermission,
   ) => Promise<{ ok: true; token: string } | { ok: false; reason: string }>;
+  rotateShareCloud: (
+    journeyId: string,
+  ) => Promise<{ ok: true; token: string } | { ok: false; reason: string }>;
+  disableShareCloud: (
+    journeyId: string,
+  ) => Promise<{ ok: true } | { ok: false; reason: string }>;
   acceptShare: (token: string) => ReturnType<typeof openShare>;
   acceptShareCloud: (
     token: string,
@@ -651,10 +661,21 @@ function createStoreValue(state: AppState, cloudBootstrapping: boolean): StoreVa
       }
       return result;
     },
-    updateMeta: (journeyId, patch) =>
-      applyJourneyMutation(user?.id ?? null, journeyId, (current, userId) =>
+    updateMeta: (journeyId, patch) => {
+      const result = applyJourneyMutation(user?.id ?? null, journeyId, (current, userId) =>
         updateJourneyMeta(current, userId, resolveCurrentJourneyId(journeyId), patch),
-      ),
+      );
+      if (
+        result.ok &&
+        (patch.name !== undefined ||
+          patch.location !== undefined ||
+          patch.startDate !== undefined ||
+          patch.days !== undefined)
+      ) {
+        void syncScheduler.flush(resolveCurrentJourneyId(journeyId));
+      }
+      return result;
+    },
     createBag: (journeyId, bag) =>
       applyJourneyMutation(user?.id ?? null, journeyId, (current, userId) =>
         addBag(current, userId, resolveCurrentJourneyId(journeyId), bag),
@@ -832,6 +853,78 @@ function createStoreValue(state: AppState, cloudBootstrapping: boolean): StoreVa
       const local = apply(user.id, (current, userId) => setSharePermission(current, userId, journeyId, permission));
       if (!local.ok) return { ok: false, reason: local.reason };
       return { ok: true, token: local.token };
+    },
+    rotateShareCloud: async (rawJourneyId) => {
+      if (!user) return { ok: false, reason: "請先登入" };
+      const journeyId = resolveCurrentJourneyId(rawJourneyId);
+      if (isSupabaseConfigured() && !user.id.startsWith("demo-")) {
+        const remote = await rotateShareTokenOnCloud(journeyId, user.id);
+        if (!remote.ok) {
+          return {
+            ok: false,
+            reason: remote.reason.includes("登入憑證")
+              ? remote.reason
+              : formatFriendlySyncError(remote.reason),
+          };
+        }
+        updateAppState((current) => {
+          const existing = current.shares.find((s) => s.journeyId === journeyId);
+          return existing
+            ? {
+                ...current,
+                shares: current.shares.map((s) =>
+                  s.id === existing.id ? { ...s, token: remote.token } : s,
+                ),
+              }
+            : {
+                ...current,
+                shares: [
+                  ...current.shares,
+                  {
+                    id: crypto.randomUUID(),
+                    journeyId,
+                    token: remote.token,
+                    permission: "read_only",
+                    createdBy: user.id,
+                  },
+                ],
+              };
+        });
+        return { ok: true, token: remote.token };
+      }
+      const local = apply(user.id, (current, userId) =>
+        rotateShareToken(current, userId, journeyId),
+      );
+      if (!local.ok) return { ok: false, reason: local.reason };
+      return { ok: true, token: local.token };
+    },
+    disableShareCloud: async (rawJourneyId) => {
+      if (!user) return { ok: false, reason: "請先登入" };
+      const journeyId = resolveCurrentJourneyId(rawJourneyId);
+      if (isSupabaseConfigured() && !user.id.startsWith("demo-")) {
+        const remote = await disableShareOnCloud(journeyId, user.id);
+        if (!remote.ok) {
+          return {
+            ok: false,
+            reason: remote.reason.includes("登入憑證")
+              ? remote.reason
+              : formatFriendlySyncError(remote.reason),
+          };
+        }
+        updateAppState((current) => {
+          const existing = current.shares.find((s) => s.journeyId === journeyId);
+          if (!existing) return current;
+          return {
+            ...current,
+            shares: current.shares.filter((s) => s.id !== existing.id),
+            shareMembers: current.shareMembers.filter((m) => m.shareId !== existing.id),
+          };
+        });
+        return { ok: true };
+      }
+      const local = apply(user.id, (current, userId) => disableShare(current, userId, journeyId));
+      if (!local.ok) return { ok: false, reason: local.reason };
+      return { ok: true };
     },
     acceptShare: (token) => apply(user?.id ?? null, (current, userId) => openShare(current, userId, token)),
     acceptShareCloud: async (token) => {

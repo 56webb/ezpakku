@@ -574,6 +574,55 @@ export async function setSharePermissionOnCloud(
   return { ok: true, token: data };
 }
 
+/** 重設分享 token，舊連結立即失效。 */
+export async function rotateShareTokenOnCloud(
+  journeyId: string,
+  sessionUserId?: string | null,
+): Promise<{ ok: true; token: string } | { ok: false; reason: string }> {
+  if (!isSupabaseConfigured() || !sessionUserId || isDemoUserId(sessionUserId)) {
+    return { ok: false, reason: "local_only" };
+  }
+  const session = await ensureCloudSession();
+  if (!session.ok) {
+    return { ok: false, reason: "登入憑證已過期，請重新登入後再重設連結" };
+  }
+  const { data, error } = await session.supabase.rpc("rotate_share_token", {
+    p_journey_id: journeyId,
+  });
+  if (error) {
+    if (/permission denied|42501|not authenticated|jwt/i.test(error.message)) {
+      return { ok: false, reason: "登入憑證已過期，請重新登入後再重設連結" };
+    }
+    return { ok: false, reason: error.message };
+  }
+  if (typeof data !== "string" || !data) return { ok: false, reason: "雲端未回傳新的分享代碼" };
+  return { ok: true, token: data };
+}
+
+/** 停用分享連結，不影響團員已儲存的副本。 */
+export async function disableShareOnCloud(
+  journeyId: string,
+  sessionUserId?: string | null,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (!isSupabaseConfigured() || !sessionUserId || isDemoUserId(sessionUserId)) {
+    return { ok: false, reason: "local_only" };
+  }
+  const session = await ensureCloudSession();
+  if (!session.ok) {
+    return { ok: false, reason: "登入憑證已過期，請重新登入後再停用連結" };
+  }
+  const { error } = await session.supabase.rpc("disable_share", {
+    p_journey_id: journeyId,
+  });
+  if (error) {
+    if (/permission denied|42501|not authenticated|jwt/i.test(error.message)) {
+      return { ok: false, reason: "登入憑證已過期，請重新登入後再停用連結" };
+    }
+    return { ok: false, reason: error.message };
+  }
+  return { ok: true };
+}
+
 /** 透過雲端 RPC 加入共編或檢視分享清單。 */
 export async function openShareOnCloud(
   token: string,

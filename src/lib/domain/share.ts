@@ -68,3 +68,66 @@ export function openShare(
     },
   };
 }
+
+export function rotateShareToken(
+  state: AppState,
+  userId: string,
+  journeyId: string,
+): Result<{ state: AppState; token: string }> {
+  const journey = state.journeys.find((entry) => entry.id === journeyId);
+  if (!journey) return { ok: false, reason: "找不到清單" };
+  if (journey.ownerId !== userId) return { ok: false, reason: "只有建立者能重設分享連結" };
+
+  const newToken = crypto.randomUUID().replaceAll("-", "");
+  const existing = state.shares.find((share) => share.journeyId === journeyId);
+  if (!existing) {
+    return {
+      ok: true,
+      token: newToken,
+      state: {
+        ...state,
+        shares: [
+          ...state.shares,
+          {
+            id: crypto.randomUUID(),
+            journeyId,
+            token: newToken,
+            permission: "read_only",
+            createdBy: userId,
+          },
+        ],
+      },
+    };
+  }
+  return {
+    ok: true,
+    token: newToken,
+    state: {
+      ...state,
+      shares: state.shares.map((share) =>
+        share.id === existing.id ? { ...share, token: newToken } : share,
+      ),
+    },
+  };
+}
+
+export function disableShare(
+  state: AppState,
+  userId: string,
+  journeyId: string,
+): Result<{ state: AppState }> {
+  const journey = state.journeys.find((entry) => entry.id === journeyId);
+  if (!journey) return { ok: false, reason: "找不到清單" };
+  if (journey.ownerId !== userId) return { ok: false, reason: "只有建立者能停用分享連結" };
+
+  const existing = state.shares.find((share) => share.journeyId === journeyId);
+  if (!existing) return { ok: true, state };
+  return {
+    ok: true,
+    state: {
+      ...state,
+      shares: state.shares.filter((share) => share.id !== existing.id),
+      shareMembers: state.shareMembers.filter((member) => member.shareId !== existing.id),
+    },
+  };
+}

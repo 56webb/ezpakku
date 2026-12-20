@@ -112,7 +112,7 @@ export function commitJourney(
         customName: row.customName?.trim() || null,
         categoryId: row.categoryId,
         bagId: bagIds[row.bagIndex],
-        isChecked: false,
+        isChecked: Boolean(row.isChecked),
         sortOrder: index,
         tags: row.tags ?? [],
         note: row.note ?? "",

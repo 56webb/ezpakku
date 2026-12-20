@@ -145,6 +145,7 @@ export type NewJourneyInput = {
     tags?: string[];
     note?: string;
     quantity?: number;
+    isChecked?: boolean;
   }[];
 };
 

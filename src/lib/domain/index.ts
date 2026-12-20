@@ -29,4 +29,9 @@ export {
   updateItemNote,
   updateItemQuantity,
 } from "@/lib/domain/bags-items";
-export { setSharePermission, openShare } from "@/lib/domain/share";
+export {
+  disableShare,
+  openShare,
+  rotateShareToken,
+  setSharePermission,
+} from "@/lib/domain/share";

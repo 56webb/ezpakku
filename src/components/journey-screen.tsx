@@ -131,7 +131,9 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
 
   const [shareOpen, setShareOpen] = useState(false);
   const [shareUrl, setShareUrl] = useState("");
-  const [shareBusy, setShareBusy] = useState<"read_only" | "editable" | null>(null);
+  const [shareBusy, setShareBusy] = useState<"read_only" | "editable" | "rotate" | "disable" | null>(
+    null,
+  );
   const [shareError, setShareError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsError, setSettingsError] = useState("");
@@ -502,6 +504,43 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
       void copyToClipboard(url, "已更新分享權限並複製連結");
     } catch {
       setShareError("暫時無法產生分享連結，請確認網路連線後再試");
+    } finally {
+      setShareBusy(null);
+    }
+  }
+
+  async function rotateShareLink() {
+    setShareBusy("rotate");
+    setShareError("");
+    try {
+      const result = await store.rotateShareCloud(journeyId);
+      if (!result.ok) {
+        setShareError(result.reason);
+        return;
+      }
+      const url = `${window.location.origin}/share/${result.token}`;
+      setShareUrl(url);
+      void copyToClipboard(url, "已重設連結並複製新網址（舊連結已失效）");
+    } catch {
+      setShareError("暫時無法重設分享連結，請確認網路連線後再試");
+    } finally {
+      setShareBusy(null);
+    }
+  }
+
+  async function disableShareLink() {
+    setShareBusy("disable");
+    setShareError("");
+    try {
+      const result = await store.disableShareCloud(journeyId);
+      if (!result.ok) {
+        setShareError(result.reason);
+        return;
+      }
+      setShareUrl("");
+      showToast("已停用分享連結（團員已儲存的副本不受影響）");
+    } catch {
+      setShareError("暫時無法停用分享連結，請確認網路連線後再試");
     } finally {
       setShareBusy(null);
     }
@@ -2167,10 +2206,10 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
           {owner ? (
             <div className="space-y-2.5 border-t border-[var(--line-soft)] pt-3">
               <p className="text-xs font-extrabold text-[var(--ink)]">
-                雲端即時連結{share ? `（目前：${share.permission === "read_only" ? "唯讀" : "可編輯"}）` : ""}
+                團員／旅伴分享連結{share ? `（目前：${share.permission === "read_only" ? "團員打包／唯讀" : "可編輯共編"}）` : ""}
               </p>
               <p className="text-xs leading-5 text-[var(--ink-soft)]">
-                同一條連結，切換權限會即時生效（改為唯讀將移除其他共編者），不會發送通知。
+                產生「團員連結」後，團員免登入即可瀏覽清單、各自打勾打包或存成自己的副本；切換為唯讀將移除其他共編者。
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -2180,7 +2219,7 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                   className="wire-btn !text-xs"
                   onClick={() => publish("read_only")}
                 >
-                  {shareBusy === "read_only" ? "產生中…" : "產生唯讀連結"}
+                  {shareBusy === "read_only" ? "產生中…" : "產生團員連結"}
                 </button>
                 <button
                   type="button"
@@ -2206,21 +2245,43 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
                 </div>
               ) : null}
               {activeShareLink ? (
-                <div className="flex gap-2 pt-1">
-                  <input
-                    data-testid="share-url"
-                    readOnly
-                    value={activeShareLink}
-                    className="min-h-[40px] flex-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-xs font-mono"
-                  />
-                  <button
-                    type="button"
-                    className="wire-btn shrink-0 !min-h-[40px] !px-3 !text-xs"
-                    onClick={() => void copyToClipboard(activeShareLink, "已複製分享連結")}
-                  >
-                    <IconCopy size={14} />
-                    <span>複製</span>
-                  </button>
+                <div className="space-y-2 pt-1">
+                  <div className="flex gap-2">
+                    <input
+                      data-testid="share-url"
+                      readOnly
+                      value={activeShareLink}
+                      className="min-h-[40px] flex-1 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 text-xs font-mono"
+                    />
+                    <button
+                      type="button"
+                      className="wire-btn shrink-0 !min-h-[40px] !px-3 !text-xs"
+                      onClick={() => void copyToClipboard(activeShareLink, "已複製分享連結")}
+                    >
+                      <IconCopy size={14} />
+                      <span>複製</span>
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      data-testid="share-rotate"
+                      disabled={Boolean(shareBusy)}
+                      className="wire-btn !min-h-[36px] !text-xs"
+                      onClick={() => void rotateShareLink()}
+                    >
+                      {shareBusy === "rotate" ? "重設中…" : "重設連結（舊連結失效）"}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="share-disable"
+                      disabled={Boolean(shareBusy)}
+                      className="wire-btn !min-h-[36px] !text-xs text-[#9b2c2c]"
+                      onClick={() => void disableShareLink()}
+                    >
+                      {shareBusy === "disable" ? "停用中…" : "停用連結"}
+                    </button>
+                  </div>
                 </div>
               ) : null}
             </div>
