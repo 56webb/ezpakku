@@ -19,6 +19,7 @@ import type {
   Journey,
   JourneyCategory,
   JourneyItem,
+  JourneyItinerary,
   ListMode,
   SharePermission,
   User,
@@ -36,6 +37,7 @@ type DbJourney = {
   mode: ListMode;
   created_at: string;
   updated_at: string;
+  itinerary?: JourneyItinerary | null;
 };
 
 type DbBag = {
@@ -201,6 +203,7 @@ export async function pullCloudIntoState(state: AppState, userId: string): Promi
     mode: journey.mode,
     createdAt: journey.created_at,
     updatedAt: journey.updated_at,
+    ...(journey.itinerary?.days?.length ? { itinerary: journey.itinerary } : {}),
   }));
 
   // 保留示範帳旅程與尚未成功上雲的本機新旅程（kind="create"），防止網路中斷時被洗白
@@ -395,6 +398,7 @@ export async function createJourneyOnCloud(
         note: encodeNoteWithQuantity(item.note, item.quantity),
       };
     }),
+    p_itinerary: journey.itinerary ?? null,
   });
 
   const { data, error } = await supabase.rpc("create_journey", buildArgs());

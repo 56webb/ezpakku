@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
+import { fetchAgencyItineraryText } from "@/lib/itinerary/agency-fetch";
 import {
   maskSensitiveInfo,
   normalizeItineraryText,
@@ -22,6 +23,19 @@ function getClientIp(request: Request): string {
   const xff = request.headers.get("x-forwarded-for");
   if (xff) return xff.split(",")[0]?.trim() || "unknown";
   return request.headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+function stripRawDays(parsed: ParsedItinerary): ParsedItinerary {
+  return {
+    ...parsed,
+    days: parsed.days.map((d) => ({
+      day_no: d.day_no,
+      title_route: d.title_route.slice(0, 140),
+      meals: d.meals.slice(0, 140),
+      hotel: d.hotel.slice(0, 100),
+      raw: "",
+    })),
+  };
 }
 
 async function checkAndIncrementRateLimit(
@@ -71,23 +85,27 @@ async function checkAndIncrementRateLimit(
 }
 
 export async function POST(request: Request) {
-  let body: { text?: unknown };
+  let body: { text?: unknown; url?: unknown };
   try {
-    body = (await request.json()) as { text?: unknown };
+    body = (await request.json()) as { text?: unknown; url?: unknown };
   } catch {
     return NextResponse.json({ ok: false, reason: "請傳入正確的 JSON 格式" }, { status: 400 });
   }
 
-  const rawText = typeof body.text === "string" ? body.text : "";
-  const trimmed = rawText.trim();
-  if (!trimmed) {
-    return NextResponse.json({ ok: false, reason: "請貼上旅行團行程文字" }, { status: 400 });
+  const rawUrl = typeof body.url === "string" ? body.url.trim() : "";
+  const rawTextInput = typeof body.text === "string" ? body.text.trim() : "";
+
+  if (!rawUrl && !rawTextInput) {
+    return NextResponse.json(
+      { ok: false, reason: "請貼上旅行社行程網址或行程文字" },
+      { status: 400 },
+    );
   }
-  if (trimmed.length > MAX_TEXT_LENGTH) {
+  if (!rawUrl && rawTextInput.length > MAX_TEXT_LENGTH) {
     return NextResponse.json(
       {
         ok: false,
-        reason: `行程文字超過 ${MAX_TEXT_LENGTH.toLocaleString()} 字元上限（目前 ${trimmed.length.toLocaleString()} 字），請分段貼上或刪除重複注意事項。`,
+        reason: `行程文字超過 ${MAX_TEXT_LENGTH.toLocaleString()} 字元上限（目前 ${rawTextInput.length.toLocaleString()} 字），請分段貼上或刪除重複注意事項。`,
       },
       { status: 400 },
     );
@@ -123,6 +141,29 @@ export async function POST(request: Request) {
     );
   }
 
+  // 若來源為網址：僅限台灣旅行社白名單安全抓取；失敗時回傳 fallbackToText 讓前端退回貼文字
+  let trimmed = rawTextInput;
+  let sourceUrl: string | null = null;
+  let sourceAgency: string | null = null;
+
+  if (rawUrl) {
+    const fetched = await fetchAgencyItineraryText(rawUrl);
+    if (!fetched.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: fetched.reason,
+          fallbackToText: fetched.fallbackToText,
+          remaining: rateCheck.remaining,
+        },
+        { status: 422 },
+      );
+    }
+    trimmed = fetched.text;
+    sourceUrl = fetched.finalUrl;
+    sourceAgency = fetched.agency.name;
+  }
+
   // 正規化＋隱私遮罩，並以 SHA-256 hash 去重（快取與 log 絕不存原文）
   const maskedNormalized = maskSensitiveInfo(normalizeItineraryText(trimmed));
   const textHash = createHash("sha256").update(maskedNormalized).digest("hex");
@@ -153,7 +194,9 @@ export async function POST(request: Request) {
         ok: true,
         cached: true,
         remaining: rateCheck.remaining,
-        parsed: cached.result as ParsedItinerary,
+        sourceUrl,
+        sourceAgency,
+        parsed: stripRawDays(cached.result as ParsedItinerary),
       });
     }
   } catch {
@@ -202,14 +245,16 @@ export async function POST(request: Request) {
     }
   }
 
-  // 寫入 hash 快取與監控統計（僅存 hash 與結果，不存原文）
+  const sanitizedParsed = stripRawDays(parsed);
+
+  // 寫入 hash 快取與監控統計（僅存 hash 與結構化結果，絕不存原文）
   try {
     const admin = createAdminClient();
     await admin.from("itinerary_parse_cache").upsert(
       {
         text_hash: textHash,
-        result: parsed,
-        source: parsed.degraded ? "rule" : "hybrid",
+        result: sanitizedParsed,
+        source: sanitizedParsed.degraded ? "rule" : "hybrid",
       },
       { onConflict: "text_hash" },
     );
@@ -222,10 +267,10 @@ export async function POST(request: Request) {
       {
         stat_date: today,
         parse_count: Number(stat?.parse_count ?? 0) + 1,
-        degraded_count: Number(stat?.degraded_count ?? 0) + (parsed.degraded ? 1 : 0),
+        degraded_count: Number(stat?.degraded_count ?? 0) + (sanitizedParsed.degraded ? 1 : 0),
         injection_count:
           Number(stat?.injection_count ?? 0) +
-          (parsed.degraded === "injection_suspected" ? 1 : 0),
+          (sanitizedParsed.degraded === "injection_suspected" ? 1 : 0),
         estimated_cost_usd: Number(stat?.estimated_cost_usd ?? 0) + costUsd,
       },
       { onConflict: "stat_date" },
@@ -235,13 +280,15 @@ export async function POST(request: Request) {
   }
 
   console.info(
-    `[itinerary-parse] hash=${textHash.slice(0, 12)} days=${parsed.duration_days} signals=${parsed.signals.length} degraded=${parsed.degraded ?? "none"} cost=${costUsd.toFixed(6)}`,
+    `[itinerary-parse] mode=${rawUrl ? "url" : "text"} agency=${sourceAgency ?? "none"} hash=${textHash.slice(0, 12)} days=${sanitizedParsed.duration_days} signals=${sanitizedParsed.signals.length} degraded=${sanitizedParsed.degraded ?? "none"} cost=${costUsd.toFixed(6)}`,
   );
 
   return NextResponse.json({
     ok: true,
     cached: false,
     remaining: rateCheck.remaining,
-    parsed,
+    sourceUrl,
+    sourceAgency,
+    parsed: sanitizedParsed,
   });
 }

@@ -301,10 +301,10 @@ export function HomeScreen() {
           >
             <div className="min-w-0">
               <p className="text-sm font-black text-[var(--accent-strong)]">
-                貼上旅行團行程，自動產生打包清單
+                貼上旅行社網址或行程文字，自動產出行程與打包清單
               </p>
               <p className="mt-0.5 text-xs font-medium text-[var(--ink-soft)]">
-                貼上社團／旅行社行程文字，自動抓雪地、溫泉、連泊訊號並附理由備註（導遊可接著發團員連結）
+                支援台灣常見旅行社官網網址或任何行程文字，自動整理每日行程重點與打包清單（導遊可接著發團員連結）
               </p>
             </div>
             <span className="shrink-0 rounded-full bg-[var(--accent)] px-3 py-1.5 text-xs font-extrabold text-white">

@@ -60,6 +60,7 @@ import {
 } from "@/components/icons";
 import { EsimSlimCard, useTravelGuides } from "@/components/esim-recommend-cards";
 import { HomeDepartureCard } from "@/components/home-departure-card";
+import { ItinerarySummaryCard } from "@/components/itinerary-summary-card";
 import {
   BagColorPicker,
   BagGlyph,
@@ -1187,6 +1188,9 @@ export function JourneyScreen({ journeyId: rawJourneyId }: { journeyId: string }
               compact
             />
           </section>
+
+          {/* 每日行程重點（預設收合，僅由行程匯入產生時顯示） */}
+          <ItinerarySummaryCard itinerary={journey.itinerary} />
 
           {/* 託運安檢警告（可點擊查看民航局 2026 規定詳情） */}
           {warnings.length > 0 ? (

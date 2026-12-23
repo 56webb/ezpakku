@@ -39,6 +39,20 @@ export type CatalogItem = {
   isActive: boolean;
 };
 
+export type JourneyItineraryDay = {
+  dayNo: number;
+  route: string;
+  meals?: string;
+  hotel?: string;
+  signals?: string[];
+};
+
+export type JourneyItinerary = {
+  sourceUrl?: string | null;
+  sourceAgency?: string | null;
+  days: JourneyItineraryDay[];
+};
+
 export type Journey = {
   id: string;
   ownerId: string;
@@ -52,6 +66,8 @@ export type Journey = {
   createdAt: string;
   /** ISO；雲端同步用。本機沒有時可缺。 */
   updatedAt?: string;
+  /** 結構化每日行前摘要（不存旅行社原文文案）。 */
+  itinerary?: JourneyItinerary | null;
 };
 
 export type Bag = {
@@ -147,6 +163,7 @@ export type NewJourneyInput = {
     quantity?: number;
     isChecked?: boolean;
   }[];
+  itinerary?: JourneyItinerary | null;
 };
 
 export type Result<T> = ({ ok: true } & T) | { ok: false; reason: string };

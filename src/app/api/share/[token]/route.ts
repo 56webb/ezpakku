@@ -5,7 +5,7 @@ import { decodeNoteWithQuantity } from "@/lib/quantity";
 import { isSafeExternalUrl, toSafeHref } from "@/lib/safe-url";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { systemItems } from "@/lib/seed";
-import type { BagType } from "@/lib/types";
+import type { BagType, JourneyItinerary } from "@/lib/types";
 
 export type PublicShareItem = {
   id: string;
@@ -47,6 +47,7 @@ export type PublicSharePayload =
         days: number;
         startDate: string;
         endDate: string;
+        itinerary?: JourneyItinerary | null;
       };
       bags: PublicShareBag[];
       progress: {
@@ -100,7 +101,7 @@ export async function GET(
     await Promise.all([
       admin
         .from("journeys")
-        .select("id, name, location, purpose, days, start_date, end_date")
+        .select("id, name, location, purpose, days, start_date, end_date, itinerary")
         .eq("id", share.journey_id)
         .maybeSingle(),
       admin
@@ -250,6 +251,7 @@ export async function GET(
         days: Number(journey.days ?? 1),
         startDate: (journey.start_date as string) || "",
         endDate: (journey.end_date as string) || "",
+        itinerary: (journey.itinerary as JourneyItinerary | null) ?? null,
       },
       bags: publicBags,
       progress: {

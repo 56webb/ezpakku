@@ -20,13 +20,17 @@ import { isIsoDate, todayISO } from "@/lib/dates";
 import { ownedJourneyCount, quoteCreate } from "@/lib/domain";
 import { systemCategories } from "@/lib/seed";
 import { useStore } from "@/lib/store";
-import type { BagType, NewJourneyInput } from "@/lib/types";
+import type { BagType, JourneyItinerary, NewJourneyInput } from "@/lib/types";
 import { BrandLockup } from "@/components/brand-logo";
 import { IconBolt, IconCheck, IconChevronLeft, IconPlus, IconTrash } from "@/components/icons";
+import { ItinerarySummaryCard } from "@/components/itinerary-summary-card";
 import { ErrorText, Phone } from "@/components/ui";
 
 const PENDING_IMPORT_KEY = "ezpakku-pending-import-v1";
 const MAX_CHARS = 20_000;
+
+const SUPPORTED_AGENCIES_HINT =
+  "雄獅、可樂、東南、五福、燦星、喜鴻、山富、鳳凰、易遊網、易飛網、長汎、良友、大興、百威、巨匠、晴天、加利利、誠翔、太一、華友、世邦、旅天下";
 
 const ZAO_SAMPLE_ITINERARY = `藏王樹冰冰雪奇緣・銀山溫泉山形 5 日
 出發日期：2027/01/14
@@ -58,10 +62,15 @@ DAY 5 仙台三井 OUTLET → 仙台空港 → 桃園機場
 export function ImportScreen() {
   const store = useStore();
   const router = useRouter();
+  const [inputMode, setInputMode] = useState<"url" | "text">("url");
+  const [agencyUrl, setAgencyUrl] = useState("");
   const [rawText, setRawText] = useState("");
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState("");
+  const [fallbackHint, setFallbackHint] = useState("");
   const [parsed, setParsed] = useState<ParsedItinerary | null>(null);
+  const [sourceUrl, setSourceUrl] = useState<string | null>(null);
+  const [sourceAgency, setSourceAgency] = useState<string | null>(null);
   const [signals, setSignals] = useState<ItinerarySignal[]>([]);
   const [destination, setDestination] = useState("");
   const [departureDate, setDepartureDate] = useState("");
@@ -123,35 +132,87 @@ export function ImportScreen() {
     );
   }, [days, effectiveSignals, inferredCountry, parsed]);
 
+  // 組裝結構化每日行程重點（供預覽與存入旅程）
+  const structuredItinerary: JourneyItinerary | null = useMemo(() => {
+    if (!parsed || parsed.days.length === 0) return null;
+    return {
+      sourceUrl,
+      sourceAgency,
+      days: parsed.days.slice(0, 30).map((d) => {
+        const daySignals = Array.from(
+          new Set(
+            effectiveSignals
+              .filter((s) => s.day_no === d.day_no)
+              .map((s) => SIGNAL_LABELS[s.type]),
+          ),
+        );
+        return {
+          dayNo: d.day_no,
+          route: d.title_route.slice(0, 140),
+          ...(d.meals ? { meals: d.meals.slice(0, 140) } : {}),
+          ...(d.hotel ? { hotel: d.hotel.slice(0, 100) } : {}),
+          ...(daySignals.length > 0 ? { signals: daySignals } : {}),
+        };
+      }),
+    };
+  }, [effectiveSignals, parsed, sourceAgency, sourceUrl]);
+
   async function handleParse() {
-    const trimmed = rawText.trim();
-    if (!trimmed) {
-      setError("請先貼上旅行團行程文字");
-      return;
-    }
-    if (trimmed.length > MAX_CHARS) {
-      setError(`超過 ${MAX_CHARS.toLocaleString()} 字元上限，請分段貼上`);
-      return;
-    }
-    setParsing(true);
     setError("");
+    setFallbackHint("");
+
+    const payloadBody =
+      inputMode === "url"
+        ? { url: agencyUrl.trim() }
+        : { text: rawText.trim() };
+
+    if (inputMode === "url") {
+      if (!agencyUrl.trim()) {
+        setError("請先貼上旅行社行程網址（https:// 開頭）");
+        return;
+      }
+    } else {
+      const trimmed = rawText.trim();
+      if (!trimmed) {
+        setError("請先貼上旅行團行程文字");
+        return;
+      }
+      if (trimmed.length > MAX_CHARS) {
+        setError(`超過 ${MAX_CHARS.toLocaleString()} 字元上限，請分段貼上`);
+        return;
+      }
+    }
+
+    setParsing(true);
     try {
       const res = await fetch("/api/itinerary/parse", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: trimmed }),
+        body: JSON.stringify(payloadBody),
       });
       const data = (await res.json()) as {
         ok: boolean;
         reason?: string;
+        fallbackToText?: boolean;
+        sourceUrl?: string | null;
+        sourceAgency?: string | null;
         parsed?: ParsedItinerary;
       };
       if (!res.ok || !data.ok || !data.parsed) {
-        setError(data.reason ?? "解析失敗，請稍後再試");
+        if (data.fallbackToText) {
+          setFallbackHint(
+            data.reason ?? "這個頁面無法直接讀取，已幫你切換到「貼上行程文字」，請全選複製行程內容貼入即可。",
+          );
+          setInputMode("text");
+        } else {
+          setError(data.reason ?? "解析失敗，請稍後再試");
+        }
         return;
       }
       const next = data.parsed;
       setParsed(next);
+      setSourceUrl(data.sourceUrl ?? null);
+      setSourceAgency(data.sourceAgency ?? null);
       setSignals(next.signals);
       setDestination(next.destination || "");
       setDepartureDate(next.departure_date ?? "");
@@ -259,6 +320,7 @@ export function ImportScreen() {
         collapseChecked: false,
       })),
       items: itemsPayload,
+      itinerary: structuredItinerary,
     };
   }
 
@@ -325,16 +387,20 @@ export function ImportScreen() {
         <section className="wire-card flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h1 className="text-lg font-black text-[var(--ink)]">貼上旅行團行程，自動產生打包清單</h1>
+              <h1 className="text-lg font-black text-[var(--ink)]">
+                貼上旅行社網址或行程文字，自動產出行程重點與打包清單
+              </h1>
               <p className="mt-0.5 text-xs leading-5 text-[var(--ink-soft)]">
-                每項物品都會附上「因為第 X 天有 Y」的提醒理由；產出後可一鍵產生團員連結。
+                自動整理每日行程重點與「因為第 X 天有 Y」的提醒理由；產出後可一鍵產生團員連結。
               </p>
             </div>
             <button
               type="button"
               onClick={() => {
+                setInputMode("text");
                 setRawText(ZAO_SAMPLE_ITINERARY);
                 setError("");
+                setFallbackHint("");
               }}
               className="wire-btn !min-h-[34px] !px-3 !text-xs"
             >
@@ -343,28 +409,89 @@ export function ImportScreen() {
             </button>
           </div>
 
-          <textarea
-            value={rawText}
-            onChange={(event) => setRawText(event.target.value)}
-            maxLength={MAX_CHARS}
-            rows={8}
-            placeholder="請直接貼上旅行社行程文字（支援 DAY 1 / 第1天、餐食、住宿與注意事項，上限 20,000 字）…"
-            className="w-full rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-3.5 text-sm leading-6 outline-none focus:border-[var(--accent)] focus:bg-white"
-          />
-
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
-            <span>
-              字數：{rawText.length.toLocaleString()} / {MAX_CHARS.toLocaleString()}（貼上文字僅供當次解析，不留存原文）
-            </span>
+          {/* 雙模式切換：旅行社網址（白名單） / 貼上行程文字 */}
+          <div className="pack-tabs" role="tablist" aria-label="匯入方式">
             <button
               type="button"
-              disabled={parsing || !rawText.trim()}
-              onClick={() => void handleParse()}
-              className="wire-btn wire-btn-primary !min-h-[42px] !px-5"
+              role="tab"
+              aria-selected={inputMode === "url"}
+              className={inputMode === "url" ? "is-active" : undefined}
+              onClick={() => {
+                setInputMode("url");
+                setError("");
+              }}
             >
-              {parsing ? "解析中…" : "解析行程訊號"}
+              貼旅行社網址
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={inputMode === "text"}
+              className={inputMode === "text" ? "is-active" : undefined}
+              onClick={() => {
+                setInputMode("text");
+                setError("");
+              }}
+            >
+              貼上行程文字（所有網站適用）
             </button>
           </div>
+
+          {fallbackHint ? (
+            <div className="rounded-2xl border border-[#e6c98e] bg-[var(--gold-soft)]/80 px-3.5 py-2.5 text-xs font-bold leading-5 text-[#7c5310]">
+              {fallbackHint}
+            </div>
+          ) : null}
+
+          {inputMode === "url" ? (
+            <div className="flex flex-col gap-2">
+              <input
+                type="url"
+                value={agencyUrl}
+                onChange={(event) => setAgencyUrl(event.target.value)}
+                placeholder="https://travel.liontravel.com/detail?NormGroupID=..."
+                className="min-h-[44px] w-full rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-3.5 text-sm outline-none focus:border-[var(--accent)] focus:bg-white"
+              />
+              <p className="text-[11px] leading-5 text-[var(--ink-muted)]">
+                目前網址解析僅開放台灣常見旅行社官網（{SUPPORTED_AGENCIES_HINT}）。若該網頁有防讀取保護或為其他網站，請改用「貼上行程文字」。
+              </p>
+              <div className="flex items-center justify-end">
+                <button
+                  type="button"
+                  disabled={parsing || !agencyUrl.trim()}
+                  onClick={() => void handleParse()}
+                  className="wire-btn wire-btn-primary !min-h-[42px] !px-5"
+                >
+                  {parsing ? "讀取與解析中…" : "讀取行程並解析"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <textarea
+                value={rawText}
+                onChange={(event) => setRawText(event.target.value)}
+                maxLength={MAX_CHARS}
+                rows={8}
+                placeholder="請直接貼上旅行社或自由行行程文字（支援 DAY 1 / 第1天、餐食、住宿與注意事項，上限 20,000 字）…"
+                className="w-full rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-3.5 text-sm leading-6 outline-none focus:border-[var(--accent)] focus:bg-white"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
+                <span>
+                  字數：{rawText.length.toLocaleString()} / {MAX_CHARS.toLocaleString()}（原文僅供當次解析，不留存）
+                </span>
+                <button
+                  type="button"
+                  disabled={parsing || !rawText.trim()}
+                  onClick={() => void handleParse()}
+                  className="wire-btn wire-btn-primary !min-h-[42px] !px-5"
+                >
+                  {parsing ? "解析中…" : "解析行程訊號"}
+                </button>
+              </div>
+            </>
+          )}
 
           <ErrorText>{error}</ErrorText>
         </section>
@@ -376,6 +503,9 @@ export function ImportScreen() {
                 偵測到行程中含特殊指令格式，已自動切換為安全純規則模式解析。
               </div>
             ) : null}
+
+            {/* 每日行程重點預覽（建立後會一併存進旅程與團員分享頁） */}
+            <ItinerarySummaryCard itinerary={structuredItinerary} defaultOpen />
 
             {/* 補填目的地與出發日 */}
             <section className="wire-card flex flex-col gap-3">
@@ -574,7 +704,11 @@ export function ImportScreen() {
                 className="wire-btn wire-btn-primary w-full"
               >
                 <IconCheck size={16} />
-                <span>{store.user ? "建立打包清單（可接著產生團員連結）" : "登入並建立打包清單"}</span>
+                <span>
+                  {store.user
+                    ? "建立行程重點與打包清單（可接著產生團員連結）"
+                    : "登入並建立行程重點與打包清單"}
+                </span>
               </button>
             </section>
           </>

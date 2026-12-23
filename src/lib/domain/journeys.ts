@@ -66,6 +66,7 @@ export function commitJourney(
     endDate: addDays(input.startDate, input.days - 1),
     mode: input.mode,
     createdAt,
+    ...(input.itinerary?.days?.length ? { itinerary: input.itinerary } : {}),
   };
 
   const next: AppState = {

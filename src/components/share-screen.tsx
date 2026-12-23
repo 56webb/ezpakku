@@ -20,9 +20,10 @@ import { isSafeExternalUrl, toSafeHref } from "@/lib/safe-url";
 import { systemCategories } from "@/lib/seed";
 import { useStore } from "@/lib/store";
 import { trackGuideClick } from "@/lib/track-click";
-import type { BagType } from "@/lib/types";
+import type { BagType, JourneyItinerary } from "@/lib/types";
 import { BrandLockup } from "@/components/brand-logo";
 import { HomeDepartureCard } from "@/components/home-departure-card";
+import { ItinerarySummaryCard } from "@/components/itinerary-summary-card";
 import { IconCheck, IconChevronLeft, IconCopy, IconPlus, IconTrash } from "@/components/icons";
 import { BagGlyph, BottomSheet, ErrorText, Phone } from "@/components/ui";
 
@@ -182,6 +183,7 @@ export function ShareScreen({ token }: { token: string }) {
     purpose: string;
     days: number;
     startDate: string;
+    itinerary?: JourneyItinerary | null;
     canDirectCopy: boolean;
     checkedCount: number;
     totalCount: number;
@@ -196,6 +198,7 @@ export function ShareScreen({ token }: { token: string }) {
         purpose: localJourney.purpose,
         days: localJourney.days,
         startDate: localJourney.startDate,
+        itinerary: localJourney.itinerary ?? null,
         canDirectCopy: Boolean(store.user),
         checkedCount: allItems.filter((item) => item.isChecked).length,
         totalCount: allItems.length,
@@ -252,6 +255,7 @@ export function ShareScreen({ token }: { token: string }) {
         purpose: remote.journey.purpose,
         days: remote.journey.days,
         startDate: remote.journey.startDate,
+        itinerary: remote.journey.itinerary ?? null,
         canDirectCopy: Boolean(store.user),
         checkedCount: remote.progress?.checkedCount ?? 0,
         totalCount:
@@ -591,6 +595,9 @@ export function ShareScreen({ token }: { token: string }) {
 
         {readOnlyView ? (
           <>
+            {/* 每日行程重點（預設收合，團員免登入可展開對照） */}
+            <ItinerarySummaryCard itinerary={readOnlyView.itinerary} />
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {displayedBags.map((bag) => {
                 const bagCustomItems = isGuestPacking
@@ -940,6 +947,7 @@ export function ShareScreen({ token }: { token: string }) {
                 collapseChecked: false,
               })),
               items: [...templateItems, ...customItemsPayload],
+              itinerary: readOnlyView.itinerary ?? null,
             });
             if (!result.ok) {
               setCopyError(result.reason);
